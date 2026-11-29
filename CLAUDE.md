@@ -238,6 +238,29 @@ uploading) runs in CI.
   summary line. One UI test taps first on
   purpose, so the stall path runs every
   time.
+- Don't end a UI test, or a step of
+  one, with `app.terminate()`: the next
+  `App.start` closes the app anyway, and
+  an explicit terminate now and then hung
+  on CI for a minute, then failed the
+  run ("Failed to terminate", pid 0).
+- What slows CI (measured in an app made
+  from this template, gastly92/novarena
+  PR #33): on the 3-core runners the iOS
+  simulator keeps the load at 300-600 for
+  the whole test run (widgets,
+  wallpapers, accounts, Health,
+  shortcuts), so each app launch takes
+  10-15 s. Moving that work around
+  (building in each shard, booting during
+  the build), pausing iOS services, or
+  caching a booted simulator didn't help.
+  Launching less did: once an app has
+  many screens or UI tests, show screens
+  within one launch (Novarena's
+  `App.show` and `-screenJumps`), as
+  long as each jump resets everything the
+  screen depends on.
 - In `@MainActor` tests, wait with
   `await fulfillment(of:)`, never
   `wait(for:)`: it blocks the main actor,

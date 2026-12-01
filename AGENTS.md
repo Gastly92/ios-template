@@ -7,15 +7,20 @@ shared guidance there. Use the tools
 available in your session for steps
 that name Claude-specific tools.
 
+<!-- template -->
 ## Starting work
 
-If this is a fresh copy of the template,
-check for `.github/scripts/setup-app.sh`
-and the origin repository. In a copy,
-follow [docs/NEW-APP.md](docs/NEW-APP.md)
-using the app name chosen by the user.
+A copy still needs setup when the script
+`.github/scripts/setup-app.sh` exists
+and `git remote get-url origin` does not
+contain `/ios-template` (ignore case).
+In that case, follow “Setting up a new
+repo (for Claude)” in `docs/NEW-APP.md`.
+The same steps apply to Codex. Use the
+app name chosen by the user.
 In the template itself, develop Sample
 as the example app.
+<!-- /template -->
 
 Use a `codex/<description>` branch for
 Codex changes and target `main` with a PR
@@ -42,6 +47,12 @@ python3 .github/scripts/check-lines.py
 .github/scripts/swiftlint.sh
 ```
 
-For workflow or shell changes, use the
-actionlint and ShellCheck versions in
-`.github/checkers/requirements.txt`.
+For a Linux environment, install the
+pinned actionlint and ShellCheck with
+the same setup script Claude uses. Add
+the virtualenv to PATH in your shell:
+
+```sh
+bash .github/scripts/setup-dev.sh
+export PATH="$HOME/.cache/app-venv/bin:$PATH"
+```

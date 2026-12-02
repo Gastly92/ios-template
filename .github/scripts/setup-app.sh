@@ -56,10 +56,14 @@ git ls-files -z \
       -e "s/\.sample/.$lower/g" "$file"
   done
 
-# CLAUDE.md: the template's own section.
+# Strip instructions for the template.
 start='/^<!-- template -->$/'
 end='/^<!-- \/template -->$/'
-sed -i "$start,${end}d" CLAUDE.md
+for doc in CLAUDE.md AGENTS.md; do
+  if [ -f "$doc" ]; then
+    sed -i "$start,${end}d" "$doc"
+  fi
+done
 
 cat > README.md <<MD
 # $name

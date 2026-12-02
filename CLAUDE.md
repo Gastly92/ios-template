@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+`AGENTS.md` is the Codex entry point.
+Keep shared project conventions here.
+
 <!-- template -->
 This repo is ios-template: the starting
 point for SwiftUI iPhone apps. A new app

@@ -29,7 +29,8 @@ sharing is ported by hand.
 | `.swiftlint.yml`, `.github/swiftlint/` | SwiftLint rules and version |
 | `Packages/TestSupport` | Test-only Swift packages (snapshot testing) |
 | `site/` | Support and privacy pages |
-| `CLAUDE.md` | How the app is built and tested (for Claude, and the user) |
+| `AGENTS.md` | How the app is built and tested, for every agent and the user (`CLAUDE.md` imports it) |
+| `REVIEWING.md` | How agents review pull requests (copy of `Gastly92/agent-city`) |
 | `docs/NEW-APP.md` | Starting a new app, GitHub settings and TestFlight setup |
 | `docs/ICLOUD.md` | Adding iCloud sync, without a Mac |
 

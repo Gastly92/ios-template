@@ -231,7 +231,7 @@ hook says so):
    removes what only the template needs,
    and draws an icon from the name's first
    letter.
-3. Fill in CLAUDE.md's "This app" section
+3. Fill in AGENTS.md's "This app" section
    and the support page (`site/`) with
    what the app is for. Offer to redraw
    the icon (`app-icon.sh`). Run
@@ -319,7 +319,7 @@ cleanly, since CI fails on leftovers:
   the `UserDefaults` reason from the
   manifest, `PrivacyInfoTests` and
   `site/privacy.html`.
-- **CLAUDE.md and `site/`**: drop what
+- **AGENTS.md and `site/`**: drop what
   described the sample, and say where to
   get each piece back from the template
   (SwiftData, notifications, settings,

@@ -2,7 +2,7 @@
 
 The snapshots are drawn on one iOS, saved
 in `SampleTests/__Snapshots__/iOS.txt`
-(see CLAUDE.md). When GitHub's runners get
+(see AGENTS.md). When GitHub's runners get
 a newer iOS, CI moves to it in a PR you
 review, never on its own.
 

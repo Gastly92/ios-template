@@ -68,7 +68,7 @@ done
 cat > README.md <<MD
 # $name
 
-An iPhone app. See CLAUDE.md.
+An iPhone app. See AGENTS.md.
 MD
 
 # The pages link to this repo's issues.

@@ -7,9 +7,9 @@ shared guidance there. Use the tools
 available in your session for steps
 that name Claude-specific tools.
 
-<!-- template -->
 ## Starting work
 
+<!-- template -->
 A copy still needs setup when the script
 `.github/scripts/setup-app.sh` exists
 and `git remote get-url origin` does not

@@ -7,20 +7,29 @@ final class SettingsTests: XCTestCase {
   /// end sat only half a point inside the
   /// switch on iOS 27).
   @MainActor
-  private func flip(_ app: App) {
+  private func reminderSwitch(
+    _ app: App
+  ) -> XCUIElement {
     app.switches["Daily reminder"]
       .switches.firstMatch
-      .tap()
   }
 
   @MainActor
   func testReminderTimeShowsWhenOn() {
+    continueAfterFailure = false
     let app = App.start(
       screen: .settings
     )
     let wheel = app.pickerWheels.firstMatch
     XCTAssertFalse(wheel.exists)
-    flip(app)
+    let toggle = reminderSwitch(app)
+    XCTAssertEqual(
+      toggle.value as? String, "0"
+    )
+    toggle.tap()
+    XCTAssertEqual(
+      toggle.value as? String, "1"
+    )
     XCTAssertTrue(wheel.appears())
     wheel.adjust(toPickerWheelValue: "10")
   }

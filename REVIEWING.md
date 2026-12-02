@@ -2,8 +2,9 @@
 
 > Master copy: `Gastly92/agent-city`. Every
 > repo that uses these rules keeps an
-> identical copy. Change this file here
-> first, then copy it to each repo.
+> identical copy. Change it in agent-city
+> first, then copy it unchanged to each
+> repo.
 
 These rules apply to every agent, whether
 reviewing another agent's PR or one the

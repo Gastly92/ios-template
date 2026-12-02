@@ -27,16 +27,16 @@ final class SettingsTests: XCTestCase {
       toggle.value as? String, "0"
     )
     // Slide the thumb across its track.
-    let off = toggle.coordinate(
+    let start = toggle.coordinate(
       withNormalizedOffset:
         CGVector(dx: 0.25, dy: 0.5)
     )
-    let on = toggle.coordinate(
+    let end = toggle.coordinate(
       withNormalizedOffset:
         CGVector(dx: 0.75, dy: 0.5)
     )
-    off.press(
-      forDuration: 0.1, thenDragTo: on
+    start.press(
+      forDuration: 0.1, thenDragTo: end
     )
     XCTAssertEqual(
       toggle.value as? String, "1"

@@ -8,7 +8,6 @@ available in your session for steps
 that name Claude-specific tools.
 
 ## Starting work
-
 <!-- template -->
 A copy still needs setup when the script
 `.github/scripts/setup-app.sh` exists

@@ -260,9 +260,30 @@ fi
 # it passes if the tests ran to the end
 # (xcodebuild's test failure, 65, and its
 # closing line) and every error is such a
-# notice, in every test that failed. A run
-# cut short keeps its status.
+# notice, in every test that failed, and
+# every bundle asked for finished with no
+# test runner error. A run cut short keeps
+# its status.
 recorded() {
+  local arg suite
+  if grep -qE "$runner" "$1"; then
+    echo "::error::A test runner failed;" \
+      "the recording isn't complete."
+    return 1
+  fi
+  for arg in "${only[@]}"; do
+    suite=${arg#-only-testing:}
+    [ "$suite" != "$arg" ] || continue
+    suite="Test Suite '${suite%%/*}.xctest'"
+    if ! grep -qF "$suite passed" "$1" \
+      && ! grep -qF "$suite failed" "$1"
+    then
+      echo "::error::$suite didn't" \
+        "finish; the recording isn't" \
+        "complete."
+      return 1
+    fi
+  done
   awk '
     /: error: / {
       errors++
@@ -281,6 +302,11 @@ recorded() {
         if (!(t in rec)) exit 1
     }' "$1"
 }
+# A test runner that never ran its tests.
+runner='encountered an error'
+runner+="|$stuck"
+runner+='|Early unexpected exit'
+runner+='|Test runner never began executing'
 if [ "$status" -eq 65 ] \
   && [ "$record" = all ] \
   && grep -qF '** TEST EXECUTE FAILED **' \

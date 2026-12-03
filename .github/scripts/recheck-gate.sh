@@ -9,12 +9,15 @@
 # label before it changed, and a run can't
 # be re-run until it ends. No run yet: its
 # gate will read the label itself.
+# If GitHub won't re-run it (too old),
+# starts a new run on the branch instead.
 # Needs PR and GH_TOKEN (actions: write).
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
-sha=$(gh api "repos/$repo/pulls/$PR" \
-  --jq .head.sha)
+pr=$(gh api "repos/$repo/pulls/$PR")
+sha=$(jq -r .head.sha <<< "$pr")
+branch=$(jq -r .head.ref <<< "$pr")
 # Only iOS Build's own runs: a recording
 # is listed under its caller,
 # record-snapshots.yml.
@@ -45,6 +48,15 @@ if [ -z "$job" ]; then
   echo "Run $run has no CI Gate."
   exit 0
 fi
-gh api -X POST \
-  "repos/$repo/actions/jobs/$job/rerun"
-echo "Re-running CI Gate of run $run."
+if gh api -X POST \
+  "repos/$repo/actions/jobs/$job/rerun" \
+  > /dev/null; then
+  echo "Re-running CI Gate of run $run."
+  exit 0
+fi
+# GitHub re-runs a job only up to 30 days
+# after its run started: a new run on the
+# branch has a gate that reads the label.
+gh workflow run ios-build.yml --ref "$branch"
+echo "Run $run can't be re-run; started a" \
+  "new iOS Build run on $branch."

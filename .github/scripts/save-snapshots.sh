@@ -52,8 +52,8 @@ git config user.email \
 git add -A "$dir"
 git commit -qm "Record snapshot images"
 
-# Before pushing: the app's push starts a
-# new run, which cancels this one.
+# Done with the label (removing it starts
+# no run).
 gh pr edit "$PR" \
   --remove-label record-snapshots || true
 

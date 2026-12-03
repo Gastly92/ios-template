@@ -40,7 +40,7 @@ struct StoreErrorView: View {
         .font(.system(size: iconSize))
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
-      Text("Couldn't open your data")
+      Text("Can't open your data")
         .font(.title2.bold())
         .accessibilityAddTraits(.isHeader)
       Text("""

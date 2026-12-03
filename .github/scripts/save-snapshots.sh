@@ -16,6 +16,38 @@
 # step's outcome).
 set -euo pipefail
 
+repo=$GITHUB_REPOSITORY
+labels="repos/$repo/issues/$PR/labels"
+# Done recording: takes the label off and
+# fails if it's still there.
+unlabel() {
+  gh api -X DELETE \
+    "$labels/record-snapshots" \
+    > /dev/null 2>&1 || true
+  if gh api "$labels" --jq '.[].name' \
+    | grep -qx record-snapshots; then
+    echo "::error::Couldn't remove the" \
+      "record-snapshots label: remove it" \
+      "by hand."
+    exit 1
+  fi
+}
+# The branch moved once the label was off,
+# so that push started no recording: puts
+# the label back, holding the merge (the
+# release job re-runs its gate).
+relabel() {
+  gh api -X POST "$labels" \
+    -f 'labels[]=record-snapshots' \
+    > /dev/null
+  echo "::error::$BRANCH moved while" \
+    "recording, so the label is back on." \
+    "A recording of the new commit removes" \
+    "it; if none is running, remove it and" \
+    "add it again."
+  exit 1
+}
+
 # A recording that didn't finish keeps the
 # label, so the merge stays held: none or
 # only some of the images were drawn.
@@ -50,9 +82,10 @@ if [ ! -s "$list" ]; then
   # the label all the same (its release job
   # then passes the push's CI Gate).
   if [ "${RECORD_ALL:-false}" = true ]; then
-    gh pr edit "$PR" \
-      --remove-label record-snapshots \
-      || true
+    unlabel
+    head=$(gh api "repos/$repo/pulls/$PR" \
+      --jq .head.sha)
+    [ "$head" = "$TESTED" ] || relabel
   fi
   exit 0
 fi
@@ -96,22 +129,31 @@ git commit -qm "Record snapshot images"
 # top of TESTED; one that lost a race with
 # a newer push is refused.
 if [ "${RECORD_ALL:-false}" = true ]; then
-  gh pr edit "$PR" \
-    --remove-label record-snapshots \
-    || true
+  unlabel
 fi
 
-if [ -n "${APP_TOKEN:-}" ]; then
+push() {
+  if [ -z "${APP_TOKEN:-}" ]; then
+    git push -q origin "HEAD:$BRANCH"
+    return
+  fi
   # The empty extraheader drops the
   # checkout's own credentials, so the
   # app's token is the one used.
-  repo="github.com/$GITHUB_REPOSITORY.git"
+  local url="github.com/$repo.git"
+  url="https://x-access-token:$APP_TOKEN@$url"
   git -c http.https://github.com/.extraheader= \
-    push -q \
-    "https://x-access-token:$APP_TOKEN@$repo" \
-    "HEAD:$BRANCH"
-else
-  git push -q origin "HEAD:$BRANCH"
+    push -q "$url" "HEAD:$BRANCH"
+}
+if ! push; then
+  if [ "${RECORD_ALL:-false}" = true ]; then
+    relabel
+  fi
+  echo "::error::$BRANCH moved past" \
+    "$TESTED; its images aren't saved."
+  exit 1
+fi
+if [ -z "${APP_TOKEN:-}" ]; then
   gh workflow run ios-build.yml \
     --ref "$BRANCH"
 fi

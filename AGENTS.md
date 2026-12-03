@@ -349,9 +349,11 @@ uploading) runs in CI.
   it's on, the push's `CI Gate` fails;
   the `Hold the merge` and `Release the
   merge` jobs re-run that gate when the
-  label goes on and comes off
-  (`recheck-gate.sh`, after the run
-  ends). Job names
+  label goes on and when the recording
+  ends (`recheck-gate.sh`, after the run
+  ends). Removing the label by hand
+  cancels a recording and releases the
+  merge. Job names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
   matrix values itself.

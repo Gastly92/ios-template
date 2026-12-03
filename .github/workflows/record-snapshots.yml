@@ -13,10 +13,12 @@ name: Record snapshots
 # fails, so the PR can't merge mid-
 # recording. A push meanwhile is recorded
 # afresh (`synchronize`), cancelling the
-# older commit's recording.
+# older commit's recording. Removing the
+# label by hand cancels a recording and
+# releases the merge.
 on:
   pull_request:
-    types: [labeled, synchronize]
+    types: [labeled, unlabeled, synchronize]
 
 # One recording a PR at a time; other
 # labels' and pushes' skipped runs never
@@ -45,8 +47,9 @@ jobs:
   hold:
     name: Hold the merge
     if: >-
-      github.event.label.name
-      == 'record-snapshots'
+      (github.event.action == 'labeled'
+      && github.event.label.name
+      == 'record-snapshots')
       || (github.event.action
       == 'synchronize'
       && contains(
@@ -72,8 +75,9 @@ jobs:
     # Build / Test (main)`.
     name: iOS Build
     if: >-
-      github.event.label.name
-      == 'record-snapshots'
+      (github.event.action == 'labeled'
+      && github.event.label.name
+      == 'record-snapshots')
       || (github.event.action
       == 'synchronize'
       && contains(
@@ -90,16 +94,23 @@ jobs:
       record: true
     secrets: inherit
 
-  # Once recorded and the label is off
-  # (save-snapshots.sh), the push's gate
-  # passes again. Changed images came as a
-  # new commit, whose own run checks them.
+  # Re-runs the push's CI Gate once the
+  # recording ends, or the label came off
+  # by hand: it passes once the label is
+  # off (save-snapshots.sh removes it), and
+  # fails while it's on (a failed
+  # recording, or one of a newer push).
+  # Changed images came as a new commit,
+  # whose own run checks them.
   release:
     name: Release the merge
     needs: [hold, record]
     if: >-
       always()
-      && needs.hold.result != 'skipped'
+      && (needs.hold.result != 'skipped'
+      || (github.event.action == 'unlabeled'
+      && github.event.label.name
+      == 'record-snapshots'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -113,24 +124,4 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
-        TESTED: >-
-          ${{ github.event.pull_request
-          .head.sha }}
-      run: |
-        repo=$GITHUB_REPOSITORY
-        pr=$(gh api "repos/$repo/pulls/$PR")
-        if jq -e '.labels[]
-          | select(.name ==
-            "record-snapshots")' \
-          <<< "$pr" > /dev/null; then
-          echo "Still recording (the label" \
-            "is on): the merge stays held."
-          exit 0
-        fi
-        head=$(jq -r .head.sha <<< "$pr")
-        if [ "$head" != "$TESTED" ]; then
-          echo "The branch moved on; its" \
-            "own run checks the label."
-          exit 0
-        fi
-        .github/scripts/recheck-gate.sh
+      run: .github/scripts/recheck-gate.sh

@@ -23,7 +23,7 @@ runs+="/ios-build.yml/runs"
 while :; do
   run=$(gh api -X GET "$runs" \
     -f head_sha="$sha" -f per_page=1 \
-    --jq '.workflow_runs[0]
+    --jq '.workflow_runs[0] // empty
       | "\(.id) \(.status)"')
   if [ -z "$run" ]; then
     echo "No iOS Build run for $sha yet;" \

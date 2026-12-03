@@ -327,9 +327,11 @@ uploading) runs in CI.
   Other labels (`lgtm:*`) start a run
   whose jobs all skip, in its own
   concurrency group, so they neither
-  cancel nor repeat CI. Its skipped Gate
-  is listed under the name's raw
-  expression, never as `CI Gate`.
+  cancel nor repeat CI; its Gate passes
+  as `Label (no CI)`, never `CI Gate`.
+  Job names hold no `${{ }}`: GitHub
+  leaves a skipped job's name raw, and
+  appends matrix values itself.
   `precision: 0.9999` lets only 0.01% of
   pixels differ (~130 on a phone image):
   runners now and then draw up to ~36 a

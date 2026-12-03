@@ -7,6 +7,9 @@ on:
   pull_request:
     # `labeled`: adding the record-snapshots
     # label records every snapshot again.
+    # Other labels (lgtm:*) start a run
+    # whose jobs all skip, so they don't
+    # cancel or repeat the real one.
     types:
     - opened
     - synchronize
@@ -14,8 +17,15 @@ on:
     - labeled
   workflow_dispatch:
 
+# A run for another label gets a group of
+# its own, so it never cancels CI.
 concurrency:
-  group: ios-build-${{ github.ref }}
+  group: >-
+    ios-build-${{ github.ref }}-${{
+    github.event.action == 'labeled'
+    && github.event.label.name
+    != 'record-snapshots'
+    && github.run_id || 'ci' }}
   cancel-in-progress: true
 
 # Jobs that need more (the test job commits
@@ -30,6 +40,10 @@ jobs:
   # that affects the app.
   changes:
     name: Detect changes
+    if: >-
+      github.event.action != 'labeled'
+      || github.event.label.name
+      == 'record-snapshots'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -59,6 +73,10 @@ jobs:
   # Runs on every PR, docs-only ones too.
   lines:
     name: Line length
+    if: >-
+      github.event.action != 'labeled'
+      || github.event.label.name
+      == 'record-snapshots'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -70,6 +88,10 @@ jobs:
   # by some Swift string.
   strings:
     name: String catalog
+    if: >-
+      github.event.action != 'labeled'
+      || github.event.label.name
+      == 'record-snapshots'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -84,6 +106,10 @@ jobs:
   # Pinned; same versions run locally.
   scripts:
     name: Workflows & scripts
+    if: >-
+      github.event.action != 'labeled'
+      || github.event.label.name
+      == 'record-snapshots'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -501,7 +527,14 @@ jobs:
   # always reports, passing when the build
   # was skipped (docs-only PR) or succeeded.
   gate:
-    name: CI Gate
+    # Another label's run names it apart, so
+    # its skipped Gate never stands in for
+    # the required `CI Gate`.
+    name: >-
+      ${{ github.event.action == 'labeled'
+      && github.event.label.name
+      != 'record-snapshots'
+      && 'Label (no CI)' || 'CI Gate' }}
     needs:
     - changes
     - lines
@@ -516,7 +549,12 @@ jobs:
     # Not on a run cancelled by a newer
     # push: a failed Gate there looked like
     # a real failure. The newer run reports.
-    if: ${{ !cancelled() }}
+    # Nor on another label's run.
+    if: >-
+      !cancelled()
+      && (github.event.action != 'labeled'
+      || github.event.label.name
+      == 'record-snapshots')
     runs-on: ubuntu-latest
     steps:
     - name: Check results

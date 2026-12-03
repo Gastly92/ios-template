@@ -130,16 +130,18 @@ jobs:
         RECORDED: ${{ needs.record.result }}
       run: |
         repo=$GITHUB_REPOSITORY
-        # Only if the job that saves the
-        # images didn't succeed: a later job
-        # failing (Coverage) leaves them
-        # saved.
+        # Only if the step that saves the
+        # images didn't succeed: a later step
+        # or job failing (an upload,
+        # Coverage) leaves them saved.
         jobs="repos/$repo/actions/runs"
         jobs+="/$GITHUB_RUN_ID/jobs"
         saved=$(gh api -X GET "$jobs" \
           -f per_page=100 --jq '.jobs[]
           | select(.name ==
             "iOS Build / Test (main)")
+          | .steps[] | select(.name ==
+            "Save snapshot images")
           | .conclusion')
         if [ "$RECORDED" = failure ] \
           && [ "$saved" != success ]; then

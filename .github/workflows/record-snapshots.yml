@@ -99,9 +99,12 @@ jobs:
   # by hand: it passes once the label is
   # off (save-snapshots.sh removes it), and
   # fails while it's on (a failed
-  # recording, or one of a newer push).
-  # Changed images came as a new commit,
-  # whose own run checks them.
+  # recording, or one of a newer push). A
+  # recording that failed before saving
+  # the images puts the label back first:
+  # it may have come off before the step
+  # failed. Changed images came as a
+  # new commit, whose own run checks them.
   release:
     name: Release the merge
     needs: [hold, record]
@@ -116,7 +119,7 @@ jobs:
     permissions:
       actions: write
       contents: read
-      pull-requests: read
+      pull-requests: write
     steps:
     - uses: actions/checkout@v7
 
@@ -124,4 +127,31 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
-      run: .github/scripts/recheck-gate.sh
+        RECORDED: ${{ needs.record.result }}
+      run: |
+        repo=$GITHUB_REPOSITORY
+        # Only if the job that saves the
+        # images didn't succeed: a later job
+        # failing (Coverage) leaves them
+        # saved.
+        jobs="repos/$repo/actions/runs"
+        jobs+="/$GITHUB_RUN_ID/jobs"
+        saved=$(gh api -X GET "$jobs" \
+          -f per_page=100 --jq '.jobs[]
+          | select(.name ==
+            "iOS Build / Test (main)")
+          | .conclusion')
+        if [ "$RECORDED" = failure ] \
+          && [ "$saved" != success ]; then
+          gh api -X POST \
+            "repos/$repo/issues/$PR/labels" \
+            -f 'labels[]=record-snapshots' \
+            > /dev/null
+          echo "::warning::The recording" \
+            "failed, so record-snapshots" \
+            "stays on, holding the merge." \
+            "Remove it to release it, or" \
+            "remove and add it to record" \
+            "again."
+        fi
+        .github/scripts/recheck-gate.sh

@@ -23,14 +23,18 @@ tip() {
   gh api "repos/$repo/pulls/$PR" \
     --jq .head.sha
 }
-# Done recording: takes the label off and
-# fails if it's still there.
+# Done recording: takes the label off. A
+# delete that succeeded removed it;
+# otherwise a read must show it's gone (a
+# failed read fails the script). If the
+# step fails later, the release job puts
+# the label back.
 unlabel() {
-  gh api -X DELETE \
+  if gh api -X DELETE \
     "$labels/record-snapshots" \
-    > /dev/null 2>&1 || true
-  # A failed read fails the script; only
-  # one that succeeds can show it's gone.
+    > /dev/null 2>&1; then
+    return
+  fi
   local names
   names=$(gh api "$labels" --jq '.[].name')
   if grep -qx record-snapshots \

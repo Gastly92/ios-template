@@ -532,7 +532,34 @@ jobs:
     # a real failure. The newer run reports.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    # To read the PR's labels.
+    permissions:
+      pull-requests: read
     steps:
+    # A PR doesn't merge while its snapshots
+    # are being recorded (the label's run,
+    # record-snapshots.yml, removes it when
+    # done). Its labels now, not the push's.
+    - name: Not recording snapshots
+      if: >-
+        github.event_name == 'pull_request'
+        && github.event.action != 'labeled'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+      run: |
+        repo=$GITHUB_REPOSITORY
+        labels=$(gh api \
+          "repos/$repo/pulls/$PR" \
+          --jq '.labels[].name')
+        if grep -qx record-snapshots \
+          <<< "$labels"; then
+          echo "::error::Recording" \
+            "snapshots: wait for the" \
+            "record-snapshots run to finish."
+          exit 1
+        fi
+
     - name: Check results
       env:
         CHANGES: ${{ needs.changes.result }}

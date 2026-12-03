@@ -7,7 +7,7 @@ name: Record snapshots
 # a PR shows only the newest run of each
 # workflow, so a label's run there hid the
 # push's CI Gate. Other labels (lgtm:*)
-# only skip the one job here.
+# only skip the jobs here.
 on:
   pull_request:
     types: [labeled]
@@ -16,6 +16,28 @@ permissions:
   contents: read
 
 jobs:
+  # Fails the push's CI Gate again if it
+  # already passed, so the PR doesn't merge
+  # mid-recording (recheck-gate.sh).
+  hold:
+    name: Hold the merge
+    if: >-
+      github.event.label.name
+      == 'record-snapshots'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Re-run the push's CI Gate
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+      run: .github/scripts/recheck-gate.sh
+
   record:
     # Checks read `Record snapshots / iOS
     # Build / Test (main)`.

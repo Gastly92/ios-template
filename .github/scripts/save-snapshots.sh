@@ -31,11 +31,13 @@ list=$(mktemp)
 if [ ! -s "$list" ]; then
   echo "No new snapshot images."
   # Recorded all, none changed: done with
-  # the label all the same.
+  # the label all the same, and the push's
+  # CI Gate, held while it was on, passes.
   if [ "${RECORD_ALL:-false}" = true ]; then
     gh pr edit "$PR" \
       --remove-label record-snapshots \
       || true
+    "$(dirname "$0")/recheck-gate.sh"
   fi
   exit 0
 fi

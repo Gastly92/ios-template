@@ -340,7 +340,11 @@ uploading) runs in CI.
   all fails each snapshot test by design;
   `run-tests.sh` passes the run when no
   other test failed, and the label comes
-  off whether or not images changed. Job
+  off whether or not images changed.
+  While it's on, the push's `CI Gate`
+  fails, so the PR can't merge
+  mid-recording; recording re-runs that
+  gate once done (`recheck-gate.sh`). Job
   names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends

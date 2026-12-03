@@ -1,33 +1,41 @@
 #!/usr/bin/env bash
 # Re-runs CI Gate of the PR head's latest
-# finished iOS Build run, so it checks the
+# iOS Build run, so it reads the
 # `record-snapshots` label again: failing
-# while recording (record-snapshots.yml
-# calls this as the label goes on), passing
-# once it's off (save-snapshots.sh, when no
-# image changed). A run still going checks
-# the label itself when its gate runs.
+# while recording (record-snapshots.yml's
+# hold job), passing once it's off (its
+# release job). Waits for that run first:
+# a gate still running may have read the
+# label before it changed, and a run can't
+# be re-run until it ends. No run yet: its
+# gate will read the label itself.
 # Needs PR and GH_TOKEN (actions: write).
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
 sha=$(gh api "repos/$repo/pulls/$PR" \
   --jq .head.sha)
-# Only iOS Build's own runs: a run the
-# label started is listed under its
-# caller, record-snapshots.yml.
+# Only iOS Build's own runs: a recording
+# is listed under its caller,
+# record-snapshots.yml.
 runs="repos/$repo/actions/workflows"
 runs+="/ios-build.yml/runs"
-run=$(gh api -X GET "$runs" \
-  -f head_sha="$sha" -f per_page=1 \
-  --jq '.workflow_runs[0]
-    | select(.status == "completed")
-    | .id')
-if [ -z "$run" ]; then
-  echo "No finished iOS Build run for" \
-    "$sha; its gate checks the label."
-  exit 0
-fi
+while :; do
+  run=$(gh api -X GET "$runs" \
+    -f head_sha="$sha" -f per_page=1 \
+    --jq '.workflow_runs[0]
+      | "\(.id) \(.status)"')
+  if [ -z "$run" ]; then
+    echo "No iOS Build run for $sha yet;" \
+      "its gate will read the label."
+    exit 0
+  fi
+  [ "${run#* }" = completed ] && break
+  echo "Waiting for run ${run% *}" \
+    "(${run#* })."
+  sleep 30
+done
+run=${run% *}
 job=$(gh api -X GET \
   "repos/$repo/actions/runs/$run/jobs" \
   -f per_page=100 \

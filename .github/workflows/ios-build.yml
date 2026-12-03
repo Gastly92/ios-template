@@ -9,19 +9,21 @@ on:
   # run would hide this one's CI Gate.
   pull_request:
   workflow_dispatch:
-  # record-snapshots.yml runs it all when
-  # that label is added, recording every
-  # image (RECORD_ALL below).
+  # record-snapshots.yml runs it all with
+  # `record`, drawing every image again.
   workflow_call:
+    inputs:
+      record:
+        type: boolean
+        default: false
 
-# The label's run has a group of its own:
-# it and the push's run never cancel each
+# A recording has a group of its own: it
+# and the push's run never cancel each
 # other.
 concurrency:
   group: >-
     ios-build-${{ github.ref }}-${{
-    github.event.action == 'labeled'
-    && 'record' || 'ci' }}
+    inputs.record && 'record' || 'ci' }}
   cancel-in-progress: true
 
 # Jobs that need more (the test job commits
@@ -40,9 +42,11 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
+      # A recording builds and tests even a
+      # docs-only PR, so it finishes.
       code: >-
         ${{ github.event_name !=
-        'pull_request' ||
+        'pull_request' || inputs.record ||
         steps.filter.outputs.code ==
         'true' }}
     steps:
@@ -294,16 +298,12 @@ jobs:
       run: tar -xf build/products.tar
 
     - name: Run tests
-      # Only the run the label started
-      # (record-snapshots.yml) records
-      # everything; any other records only
-      # what's missing.
+      id: tests
+      # Only a recording (record-snapshots
+      # .yml) records everything; any other
+      # run records only what's missing.
       env:
-        RECORD_ALL: >-
-          ${{
-          github.event.action == 'labeled'
-          && github.event.label.name
-          == 'record-snapshots' }}
+        RECORD_ALL: ${{ inputs.record }}
       run: >-
         .github/scripts/run-tests.sh test
         ${{ matrix.shard }}
@@ -345,11 +345,13 @@ jobs:
           ${{ steps.app.outputs.token }}
         BRANCH: ${{ github.head_ref }}
         PR: ${{ github.event.number }}
-        RECORD_ALL: >-
-          ${{
-          github.event.action == 'labeled'
-          && github.event.label.name
-          == 'record-snapshots' }}
+        # The commit these images were drawn
+        # from; saved only onto it.
+        TESTED: >-
+          ${{ github.event.pull_request
+          .head.sha }}
+        RECORD_ALL: ${{ inputs.record }}
+        TESTS: ${{ steps.tests.outcome }}
       run: .github/scripts/save-snapshots.sh
 
     # On a mismatch: the reference, the new
@@ -537,18 +539,31 @@ jobs:
       pull-requests: read
     steps:
     # A PR doesn't merge while its snapshots
-    # are being recorded (the label's run,
-    # record-snapshots.yml, removes it when
-    # done). Its labels now, not the push's.
+    # are being recorded (the recording,
+    # record-snapshots.yml, removes the
+    # label when done). Its labels now, not
+    # the push's; a run started by hand
+    # (save-snapshots.sh) finds its PR.
     - name: Not recording snapshots
       if: >-
-        github.event_name == 'pull_request'
-        && github.event.action != 'labeled'
+        github.event_name != 'push'
+        && !inputs.record
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
       run: |
         repo=$GITHUB_REPOSITORY
+        if [ -z "$PR" ]; then
+          commit="repos/$repo/commits"
+          commit+="/$GITHUB_SHA"
+          PR=$(gh api "$commit/pulls" \
+            --jq '[.[] | select(.state ==
+              "open")][0].number // empty')
+        fi
+        if [ -z "$PR" ]; then
+          echo "No open PR for this commit."
+          exit 0
+        fi
         labels=$(gh api \
           "repos/$repo/pulls/$PR" \
           --jq '.labels[].name')

@@ -332,20 +332,26 @@ uploading) runs in CI.
   a PR shows only a workflow's newest run,
   so a label's run hid the push's
   `CI Gate`. Other labels (`lgtm:*`) just
-  skip the one job there. Don't delete
+  skip the jobs there. Don't delete
   images in the push the label follows:
   both runs would commit them. The two
   runs share the account's 5 macOS
   runners, so tests may queue. Recording
   all fails each snapshot test by design;
-  `run-tests.sh` passes the run when no
-  other test failed, and the label comes
-  off whether or not images changed.
-  While it's on, the push's `CI Gate`
-  fails, so the PR can't merge
-  mid-recording; recording re-runs that
-  gate once done (`recheck-gate.sh`). Job
-  names
+  `run-tests.sh` passes the run only when
+  nothing else failed. A recording saves
+  images only onto the commit it tested;
+  a push while the label is on records
+  that commit afresh. The label comes off
+  when a recording finishes (images
+  changed or not) and stays on if it
+  fails, so the merge stays held. While
+  it's on, the push's `CI Gate` fails;
+  the `Hold the merge` and `Release the
+  merge` jobs re-run that gate when the
+  label goes on and comes off
+  (`recheck-gate.sh`, after the run
+  ends). Job names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
   matrix values itself.

@@ -257,22 +257,38 @@ fi
 # Recording every image (RECORD_ALL) fails
 # each snapshot test by design ("Record
 # mode is on"): that's the run's job, so
-# it passes when those are its only
-# errors. save-snapshots.sh commits what
-# changed, and that commit's run checks it.
-if [ "$status" -ne 0 ] \
-  && [ "$record" = all ]; then
-  errors=$(grep -c ': error: ' "$log" \
-    || true)
-  noted=$(grep -c \
-    ': error: .*Record mode is on' "$log" \
-    || true)
-  if [ "$errors" -gt 0 ] \
-    && [ "$errors" = "$noted" ]; then
-    echo "::notice::Recorded every" \
-      "snapshot; no other test failed."
-    status=0
-  fi
+# it passes if the tests ran to the end
+# (xcodebuild's test failure, 65, and its
+# closing line) and every error is such a
+# notice, in every test that failed. A run
+# cut short keeps its status.
+recorded() {
+  awk '
+    /: error: / {
+      errors++
+      if ($0 !~ /Record mode is on/) other++
+      else if (match($0, /-\[[^]]*\]/))
+        rec[substr($0, RSTART, RLENGTH)] = 1
+    }
+    /Test Case .* failed/ {
+      if (match($0, /-\[[^]]*\]/))
+        failed[substr($0, RSTART,
+          RLENGTH)] = 1
+    }
+    END {
+      if (errors == 0 || other) exit 1
+      for (t in failed)
+        if (!(t in rec)) exit 1
+    }' "$1"
+}
+if [ "$status" -eq 65 ] \
+  && [ "$record" = all ] \
+  && grep -qF '** TEST EXECUTE FAILED **' \
+    "$log" \
+  && recorded "$log"; then
+  echo "::notice::Recorded every" \
+    "snapshot; no other test failed."
+  status=0
 fi
 
 # Each test's result and errors, and any

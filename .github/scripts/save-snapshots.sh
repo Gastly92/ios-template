@@ -9,7 +9,8 @@
 # CI's own token, which starts no run (only
 # one held behind "Approve and run"), so
 # this starts CI on the new commit itself.
-# Needs BRANCH, PR and GH_TOKEN.
+# Needs BRANCH, PR and GH_TOKEN; RECORD_ALL
+# in the label's run.
 set -euo pipefail
 
 app=$(sed -n 's/^name: *//p' project.yml)
@@ -29,6 +30,13 @@ list=$(mktemp)
 } > "$list"
 if [ ! -s "$list" ]; then
   echo "No new snapshot images."
+  # Recorded all, none changed: done with
+  # the label all the same.
+  if [ "${RECORD_ALL:-false}" = true ]; then
+    gh pr edit "$PR" \
+      --remove-label record-snapshots \
+      || true
+  fi
   exit 0
 fi
 tr '\0' '\n' < "$list"

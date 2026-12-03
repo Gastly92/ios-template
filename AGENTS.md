@@ -334,7 +334,14 @@ uploading) runs in CI.
   `CI Gate`. Other labels (`lgtm:*`) just
   skip the one job there. Don't delete
   images in the push the label follows:
-  both runs would commit them. Job names
+  both runs would commit them. The two
+  runs share the account's 5 macOS
+  runners, so tests may queue. Recording
+  all fails each snapshot test by design;
+  `run-tests.sh` passes the run when no
+  other test failed, and the label comes
+  off whether or not images changed. Job
+  names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
   matrix values itself.

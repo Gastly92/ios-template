@@ -17,7 +17,9 @@ permissions:
 
 jobs:
   record:
-    name: Record snapshots
+    # Checks read `Record snapshots / iOS
+    # Build / Test (main)`.
+    name: iOS Build
     if: >-
       github.event.label.name
       == 'record-snapshots'

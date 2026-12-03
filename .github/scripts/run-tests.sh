@@ -254,6 +254,27 @@ if [ "$status" -ne 0 ]; then
   fi
 fi
 
+# Recording every image (RECORD_ALL) fails
+# each snapshot test by design ("Record
+# mode is on"): that's the run's job, so
+# it passes when those are its only
+# errors. save-snapshots.sh commits what
+# changed, and that commit's run checks it.
+if [ "$status" -ne 0 ] \
+  && [ "$record" = all ]; then
+  errors=$(grep -c ': error: ' "$log" \
+    || true)
+  noted=$(grep -c \
+    ': error: .*Record mode is on' "$log" \
+    || true)
+  if [ "$errors" -gt 0 ] \
+    && [ "$errors" = "$noted" ]; then
+    echo "::notice::Recorded every" \
+      "snapshot; no other test failed."
+    status=0
+  fi
+fi
+
 # Each test's result and errors, and any
 # long-press retried after a stall (see
 # `menuItem` in the UI tests).

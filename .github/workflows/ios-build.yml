@@ -345,6 +345,11 @@ jobs:
           ${{ steps.app.outputs.token }}
         BRANCH: ${{ github.head_ref }}
         PR: ${{ github.event.number }}
+        RECORD_ALL: >-
+          ${{
+          github.event.action == 'labeled'
+          && github.event.label.name
+          == 'record-snapshots' }}
       run: .github/scripts/save-snapshots.sh
 
     # On a mismatch: the reference, the new

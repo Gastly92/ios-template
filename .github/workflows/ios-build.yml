@@ -527,14 +527,16 @@ jobs:
   # always reports, passing when the build
   # was skipped (docs-only PR) or succeeded.
   gate:
-    # Another label's run names it apart, so
-    # its skipped Gate never stands in for
-    # the required `CI Gate`.
+    # A skipped job keeps its name
+    # unevaluated, so another label's
+    # skipped Gate is listed as this
+    # expression, never as the required
+    # `CI Gate`. Run, it's `CI Gate`.
     name: >-
       ${{ github.event.action == 'labeled'
       && github.event.label.name
       != 'record-snapshots'
-      && 'Label (no CI)' || 'CI Gate' }}
+      && 'Label' || 'CI Gate' }}
     needs:
     - changes
     - lines

@@ -326,9 +326,10 @@ uploading) runs in CI.
   comparison uploads `snapshot-diffs`.
   Other labels (`lgtm:*`) start a run
   whose jobs all skip, in its own
-  concurrency group with its Gate named
-  `Label (no CI)`, so they neither
-  cancel nor repeat CI.
+  concurrency group, so they neither
+  cancel nor repeat CI. Its skipped Gate
+  is listed under the name's raw
+  expression, never as `CI Gate`.
   `precision: 0.9999` lets only 0.01% of
   pixels differ (~130 on a phone image):
   runners now and then draw up to ~36 a

@@ -29,8 +29,12 @@ unlabel() {
   gh api -X DELETE \
     "$labels/record-snapshots" \
     > /dev/null 2>&1 || true
-  if gh api "$labels" --jq '.[].name' \
-    | grep -qx record-snapshots; then
+  # A failed read fails the script; only
+  # one that succeeds can show it's gone.
+  local names
+  names=$(gh api "$labels" --jq '.[].name')
+  if grep -qx record-snapshots \
+    <<< "$names"; then
     echo "::error::Couldn't remove the" \
       "record-snapshots label: remove it" \
       "by hand."
@@ -89,13 +93,17 @@ if [ ! -s "$list" ]; then
   if [ "${RECORD_ALL:-false}" = true ]; then
     # A newer push is the one to record:
     # its request (the label) stays.
-    if [ "$(tip)" != "$TESTED" ]; then
+    # (Assigned first, so a failed read
+    # fails the script.)
+    head=$(tip)
+    if [ "$head" != "$TESTED" ]; then
       echo "::notice::$BRANCH moved past" \
         "$TESTED; the label stays for it."
       exit 0
     fi
     unlabel
-    [ "$(tip)" = "$TESTED" ] || relabel
+    head=$(tip)
+    [ "$head" = "$TESTED" ] || relabel
   fi
   exit 0
 fi

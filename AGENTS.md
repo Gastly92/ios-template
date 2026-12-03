@@ -324,6 +324,39 @@ uploading) runs in CI.
   the `record-snapshots` label to the PR
   to record all of them again; a failed
   comparison uploads `snapshot-diffs`.
+  The label starts
+  `record-snapshots.yml`, which runs iOS
+  Build as a reusable workflow beside the
+  push's own run (neither cancels the
+  other). iOS Build never runs on labels:
+  a PR shows only a workflow's newest run,
+  so a label's run hid the push's
+  `CI Gate`. Other labels (`lgtm:*`) just
+  skip the jobs there. Don't delete
+  images in the push the label follows:
+  both runs would commit them. The two
+  runs share the account's 5 macOS
+  runners, so tests may queue. Recording
+  all fails each snapshot test by design;
+  `run-tests.sh` passes the run only when
+  nothing else failed. A recording saves
+  images only onto the commit it tested;
+  a push while the label is on records
+  that commit afresh. The label comes off
+  when a recording finishes (images
+  changed or not) and stays on if it
+  fails, so the merge stays held. While
+  it's on, the push's `CI Gate` fails;
+  the `Hold the merge` and `Release the
+  merge` jobs re-run that gate when the
+  label goes on and when the recording
+  ends (`recheck-gate.sh`, after the run
+  ends). Removing the label by hand
+  cancels a recording and releases the
+  merge. Job names
+  hold no `${{ }}`: GitHub leaves a
+  skipped job's name raw, and appends
+  matrix values itself.
   `precision: 0.9999` lets only 0.01% of
   pixels differ (~130 on a phone image):
   runners now and then draw up to ~36 a

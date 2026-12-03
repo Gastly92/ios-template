@@ -1,16 +1,78 @@
 #!/usr/bin/env bash
 # After a PR's tests: commits the snapshot
 # images they recorded (new screens, or all
-# of them with the `record-snapshots` label)
-# to the PR branch and removes the label.
+# of them in a recording: the
+# `record-snapshots` label) to the PR
+# branch; a recording removes the label.
 # With APP_TOKEN (the snapshot app's, see
 # docs/SNAPSHOT-APP.md) the push starts CI
 # like any push. Without it the push uses
 # CI's own token, which starts no run (only
 # one held behind "Approve and run"), so
 # this starts CI on the new commit itself.
-# Needs BRANCH, PR and GH_TOKEN.
+# Needs BRANCH, PR, GH_TOKEN and TESTED
+# (the commit the tests ran on); in a
+# recording, RECORD_ALL and TESTS (the test
+# step's outcome).
 set -euo pipefail
+
+repo=$GITHUB_REPOSITORY
+labels="repos/$repo/issues/$PR/labels"
+# The PR's head commit.
+tip() {
+  gh api "repos/$repo/pulls/$PR" \
+    --jq .head.sha
+}
+# Done recording: takes the label off. A
+# delete that succeeded removed it;
+# otherwise a read must show it's gone (a
+# failed read fails the script). If the
+# step fails later, the release job puts
+# the label back.
+unlabel() {
+  if gh api -X DELETE \
+    "$labels/record-snapshots" \
+    > /dev/null 2>&1; then
+    return
+  fi
+  local names
+  names=$(gh api "$labels" --jq '.[].name')
+  if grep -qx record-snapshots \
+    <<< "$names"; then
+    echo "::error::Couldn't remove the" \
+      "record-snapshots label: remove it" \
+      "by hand."
+    exit 1
+  fi
+}
+# The branch moved once the label was off,
+# so that push started no recording: puts
+# the label back, holding the merge (the
+# release job re-runs its gate).
+relabel() {
+  gh api -X POST "$labels" \
+    -f 'labels[]=record-snapshots' \
+    > /dev/null
+  echo "::error::$BRANCH moved while" \
+    "recording, so the label is back on." \
+    "A recording of the new commit removes" \
+    "it; if none is running, remove it and" \
+    "add it again."
+  exit 1
+}
+
+# A recording that didn't finish keeps the
+# label, so the merge stays held: none or
+# only some of the images were drawn.
+if [ "${RECORD_ALL:-false}" = true ] \
+  && [ "${TESTS:-}" != success ]; then
+  echo "::error::Recording didn't finish" \
+    "(tests: ${TESTS:-none}), so no image" \
+    "is saved and the label stays on." \
+    "Remove and add record-snapshots to" \
+    "record again."
+  exit 1
+fi
 
 app=$(sed -n 's/^name: *//p' project.yml)
 dir="${app}Tests/__Snapshots__"
@@ -29,6 +91,24 @@ list=$(mktemp)
 } > "$list"
 if [ ! -s "$list" ]; then
   echo "No new snapshot images."
+  # Recorded all, none changed: done with
+  # the label all the same (its release job
+  # then passes the push's CI Gate).
+  if [ "${RECORD_ALL:-false}" = true ]; then
+    # A newer push is the one to record:
+    # its request (the label) stays.
+    # (Assigned first, so a failed read
+    # fails the script.)
+    head=$(tip)
+    if [ "$head" != "$TESTED" ]; then
+      echo "::notice::$BRANCH moved past" \
+        "$TESTED; the label stays for it."
+      exit 0
+    fi
+    unlabel
+    head=$(tip)
+    [ "$head" = "$TESTED" ] || relabel
+  fi
   exit 0
 fi
 tr '\0' '\n' < "$list"
@@ -43,6 +123,17 @@ if [ -n "$(git ls-files -- "$dir")" ]; then
 fi
 git clean -fdq -- "$dir"
 git fetch -q --depth=1 origin "$BRANCH"
+# Only onto the commit they were drawn
+# from: a push since has code these images
+# don't show. Its own run records what it
+# needs (a recording, record-snapshots.yml
+# on `synchronize`, while the label's on).
+if [ "$(git rev-parse FETCH_HEAD)" \
+  != "$TESTED" ]; then
+  echo "::notice::$BRANCH moved past" \
+    "$TESTED; its images aren't saved."
+  exit 0
+fi
 git checkout -q -B "$BRANCH" FETCH_HEAD
 tar -xf "$saved/new.tar"
 
@@ -52,22 +143,39 @@ git config user.email \
 git add -A "$dir"
 git commit -qm "Record snapshot images"
 
-# Before pushing: the app's push starts a
-# new run, which cancels this one.
-gh pr edit "$PR" \
-  --remove-label record-snapshots || true
+# A recording is done with the label:
+# removed before the push, so that push
+# doesn't start another recording. Any
+# other run leaves it alone: a recording
+# may be under way. The push goes only on
+# top of TESTED; one that lost a race with
+# a newer push is refused.
+if [ "${RECORD_ALL:-false}" = true ]; then
+  unlabel
+fi
 
-if [ -n "${APP_TOKEN:-}" ]; then
+push() {
+  if [ -z "${APP_TOKEN:-}" ]; then
+    git push -q origin "HEAD:$BRANCH"
+    return
+  fi
   # The empty extraheader drops the
   # checkout's own credentials, so the
   # app's token is the one used.
-  repo="github.com/$GITHUB_REPOSITORY.git"
+  local url="github.com/$repo.git"
+  url="https://x-access-token:$APP_TOKEN@$url"
   git -c http.https://github.com/.extraheader= \
-    push -q \
-    "https://x-access-token:$APP_TOKEN@$repo" \
-    "HEAD:$BRANCH"
-else
-  git push -q origin "HEAD:$BRANCH"
+    push -q "$url" "HEAD:$BRANCH"
+}
+if ! push; then
+  if [ "${RECORD_ALL:-false}" = true ]; then
+    relabel
+  fi
+  echo "::error::$BRANCH moved past" \
+    "$TESTED; its images aren't saved."
+  exit 1
+fi
+if [ -z "${APP_TOKEN:-}" ]; then
   gh workflow run ios-build.yml \
     --ref "$BRANCH"
 fi

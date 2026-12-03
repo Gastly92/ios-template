@@ -18,6 +18,11 @@ set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
 labels="repos/$repo/issues/$PR/labels"
+# The PR's head commit.
+tip() {
+  gh api "repos/$repo/pulls/$PR" \
+    --jq .head.sha
+}
 # Done recording: takes the label off and
 # fails if it's still there.
 unlabel() {
@@ -82,10 +87,15 @@ if [ ! -s "$list" ]; then
   # the label all the same (its release job
   # then passes the push's CI Gate).
   if [ "${RECORD_ALL:-false}" = true ]; then
+    # A newer push is the one to record:
+    # its request (the label) stays.
+    if [ "$(tip)" != "$TESTED" ]; then
+      echo "::notice::$BRANCH moved past" \
+        "$TESTED; the label stays for it."
+      exit 0
+    fi
     unlabel
-    head=$(gh api "repos/$repo/pulls/$PR" \
-      --jq .head.sha)
-    [ "$head" = "$TESTED" ] || relabel
+    [ "$(tip)" = "$TESTED" ] || relabel
   fi
   exit 0
 fi

@@ -12,7 +12,8 @@ set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 # Beside this script: in an app, the
 # template's copy in .ci.
-pin="$(dirname "$0")/../swiftlint/Dockerfile"
+here=$(dirname "$(readlink -f "$0")")
+pin="$here/../swiftlint/Dockerfile"
 image="$(sed -n 's/^FROM //p' "$pin")"
 
 if ! docker info >/dev/null 2>&1; then

@@ -7,22 +7,25 @@ remote="${CLAUDE_CODE_REMOTE:-}"
 [ "$remote" = true ] || exit 0
 cd "$CLAUDE_PROJECT_DIR"
 
-# An app runs the template's scripts (CI
-# does too): its .github, kept in .ci.
-tools=.
-if [ ! -f .github/scripts/gate.sh ]; then
-  tools=.ci
-  url=https://github.com/Gastly92/ios-template
+# An app runs the template's scripts, as
+# its CI does: the template's .github, kept
+# in .ci, with .github/scripts linked into
+# it (neither is committed).
+if [ ! -e .github/scripts ] \
+  || [ -L .github/scripts ]; then
   if [ -d .ci/.git ]; then
     git -C .ci pull -q --ff-only
   else
+    url=https://github.com/Gastly92/ios-template
     git clone -q --depth 1 --sparse \
       --filter=blob:none "$url" .ci
     git -C .ci sparse-checkout set \
       --no-cone /.github/
   fi
+  ln -sfn ../.ci/.github/scripts \
+    .github/scripts
 fi
-bash "$tools/.github/scripts/setup-dev.sh"
+bash .github/scripts/setup-dev.sh
 venv="$HOME/.cache/app-venv"
 echo "export PATH=\"$venv/bin:\$PATH\"" \
   >> "$CLAUDE_ENV_FILE"
@@ -32,6 +35,7 @@ echo "export PATH=\"$venv/bin:\$PATH\"" \
 origin=$(git remote get-url origin \
   2>/dev/null || true)
 if [ -f .github/scripts/setup-app.sh ] \
+  && [ ! -L .github/scripts ] \
   && ! grep -qi '/ios-template' <<<"$origin"
 then
   cat <<'MD'

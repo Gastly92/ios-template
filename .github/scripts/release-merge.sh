@@ -35,4 +35,5 @@ if [ "$RECORDED" = failure ] \
     "release it, or remove and add it to" \
     "record again."
 fi
-"$(dirname "$0")/recheck-gate.sh"
+here=$(dirname "$(readlink -f "$0")")
+"$here/recheck-gate.sh"

@@ -85,5 +85,47 @@ if command -v convert >/dev/null; then
     "${name:0:1}" '#00B4F0' '#8B2CF5'
 fi
 
+# CI comes from the template: the app's
+# workflows call its app-*.yml at main and
+# run its .github/scripts, checked out into
+# .ci. So the shared copies go, and
+# .github/scripts links to .ci for
+# sessions (the session hook keeps both).
+git rm -rq .github/workflows/app-*.yml \
+  .github/scripts .github/checkers \
+  .github/swiftlint .github/actionlint.yaml
+shared=Gastly92/ios-template/.github
+sed -i -E "s#uses: \./\.github/($(
+  )workflows/app-[a-z]+\.yml)#$(
+  )uses: $shared/\1@main#" \
+  .github/workflows/*.yml
+cat >> .gitignore <<'IGNORE'
+# Links to the template's scripts in .ci.
+/.github/scripts
+IGNORE
+# Dependabot bumps those pins (SwiftLint,
+# the checkers) in the template only.
+awk '/^  - package-ecosystem: / {
+    skip = ($3 == "docker" || $3 == "pip")
+    if (!skip) printf "%s", held
+    held = ""
+  }
+  /^  #/ { held = held $0 "\n"; next }
+  skip && /^    / { next }
+  /^  - package-ecosystem: / && skip { next }
+  { printf "%s", held; held = ""; print }
+  END { printf "%s", held }' \
+  .github/dependabot.yml > dependabot.tmp
+mv dependabot.tmp .github/dependabot.yml
+url=https://github.com/Gastly92/ios-template
+if [ ! -d .ci/.git ]; then
+  git clone -q --depth 1 --sparse \
+    --filter=blob:none "$url" .ci
+  git -C .ci sparse-checkout set \
+    --no-cone /.github/
+fi
+ln -sfn ../.ci/.github/scripts \
+  .github/scripts
+
 git add -A
 echo "Set up $name. Review, commit and push."

@@ -20,7 +20,9 @@ is a copy ("Use this template") that
 after that the app owns its code, but its
 CI comes from here: its `ios-build.yml`
 and `record-snapshots.yml` call
-`app-ci.yml` at this repo's `main`, and
+`app-ci.yml` (and its `testflight.yml`
+calls `app-upload.yml`) at this
+repo's `main`, and
 run this repo's `.github/scripts` (CI and
 the session hook check out its `.github`
 into the app's `.ci`). README.md explains
@@ -78,7 +80,8 @@ uploading) runs in CI.
   App Store Connect refuses builds from
   an older SDK from April 2027; for the
   next Xcode, change every `runs-on` in
-  `app-ci.yml` and `testflight.yml`, list
+  `app-ci.yml` and `app-upload.yml`,
+  list
   the label in
   `.github/actionlint.yaml` if actionlint
   doesn't know it, and re-record the

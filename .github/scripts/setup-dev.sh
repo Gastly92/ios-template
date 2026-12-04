@@ -2,7 +2,7 @@
 # Install the checkers used in CI. In an
 # app, run from the template's copy in .ci.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(dirname "$(readlink -f "$0")")
 cd "$(git rev-parse --show-toplevel)"
 
 venv="$HOME/.cache/app-venv"

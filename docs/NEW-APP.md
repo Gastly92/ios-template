@@ -229,8 +229,9 @@ hook says so):
    `.github/scripts/setup-app.sh QuestLog`.
    It renames the sample to the app,
    removes what only the template needs,
-   points CI at the template's shared
-   workflows and scripts (`.ci`), and
+   pins CI to the template's latest
+   release (its shared workflows, and its
+   scripts in `.ci`), and
    draws an icon from the name's first
    letter.
 3. Fill in AGENTS.md's "This app" section

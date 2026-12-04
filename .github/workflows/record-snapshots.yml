@@ -62,19 +62,12 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-    # The template's scripts (its .github
-    # only): this commit's in the template,
-    # main's in an app.
     - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: >-
-          ${{ github.repository ==
-          'Gastly92/ios-template'
-          && github.sha || 'main' }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+
+    # .ci: the template's scripts, at the
+    # release app-ci.yml is pinned to (in the
+    # template, this commit).
+    - uses: ./.github/actions/ci
 
     - name: Re-run the push's CI Gate
       env:
@@ -138,19 +131,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-    # The template's scripts (its .github
-    # only): this commit's in the template,
-    # main's in an app.
     - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: >-
-          ${{ github.repository ==
-          'Gastly92/ios-template'
-          && github.sha || 'main' }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+
+    # .ci: the template's scripts, at the
+    # release app-ci.yml is pinned to (in the
+    # template, this commit).
+    - uses: ./.github/actions/ci
 
     - name: Re-run the push's CI Gate
       env:

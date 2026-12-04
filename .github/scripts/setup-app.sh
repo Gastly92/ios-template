@@ -86,25 +86,40 @@ if command -v convert >/dev/null; then
 fi
 
 # CI comes from the template: the app's
-# workflows call its app-*.yml at main and
-# run its .github/scripts, checked out into
-# .ci. So the shared copies go, and
-# .github/scripts links to .ci for
-# sessions (the session hook keeps both).
+# workflows call its app-*.yml and
+# actions/ci, pinned to its latest release,
+# and run its .github/scripts at that
+# release, checked out into .ci. So the
+# shared copies go, and .github/scripts
+# links to .ci for sessions (the session
+# hook keeps both). Dependabot bumps the
+# pins when the template releases.
+url=${TEMPLATE_URL:-https://github.com/Gastly92/ios-template}
+tag=$(git ls-remote --tags --refs "$url" \
+  'v*' | sed 's#.*refs/tags/##' \
+  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+  | sort -V | tail -1)
+if [ -z "$tag" ]; then
+  echo "The template has no release." >&2
+  exit 1
+fi
 git rm -rq .github/workflows/app-*.yml \
-  .github/scripts .github/checkers \
-  .github/swiftlint .github/actionlint.yaml
+  .github/actions .github/scripts \
+  .github/checkers .github/swiftlint \
+  .github/actionlint.yaml
 shared=Gastly92/ios-template/.github
 sed -i -E "s#uses: \./\.github/($(
-  )workflows/app-[a-z]+\.yml)#$(
-  )uses: $shared/\1@main#" \
+  )(workflows/app-[a-z]+\.yml|$(
+  )actions/ci))\$#$(
+  )uses: $shared/\1@$tag#" \
   .github/workflows/*.yml
 cat >> .gitignore <<'IGNORE'
 # Links to the template's scripts in .ci.
 /.github/scripts
 IGNORE
 # Dependabot bumps those pins (SwiftLint,
-# the checkers) in the template only.
+# the checkers) in the template only, and
+# checks daily for a template release.
 awk '/^  - package-ecosystem: / {
     skip = ($3 == "docker" || $3 == "pip")
     if (!skip) printf "%s", held
@@ -116,11 +131,14 @@ awk '/^  - package-ecosystem: / {
   { printf "%s", held; held = ""; print }
   END { printf "%s", held }' \
   .github/dependabot.yml > dependabot.tmp
-mv dependabot.tmp .github/dependabot.yml
-url=https://github.com/Gastly92/ios-template
+sed '/ecosystem: github-actions/,/interval/{
+  s/interval: weekly/interval: daily/
+}' dependabot.tmp > .github/dependabot.yml
+rm dependabot.tmp
 if [ ! -d .ci/.git ]; then
   git clone -q --depth 1 --sparse \
-    --filter=blob:none "$url" .ci
+    --filter=blob:none --branch "$tag" \
+    "$url" .ci 2>/dev/null
   git -C .ci sparse-checkout set \
     --no-cone /.github/
 fi

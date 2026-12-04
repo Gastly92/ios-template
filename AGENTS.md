@@ -21,12 +21,12 @@ after that the app owns its code, but its
 CI comes from here: its `ios-build.yml`
 and `record-snapshots.yml` call
 `app-ci.yml` (and its `testflight.yml`
-calls `app-upload.yml`) at this
-repo's `main`, and
-run this repo's `.github/scripts` (CI and
-the session hook check out its `.github`
-into the app's `.ci`). README.md explains
-the layout.
+calls `app-upload.yml`), pinned to a
+release of this repo (`@v1.2.0`), and run
+this repo's `.github/scripts` at that
+release (CI and the session hook keep its
+`.github` in the app's `.ci`). README.md
+explains the layout.
 
 If this repo isn't gastly92/ios-template
 itself but a fresh copy, set it up first:
@@ -44,10 +44,30 @@ In the template itself, keep `Sample`
 general enough to build any app on, and
 using every piece below, so this repo's
 CI tests them all. A CI or script change
-is made here once and reaches every app
-when it merges; a PR here runs its own
-version. Other fixes made in an app that
-every app needs are ported here by hand
+is made here once; a PR here runs its own
+version. Apps get it only in a release:
+Dependabot then opens a PR in each app
+moving its pins, which runs the app's own
+CI on it, and the user merges it once
+green. Cut a release when asked, or
+suggest one after a batch of merges (one
+release means one bump PR an app), then
+say in its notes what each app gets:
+
+```sh
+gh api repos/Gastly92/ios-template/releases \
+  -f tag_name=v1.2.0 -f name=v1.2.0 \
+  -f target_commitish=main \
+  -F generate_release_notes=true
+```
+
+Versions: patch for fixes, minor for new
+settings (off by default, so apps don't
+change until they opt in), major when
+apps must change too (the notes say how).
+Never move or delete a release's tag.
+Other fixes made in an app that every app
+needs are ported here by hand
 (and to other apps when asked).
 `setup-app.sh` removes this section.
 <!-- /template -->

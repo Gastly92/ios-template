@@ -62,13 +62,26 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+    # The template's scripts (its .github
+    # only): this commit's in the template,
+    # main's in an app.
     - uses: actions/checkout@v7
+      with:
+        repository: Gastly92/ios-template
+        ref: >-
+          ${{ github.repository ==
+          'Gastly92/ios-template'
+          && github.sha || 'main' }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
 
     - name: Re-run the push's CI Gate
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
-      run: .github/scripts/recheck-gate.sh
+      run: >-
+        .ci/.github/scripts/recheck-gate.sh
 
   record:
     # Checks read `Record snapshots / iOS
@@ -93,7 +106,7 @@ jobs:
       contents: write
       actions: write
       pull-requests: write
-    uses: ./.github/workflows/ios-build.yml
+    uses: ./.github/workflows/app-ci.yml
     with:
       record: true
     secrets: inherit
@@ -125,39 +138,24 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+    # The template's scripts (its .github
+    # only): this commit's in the template,
+    # main's in an app.
     - uses: actions/checkout@v7
+      with:
+        repository: Gastly92/ios-template
+        ref: >-
+          ${{ github.repository ==
+          'Gastly92/ios-template'
+          && github.sha || 'main' }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
 
     - name: Re-run the push's CI Gate
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
         RECORDED: ${{ needs.record.result }}
-      run: |
-        repo=$GITHUB_REPOSITORY
-        # Only if the step that saves the
-        # images didn't succeed: a later step
-        # or job failing (an upload,
-        # Coverage) leaves them saved.
-        jobs="repos/$repo/actions/runs"
-        jobs+="/$GITHUB_RUN_ID/jobs"
-        saved=$(gh api -X GET "$jobs" \
-          -f per_page=100 --jq '.jobs[]
-          | select(.name ==
-            "iOS Build / Test (main)")
-          | .steps[] | select(.name ==
-            "Save snapshot images")
-          | .conclusion')
-        if [ "$RECORDED" = failure ] \
-          && [ "$saved" != success ]; then
-          gh api -X POST \
-            "repos/$repo/issues/$PR/labels" \
-            -f 'labels[]=record-snapshots' \
-            > /dev/null
-          echo "::warning::The recording" \
-            "failed, so record-snapshots" \
-            "stays on, holding the merge." \
-            "Remove it to release it, or" \
-            "remove and add it to record" \
-            "again."
-        fi
-        .github/scripts/recheck-gate.sh
+      run: >-
+        .ci/.github/scripts/release-merge.sh

@@ -17,9 +17,14 @@ This repo is ios-template: the starting
 point for SwiftUI iPhone apps. A new app
 is a copy ("Use this template") that
 `.github/scripts/setup-app.sh` renames;
-after that the app owns every file, and
-nothing links it back here. README.md
-explains the layout.
+after that the app owns its code, but its
+CI comes from here: its `ios-build.yml`
+and `record-snapshots.yml` call
+`app-ci.yml` at this repo's `main`, and
+run this repo's `.github/scripts` (CI and
+the session hook check out its `.github`
+into the app's `.ci`). README.md explains
+the layout.
 
 If this repo isn't gastly92/ios-template
 itself but a fresh copy, set it up first:
@@ -36,9 +41,12 @@ contain `/ios-template` (ignoring case).
 In the template itself, keep `Sample`
 general enough to build any app on, and
 using every piece below, so this repo's
-CI tests them all. A fix made in an app
-that every app needs is ported here by
-hand (and to other apps when asked).
+CI tests them all. A CI or script change
+is made here once and reaches every app
+when it merges; a PR here runs its own
+version. Other fixes made in an app that
+every app needs are ported here by hand
+(and to other apps when asked).
 `setup-app.sh` removes this section.
 <!-- /template -->
 Sample: a SwiftUI iPhone app, set up for
@@ -70,7 +78,8 @@ uploading) runs in CI.
   App Store Connect refuses builds from
   an older SDK from April 2027; for the
   next Xcode, change every `runs-on` in
-  both workflows, list the label in
+  `app-ci.yml` and `testflight.yml`, list
+  the label in
   `.github/actionlint.yaml` if actionlint
   doesn't know it, and re-record the
   snapshots). It generates the project and
@@ -88,6 +97,13 @@ uploading) runs in CI.
   pass/fail check for a PR; the repo's
   `main` ruleset requires it (see
   `docs/NEW-APP.md`), so keep its name.
+  `ios-build.yml` runs the shared jobs by
+  calling `app-ci.yml` (as job `iOS`, so
+  checks read `iOS / Test (main)`) and
+  keeps `CI Gate` itself (`gate.sh`),
+  which needs every job: an app adds its
+  own jobs there and lists them in the
+  gate's `needs`.
 - Tests: `SampleTests/` (unit tests for
   logic in `Sample/Models/`) and
   `SampleUITests/` (XCTest UI tests that
@@ -325,8 +341,8 @@ uploading) runs in CI.
   to record all of them again; a failed
   comparison uploads `snapshot-diffs`.
   The label starts
-  `record-snapshots.yml`, which runs iOS
-  Build as a reusable workflow once
+  `record-snapshots.yml`, which runs
+  `app-ci.yml` once
   `Hold the merge` has re-run the push's
   gate (after that run ends; neither run
   cancels the other). iOS Build never

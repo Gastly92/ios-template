@@ -9,6 +9,12 @@
 set -euo pipefail
 
 config=.github/actionlint.yaml
+# An app's own workflows use no Mac runner
+# (app-ci.yml does), so it needs none.
+if [ ! -f "$config" ]; then
+  echo "No $config here."
+  exit 0
+fi
 probe=$(mktemp -d)
 trap 'rm -rf "$probe"' EXIT
 

@@ -154,9 +154,16 @@ if [ "${RECORD_ALL:-false}" = true ]; then
   unlabel
 fi
 
+# Only if the branch is still at TESTED:
+# moved either way (a new push, or one
+# undone) since the check above, it's
+# refused.
+lease="--force-with-lease=refs/heads"
+lease+="/$BRANCH:$TESTED"
 push() {
   if [ -z "${APP_TOKEN:-}" ]; then
-    git push -q origin "HEAD:$BRANCH"
+    git push -q "$lease" origin \
+      "HEAD:$BRANCH"
     return
   fi
   # The empty extraheader drops the
@@ -165,7 +172,7 @@ push() {
   local url="github.com/$repo.git"
   url="https://x-access-token:$APP_TOKEN@$url"
   git -c http.https://github.com/.extraheader= \
-    push -q "$url" "HEAD:$BRANCH"
+    push -q "$lease" "$url" "HEAD:$BRANCH"
 }
 if ! push; then
   if [ "${RECORD_ALL:-false}" = true ]; then

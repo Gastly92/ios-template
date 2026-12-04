@@ -19,6 +19,14 @@ on:
       record:
         type: boolean
         default: false
+    # The snapshot app's (docs/SNAPSHOT-
+    # APP.md), and only those: release keys
+    # stay with app-upload.yml.
+    secrets:
+      SNAPSHOT_APP_ID:
+        required: false
+      SNAPSHOT_APP_KEY:
+        required: false
 
 # Jobs that need more (the test job commits
 # recorded snapshot images) say so; the
@@ -578,7 +586,10 @@ jobs:
   # On main, when the runner has a newer iOS
   # than the snapshots: opens a PR moving
   # them to it (ios-update.sh). Not part of
-  # the gate: it never fails a run.
+  # the gate: it never fails a run, so a
+  # failure at any step (the app's token, a
+  # checkout) leaves this workflow, and so
+  # CI Gate, passing.
   ios-update:
     name: iOS update
     needs: [changes, build]
@@ -587,6 +598,7 @@ jobs:
       && github.event_name == 'push'
       && needs.build.outputs.newer != ''
     runs-on: ubuntu-latest
+    continue-on-error: true
     env:
       HAS_APP: >-
         ${{ secrets.SNAPSHOT_APP_KEY != '' }}

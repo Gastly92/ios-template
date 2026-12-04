@@ -102,7 +102,11 @@ jobs:
     uses: ./.github/workflows/app-ci.yml
     with:
       record: true
-    secrets: inherit
+    secrets:
+      SNAPSHOT_APP_ID: >-
+        ${{ secrets.SNAPSHOT_APP_ID }}
+      SNAPSHOT_APP_KEY: >-
+        ${{ secrets.SNAPSHOT_APP_KEY }}
 
   # Re-runs the push's CI Gate once the
   # recording ends, or the label came off

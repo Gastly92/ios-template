@@ -37,7 +37,11 @@ jobs:
       actions: write
       pull-requests: write
     uses: ./.github/workflows/app-ci.yml
-    secrets: inherit
+    secrets:
+      SNAPSHOT_APP_ID: >-
+        ${{ secrets.SNAPSHOT_APP_ID }}
+      SNAPSHOT_APP_KEY: >-
+        ${{ secrets.SNAPSHOT_APP_KEY }}
 
   # Not on a run cancelled by a newer push:
   # a failed gate there looked like a real

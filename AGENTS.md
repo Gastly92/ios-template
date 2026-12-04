@@ -446,7 +446,7 @@ uploading) runs in CI.
   which Dependabot bumps), so run them
   before pushing workflow or script
   changes. Without that hook, run
-  `bash .github/scripts/setup-dev.sh` and
+  `bash .github/setup-ci.sh` and
   add `~/.cache/app-venv/bin` to `PATH`.
   Runner labels actionlint
   doesn't know yet go in

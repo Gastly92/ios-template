@@ -7,32 +7,9 @@ remote="${CLAUDE_CODE_REMOTE:-}"
 [ "$remote" = true ] || exit 0
 cd "$CLAUDE_PROJECT_DIR"
 
-# An app runs the template's scripts at the
-# release its CI is pinned to, as its CI
-# does: the template's .github, kept in
-# .ci, with .github/scripts linked into it
-# (neither is committed).
-if [ ! -e .github/scripts ] \
-  || [ -L .github/scripts ]; then
-  url=https://github.com/Gastly92/ios-template
-  tag=$(sed -n -E \
-    's#.*/app-ci\.yml@([^ ]+).*#\1#p' \
-    .github/workflows/ios-build.yml \
-    | head -1)
-  if [ ! -d .ci/.git ]; then
-    git clone -q --depth 1 --sparse \
-      --filter=blob:none "$url" .ci
-    git -C .ci sparse-checkout set \
-      --no-cone /.github/
-  fi
-  git -C .ci fetch -q --depth 1 origin \
-    tag "$tag"
-  git -C .ci -c advice.detachedHead=false \
-    checkout -q "$tag"
-  ln -sfn ../.ci/.github/scripts \
-    .github/scripts
-fi
-bash .github/scripts/setup-dev.sh
+# The shared scripts (an app's .ci) and the
+# checkers.
+bash .github/setup-ci.sh
 venv="$HOME/.cache/app-venv"
 echo "export PATH=\"$venv/bin:\$PATH\"" \
   >> "$CLAUDE_ENV_FILE"

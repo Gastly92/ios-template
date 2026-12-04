@@ -12,6 +12,17 @@ name: App TestFlight
 # and ASC_KEY_P8 (docs/NEW-APP.md).
 on:
   workflow_call:
+    # Checked by the job's first step, which
+    # names any missing.
+    secrets:
+      APPLE_TEAM_ID:
+        required: false
+      ASC_KEY_ID:
+        required: false
+      ASC_ISSUER_ID:
+        required: false
+      ASC_KEY_P8:
+        required: false
 
 permissions:
   contents: read

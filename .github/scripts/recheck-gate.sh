@@ -48,19 +48,31 @@ if [ -z "$job" ]; then
   echo "Run $run has no CI Gate."
   exit 0
 fi
-if gh api -X POST \
+if out=$(gh api -X POST \
   "repos/$repo/actions/jobs/$job/rerun" \
-  > /dev/null; then
+  2>&1); then
   echo "Re-running CI Gate of run $run."
   exit 0
 fi
+echo "$out"
 # GitHub re-runs a job only up to 30 days
 # after its run started, and a run started
 # by hand (or by CI's token) doesn't count
 # as the PR's required check: only a push
 # starts a run that does.
-echo "::error::Run $run can't be re-run" \
-  "(over 30 days old), so CI Gate can't" \
-  "read the label: push a commit to" \
-  "$branch to run CI again."
+started=$(gh api \
+  "repos/$repo/actions/runs/$run" \
+  --jq .run_started_at)
+started=$(date -d "$started" +%s)
+age=$(( ($(date +%s) - started) / 86400 ))
+if [ "$age" -ge 30 ]; then
+  echo "::error::Run $run is $age days" \
+    "old, too old to re-run, so CI Gate" \
+    "can't read the label: push a commit" \
+    "to $branch to run CI again."
+else
+  echo "::error::Couldn't re-run CI Gate" \
+    "of run $run (above). Re-run this job" \
+    "to try again."
+fi
 exit 1

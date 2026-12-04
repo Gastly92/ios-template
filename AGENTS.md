@@ -326,17 +326,17 @@ uploading) runs in CI.
   comparison uploads `snapshot-diffs`.
   The label starts
   `record-snapshots.yml`, which runs iOS
-  Build as a reusable workflow beside the
-  push's own run (neither cancels the
-  other). iOS Build never runs on labels:
-  a PR shows only a workflow's newest run,
+  Build as a reusable workflow once
+  `Hold the merge` has re-run the push's
+  gate (after that run ends; neither run
+  cancels the other). iOS Build never
+  runs on labels: a PR shows only a
+  workflow's newest run,
   so a label's run hid the push's
   `CI Gate`. Other labels (`lgtm:*`) just
   skip the jobs there. Don't delete
   images in the push the label follows:
-  both runs would commit them. The two
-  runs share the account's 5 macOS
-  runners, so tests may queue. Recording
+  both runs would commit them. Recording
   all fails each snapshot test by design;
   `run-tests.sh` passes the run only when
   nothing else failed. A recording saves

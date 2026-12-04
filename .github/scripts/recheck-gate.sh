@@ -37,11 +37,12 @@ show+=' \(.created_at)"'
 # how many times it ran, read now in case
 # GitHub refuses the re-run below.
 find_run() {
-  mine="" bare="" page=1 got=100
-  while [ -z "$mine" ] && [ "$got" -eq 100 ]
-  do
-    # GitHub lists at most 1,000 runs.
-    if [ "$page" -gt 10 ]; then
+  mine="" bare="" page=1 seen=0 total=1
+  while [ -z "$mine" ] &&
+    [ "$seen" -lt "$total" ]; do
+    # GitHub lists at most 1,000 runs: past
+    # that, this PR's may not be listed.
+    if [ "$seen" -ge 1000 ]; then
       echo "::error::Over 1,000 runs at" \
         "$sha, so #$PR's can't be found:" \
         "push a commit to $branch."
@@ -52,8 +53,15 @@ find_run() {
       -f branch="$branch" \
       -f event=pull_request \
       -f per_page=100 -f page="$page")
+    total=$(jq .total_count <<< "$list")
     got=$(jq '.workflow_runs | length' \
       <<< "$list")
+    # A short page ends the list, even if
+    # runs were deleted since it counted.
+    if [ "$got" -lt 100 ]; then
+      total=$((seen + got))
+    fi
+    seen=$((seen + got))
     mine=$(jq -r --argjson pr "$PR" \
       "[.workflow_runs[]
         | select(.pull_requests

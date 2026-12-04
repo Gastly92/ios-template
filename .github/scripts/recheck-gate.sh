@@ -108,6 +108,46 @@ only_pr() {
     exit 1
   fi
 }
+# A run started by hand on this commit
+# (save-snapshots.sh does, when it pushes
+# images without the app's token) has a
+# gate too: it reads the labels of the
+# commit's first open PR, so it counts
+# when that's this one. Only the newest
+# (by run number: two can start in the
+# same second): such runs share a
+# concurrency group that cancels the one
+# in progress, so re-running an older gate
+# could cancel the newer one's. GitHub
+# lists 100 runs a page; more than that
+# here would be odd, so it fails rather
+# than guess.
+find_sent() {
+  sent=""
+  first=$(gh api \
+    "repos/$repo/commits/$sha/pulls" \
+    --jq '[.[] | select(.state == "open")]
+      [0].number // empty')
+  [ "$first" = "$PR" ] || return 0
+  list=$(gh api -X GET "$runs" \
+    -f head_sha="$sha" -f branch="$branch" \
+    -f event=workflow_dispatch \
+    -f per_page=100)
+  if [ "$(jq .total_count <<< "$list")" \
+    -gt 100 ]; then
+    echo "::error::Over 100 runs started" \
+      "by hand at $sha: push a commit to" \
+      "$branch."
+    exit 1
+  fi
+  sent=$(jq -r ".workflow_runs
+    | max_by(.run_number) // empty
+    | $show" <<< "$list")
+}
+# Waits for every run whose gate reads this
+# PR's labels: a gate still running may
+# have read them before they changed, and a
+# run can't be re-run until it ends.
 while :; do
   find_run
   line=$mine
@@ -118,55 +158,71 @@ while :; do
     only_pr
     line=$bare
   fi
-  if [ -z "$line" ]; then
+  find_sent
+  targets=$(printf '%s\n%s\n' "$line" \
+    "$sent" | sed '/^$/d')
+  if [ -z "$targets" ]; then
     echo "No iOS Build run for $sha yet;" \
       "its gate will read the label."
     exit 0
   fi
-  read -r run status tries made <<< "$line"
   # A run held for approval ("Approve and
   # run") has no jobs to wait for.
-  case $status in
-    completed | action_required) break ;;
-  esac
-  echo "Waiting for run $run ($status)."
+  busy=$(awk '$2 != "completed" &&
+    $2 != "action_required" { print $1 }' \
+    <<< "$targets" | paste -sd ' ')
+  [ -z "$busy" ] && break
+  echo "Waiting for run(s) $busy."
   sleep 30
 done
-job=$(gh api -X GET \
-  "repos/$repo/actions/runs/$run/jobs" \
-  -f per_page=100 \
-  --jq '.jobs[]
-    | select(.name == "CI Gate") | .id')
-if [ -z "$job" ]; then
-  echo "Run $run has no CI Gate."
-  exit 0
-fi
-if out=$(gh api -X POST \
-  "repos/$repo/actions/jobs/$job/rerun" \
-  2>&1); then
-  echo "Re-running CI Gate of run $run."
-  exit 0
-fi
-echo "$out"
-# GitHub re-runs a run only up to 30 days
-# after it was first made (a re-run
-# doesn't extend that) and 50 times (each
-# job re-run counts; attempt 1 is the
-# first run, so 51 is the last). Then only
-# a push starts a new run, which the PR's
-# required check reads.
-made=$(date -d "$made" +%s)
-age=$(( ($(date +%s) - made) / 86400 ))
-if [ "$age" -ge 30 ] || [ "$tries" -gt 50 ]
-then
-  echo "::error::Run $run is $age days" \
-    "old and ran $tries times, so GitHub" \
-    "won't re-run it and CI Gate can't" \
-    "read the label: push a commit to" \
-    "$branch to run CI again."
-else
-  echo "::error::Couldn't re-run CI Gate" \
-    "of run $run (above). Re-run this job" \
-    "to try again."
-fi
-exit 1
+# Re-runs one run's CI Gate; says why not.
+rerun_gate() {
+  local run=$1 tries=$2 made=$3 job out age
+  job=$(gh api -X GET \
+    "repos/$repo/actions/runs/$run/jobs" \
+    -f per_page=100 \
+    --jq '.jobs[]
+      | select(.name == "CI Gate") | .id') ||
+    return 1
+  if [ -z "$job" ]; then
+    echo "Run $run has no CI Gate."
+    return 0
+  fi
+  if out=$(gh api -X POST \
+    "repos/$repo/actions/jobs/$job/rerun" \
+    2>&1); then
+    echo "Re-running CI Gate of run $run."
+    return 0
+  fi
+  echo "$out"
+  # GitHub re-runs a run only up to 30
+  # days after it was first made (a re-run
+  # doesn't extend that) and 50 times (each
+  # job re-run counts; attempt 1 is the
+  # first run, so 51 is the last). Then
+  # only a push starts a new run, which the
+  # PR's required check reads.
+  made=$(date -d "$made" +%s)
+  age=$(( ($(date +%s) - made) / 86400 ))
+  if [ "$age" -ge 30 ] || [ "$tries" -gt 50 ]
+  then
+    echo "::error::Run $run is $age days" \
+      "old and ran $tries times, so GitHub" \
+      "won't re-run it and CI Gate can't" \
+      "read the label: push a commit to" \
+      "$branch to run CI again."
+  else
+    echo "::error::Couldn't re-run CI Gate" \
+      "of run $run (above). Re-run this" \
+      "job to try again."
+  fi
+  return 1
+}
+failed=0
+mapfile -t todo <<< "$targets"
+for target in "${todo[@]}"; do
+  read -r run _ tries made <<< "$target"
+  rerun_gate "$run" "$tries" "$made" ||
+    failed=1
+done
+exit "$failed"

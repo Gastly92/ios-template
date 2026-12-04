@@ -10,7 +10,7 @@
 # be re-run until it ends. No run yet: its
 # gate will read the label itself.
 # If GitHub won't re-run it (too old),
-# starts a new run on the branch instead.
+# fails, saying to push a commit.
 # Needs PR and GH_TOKEN (actions: write).
 set -euo pipefail
 
@@ -55,8 +55,12 @@ if gh api -X POST \
   exit 0
 fi
 # GitHub re-runs a job only up to 30 days
-# after its run started: a new run on the
-# branch has a gate that reads the label.
-gh workflow run ios-build.yml --ref "$branch"
-echo "Run $run can't be re-run; started a" \
-  "new iOS Build run on $branch."
+# after its run started, and a run started
+# by hand (or by CI's token) doesn't count
+# as the PR's required check: only a push
+# starts a run that does.
+echo "::error::Run $run can't be re-run" \
+  "(over 30 days old), so CI Gate can't" \
+  "read the label: push a commit to" \
+  "$branch to run CI again."
+exit 1

@@ -303,7 +303,9 @@ recorded() {
     }' "$1"
 }
 # A test runner that never ran its tests.
-runner='encountered an error'
+# (Xcode's own lines only: an app's text
+# can say "encountered an error" too.)
+runner='[(][0-9]+[)] encountered an error'
 runner+="|$stuck"
 runner+='|Early unexpected exit'
 runner+='|Test runner never began executing'

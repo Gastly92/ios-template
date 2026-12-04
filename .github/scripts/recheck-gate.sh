@@ -25,18 +25,68 @@ from=$(jq -r .head.repo.id <<< "$pr")
 # another PR's run on the same commit,
 # isn't this PR's required check), and not
 # a recording, which is listed under its
-# caller, record-snapshots.yml. A run
-# from a fork names no PR, so its head
-# repository and branch pick it, unless
-# any other PR, even a closed one (its
-# runs stay), had that head at this
-# commit.
-if [ "$from" != "$(jq -r .base.repo.id \
-  <<< "$pr")" ]; then
+# caller, record-snapshots.yml.
+runs="repos/$repo/actions/workflows"
+runs+="/ios-build.yml/runs"
+show='"\(.id) \(.status) \(.run_attempt)'
+show+=' \(.created_at)"'
+# A run that names this PR, else one that
+# names none (a fork's) from its head
+# repository. Newest first, so the first
+# match wins. Also when it was made and
+# how many times it ran, read now in case
+# GitHub refuses the re-run below.
+find_run() {
+  mine="" bare="" page=1 seen=0 total=1
+  while [ -z "$mine" ] &&
+    [ "$seen" -lt "$total" ]; do
+    # GitHub lists at most 1,000 runs: past
+    # that, this PR's may not be listed.
+    if [ "$seen" -ge 1000 ]; then
+      echo "::error::Over 1,000 runs at" \
+        "$sha, so #$PR's can't be found:" \
+        "push a commit to $branch."
+      exit 1
+    fi
+    list=$(gh api -X GET "$runs" \
+      -f head_sha="$sha" \
+      -f branch="$branch" \
+      -f event=pull_request \
+      -f per_page=100 -f page="$page")
+    total=$(jq .total_count <<< "$list")
+    got=$(jq '.workflow_runs | length' \
+      <<< "$list")
+    # A short page ends the list, even if
+    # runs were deleted since it counted.
+    if [ "$got" -lt 100 ]; then
+      total=$((seen + got))
+    fi
+    seen=$((seen + got))
+    mine=$(jq -r --argjson pr "$PR" \
+      "[.workflow_runs[]
+        | select(.pull_requests
+          | any(.number == \$pr))][0]
+        // empty | $show" <<< "$list")
+    if [ -z "$bare" ]; then
+      bare=$(jq -r --argjson from "$from" \
+        "[.workflow_runs[]
+          | select(.pull_requests == []
+            and .head_repository.id
+              == \$from)][0]
+          // empty | $show" <<< "$list")
+    fi
+    page=$((page + 1))
+  done
+}
+# A run naming no PR could be any PR's
+# from that head, even a closed one at an
+# older commit (its runs stay), so it
+# counts only if no other PR ever came
+# from there. Every page: a branch can
+# have had more than 100 PRs.
+only_pr() {
   owner=$(jq -r .head.repo.owner.login \
     <<< "$pr")
-  # Every page: a branch can have had
-  # more than 100 PRs.
   others=0 page=1 got=100
   while [ "$got" -eq 100 ]; do
     list=$(gh api -X GET \
@@ -44,38 +94,30 @@ if [ "$from" != "$(jq -r .base.repo.id \
       -f head="$owner:$branch" \
       -f per_page=100 -f page="$page")
     got=$(jq length <<< "$list")
-    n=$(jq --arg sha "$sha" \
-      --argjson pr "$PR" '[.[]
-        | select(.head.sha == $sha
-          and .number != $pr)] | length' \
-      <<< "$list")
+    n=$(jq --argjson pr "$PR" \
+      '[.[] | select(.number != $pr)]
+        | length' <<< "$list")
     others=$((others + n))
     page=$((page + 1))
   done
   if [ "$others" -gt 0 ]; then
-    echo "::error::Another PR came from" \
-      "$owner:$branch at $sha, so the" \
-      "runs can't be told apart: CI Gate" \
-      "can't be re-run for #$PR."
+    echo "::error::Run ${bare%% *} names" \
+      "no PR, and other PRs came from" \
+      "$owner:$branch, so it may not be" \
+      "#$PR's: CI Gate can't be re-run."
     exit 1
   fi
-fi
-runs="repos/$repo/actions/workflows"
-runs+="/ios-build.yml/runs"
-pick="[.[] | select(.pull_requests
-  | any(.number == $PR))][0]
-  // [.[] | select(.pull_requests == []
-    and .head_repository.id == $from)][0]"
+}
 while :; do
-  # Also when it was made and how many
-  # times it ran, read now in case GitHub
-  # refuses the re-run below.
-  line=$(gh api -X GET "$runs" \
-    -f head_sha="$sha" -f branch="$branch" \
-    -f event=pull_request -f per_page=100 \
-    --jq ".workflow_runs | $pick // empty"'
-      | "\(.id) \(.status)"
-      + " \(.run_attempt) \(.created_at)"')
+  find_run
+  line=$mine
+  # Checked on every poll, whichever run it
+  # picks: a PR can open from that head
+  # while this waits.
+  if [ -z "$line" ] && [ -n "$bare" ]; then
+    only_pr
+    line=$bare
+  fi
   if [ -z "$line" ]; then
     echo "No iOS Build run for $sha yet;" \
       "its gate will read the label."

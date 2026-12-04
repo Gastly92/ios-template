@@ -56,15 +56,18 @@ if out=$(gh api -X POST \
 fi
 echo "$out"
 # GitHub re-runs a job only up to 30 days
-# after its run started, and a run started
-# by hand (or by CI's token) doesn't count
-# as the PR's required check: only a push
-# starts a run that does.
-started=$(gh api \
+# after its run was first made (a re-run
+# doesn't extend it, so not the latest
+# attempt's run_started_at), and a run
+# started by hand (or by CI's token)
+# doesn't count as the PR's required
+# check: only a push starts a run that
+# does.
+made=$(gh api \
   "repos/$repo/actions/runs/$run" \
-  --jq .run_started_at)
-started=$(date -d "$started" +%s)
-age=$(( ($(date +%s) - started) / 86400 ))
+  --jq .created_at)
+made=$(date -d "$made" +%s)
+age=$(( ($(date +%s) - made) / 86400 ))
 if [ "$age" -ge 30 ]; then
   echo "::error::Run $run is $age days" \
     "old, too old to re-run, so CI Gate" \

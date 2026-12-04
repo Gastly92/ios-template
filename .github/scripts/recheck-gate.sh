@@ -113,19 +113,21 @@ only_pr() {
 # the app's token) has a gate too: it reads
 # the labels of its commit's first open
 # PR, so one at this commit counts when
-# that's this PR, from any branch. Such
-# runs share a concurrency group a branch,
-# where a new run cancels the one in
-# progress: so only a branch's newest run
+# that's this PR, from any branch. A
+# branch's pushes and runs started by hand
+# share a concurrency group, where a new
+# run cancels the one in progress: so only
+# a branch's newest run started by hand
 # (by run number: two can start in the
-# same second), and only if it's at this
-# commit, as re-running an older gate
-# could cancel the newer run. GitHub lists
-# 100 runs a page, newest first; more than
+# same second), only if it's at this
+# commit and no push on that branch is
+# newer, as re-running an older gate could
+# cancel the newer run. GitHub lists 100
+# runs a page, newest first; more than
 # that here would be odd, so it fails
 # rather than guess.
 find_sent() {
-  local first list b newest
+  local first list b sent_b push newest
   sent=""
   first=$(gh api \
     "repos/$repo/commits/$sha/pulls" \
@@ -145,14 +147,22 @@ find_sent() {
   fi
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    newest=$(gh api -X GET "$runs" \
+    sent_b=$(gh api -X GET "$runs" \
       -f branch="$b" \
       -f event=workflow_dispatch \
+      -f per_page=100)
+    push=$(gh api -X GET "$runs" \
+      -f branch="$b" -f event=push \
       -f per_page=100 \
-      --jq ".workflow_runs
+      --jq '[.workflow_runs[].run_number]
+        | max // 0')
+    newest=$(jq -r --arg sha "$sha" \
+      --argjson push "$push" \
+      ".workflow_runs
         | max_by(.run_number) // empty
-        | select(.head_sha == \"$sha\")
-        | $show")
+        | select(.head_sha == \$sha
+          and .run_number > \$push)
+        | $show" <<< "$sent_b")
     if [ -n "$newest" ]; then
       sent+="$newest"$'\n'
     else
@@ -162,25 +172,23 @@ find_sent() {
   done < <(jq -r '[.workflow_runs[]
     .head_branch] | unique[]' <<< "$list")
 }
-# A push since this started has its own
-# runs, whose gates read the labels as
-# they are now. Re-running the old head's
-# gate could cancel them (the same
-# concurrency group), so this stops.
-head_moved() {
-  local now
-  now=$(gh api "repos/$repo/pulls/$PR" \
-    --jq .head.sha)
-  [ "$now" = "$sha" ] && return 1
-  echo "#$PR's head moved to $now; its" \
-    "runs' gates read the labels."
-}
 # Waits for every run whose gate reads this
 # PR's labels: a gate still running may
 # have read them before they changed, and a
 # run can't be re-run until it ends.
 while :; do
-  head_moved && exit 0
+  # A push since this started has its own
+  # runs, whose gates read the labels as
+  # they are now. Re-running the old head's
+  # gate could cancel them (the same
+  # concurrency group), so this stops.
+  now=$(gh api "repos/$repo/pulls/$PR" \
+    --jq .head.sha)
+  if [ "$now" != "$sha" ]; then
+    echo "#$PR's head moved to $now; its" \
+      "runs' gates read the labels."
+    exit 0
+  fi
   find_run
   line=$mine
   # Checked on every poll, whichever run it

@@ -19,11 +19,13 @@ repo=$GITHUB_REPOSITORY
 pr=$(gh api "repos/$repo/pulls/$PR")
 sha=$(jq -r .head.sha <<< "$pr")
 branch=$(jq -r .head.ref <<< "$pr")
-# Only iOS Build's own runs from the PR
-# (a run started by hand or by CI's token
-# isn't the PR's required check), and not
+# Only iOS Build's own runs for this PR (a
+# run started by hand or by CI's token, or
+# another PR's run on the same commit,
+# isn't this PR's required check), and not
 # a recording, which is listed under its
-# caller, record-snapshots.yml.
+# caller, record-snapshots.yml. A fork's
+# runs name no PR, so its branch picks.
 runs="repos/$repo/actions/workflows"
 runs+="/ios-build.yml/runs"
 while :; do
@@ -31,10 +33,12 @@ while :; do
   # times it ran, read now in case GitHub
   # refuses the re-run below.
   line=$(gh api -X GET "$runs" \
-    -f head_sha="$sha" \
-    -f event=pull_request -f per_page=1 \
-    --jq '.workflow_runs[0] // empty
-      | "\(.id) \(.status)"
+    -f head_sha="$sha" -f branch="$branch" \
+    -f event=pull_request -f per_page=100 \
+    --jq "[.workflow_runs[]
+      | select(.pull_requests | length == 0
+        or any(.number == $PR))][0]
+      // empty"' | "\(.id) \(.status)"
       + " \(.run_attempt) \(.created_at)"')
   if [ -z "$line" ]; then
     echo "No iOS Build run for $sha yet;" \
@@ -69,12 +73,13 @@ echo "$out"
 # GitHub re-runs a run only up to 30 days
 # after it was first made (a re-run
 # doesn't extend that) and 50 times (each
-# job re-run counts): then only a push
-# starts a new run, which the PR's
+# job re-run counts; attempt 1 is the
+# first run, so 51 is the last). Then only
+# a push starts a new run, which the PR's
 # required check reads.
 made=$(date -d "$made" +%s)
 age=$(( ($(date +%s) - made) / 86400 ))
-if [ "$age" -ge 30 ] || [ "$tries" -ge 50 ]
+if [ "$age" -ge 30 ] || [ "$tries" -gt 50 ]
 then
   echo "::error::Run $run is $age days" \
     "old and ran $tries times, so GitHub" \

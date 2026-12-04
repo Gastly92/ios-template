@@ -28,20 +28,33 @@ from=$(jq -r .head.repo.id <<< "$pr")
 # caller, record-snapshots.yml. A run
 # from a fork names no PR, so its head
 # repository and branch pick it, unless
-# another PR, even a closed one (its runs
-# stay), had that head at this commit.
+# any other PR, even a closed one (its
+# runs stay), had that head at this
+# commit.
 if [ "$from" != "$(jq -r .base.repo.id \
   <<< "$pr")" ]; then
   owner=$(jq -r .head.repo.owner.login \
     <<< "$pr")
-  heads=$(gh api -X GET "repos/$repo/pulls" \
-    -f head="$owner:$branch" -f state=all \
-    -f per_page=100 --jq "[.[]
-      | select(.head.sha == \"$sha\")]
-      | length")
-  if [ "$heads" -gt 1 ]; then
-    echo "::error::Several PRs came from" \
-      "$owner:$branch at $sha, so their" \
+  # Every page: a branch can have had
+  # more than 100 PRs.
+  others=0 page=1 got=100
+  while [ "$got" -eq 100 ]; do
+    list=$(gh api -X GET \
+      "repos/$repo/pulls" -f state=all \
+      -f head="$owner:$branch" \
+      -f per_page=100 -f page="$page")
+    got=$(jq length <<< "$list")
+    n=$(jq --arg sha "$sha" \
+      --argjson pr "$PR" '[.[]
+        | select(.head.sha == $sha
+          and .number != $pr)] | length' \
+      <<< "$list")
+    others=$((others + n))
+    page=$((page + 1))
+  done
+  if [ "$others" -gt 0 ]; then
+    echo "::error::Another PR came from" \
+      "$owner:$branch at $sha, so the" \
       "runs can't be told apart: CI Gate" \
       "can't be re-run for #$PR."
     exit 1

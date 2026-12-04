@@ -19,15 +19,37 @@ repo=$GITHUB_REPOSITORY
 pr=$(gh api "repos/$repo/pulls/$PR")
 sha=$(jq -r .head.sha <<< "$pr")
 branch=$(jq -r .head.ref <<< "$pr")
+from=$(jq -r .head.repo.id <<< "$pr")
 # Only iOS Build's own runs for this PR (a
 # run started by hand or by CI's token, or
 # another PR's run on the same commit,
 # isn't this PR's required check), and not
 # a recording, which is listed under its
-# caller, record-snapshots.yml. A fork's
-# runs name no PR, so its branch picks.
+# caller, record-snapshots.yml. A run
+# from a fork names no PR, so its head
+# repository and branch pick it, unless
+# two open PRs share that head.
+if [ "$from" != "$(jq -r .base.repo.id \
+  <<< "$pr")" ]; then
+  owner=$(jq -r .head.repo.owner.login \
+    <<< "$pr")
+  heads=$(gh api -X GET "repos/$repo/pulls" \
+    -f head="$owner:$branch" -f per_page=2 \
+    --jq length)
+  if [ "$heads" -gt 1 ]; then
+    echo "::error::Several open PRs come" \
+      "from $owner:$branch, so their runs" \
+      "can't be told apart: CI Gate can't" \
+      "be re-run for #$PR."
+    exit 1
+  fi
+fi
 runs="repos/$repo/actions/workflows"
 runs+="/ios-build.yml/runs"
+pick="[.[] | select(.pull_requests
+  | any(.number == $PR))][0]
+  // [.[] | select(.pull_requests == []
+    and .head_repository.id == $from)][0]"
 while :; do
   # Also when it was made and how many
   # times it ran, read now in case GitHub
@@ -35,10 +57,8 @@ while :; do
   line=$(gh api -X GET "$runs" \
     -f head_sha="$sha" -f branch="$branch" \
     -f event=pull_request -f per_page=100 \
-    --jq "[.workflow_runs[]
-      | select(.pull_requests | length == 0
-        or any(.number == $PR))][0]
-      // empty"' | "\(.id) \(.status)"
+    --jq ".workflow_runs | $pick // empty"'
+      | "\(.id) \(.status)"
       + " \(.run_attempt) \(.created_at)"')
   if [ -z "$line" ]; then
     echo "No iOS Build run for $sha yet;" \

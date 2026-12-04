@@ -74,6 +74,10 @@ jobs:
     # Checks read `Record snapshots / iOS
     # Build / Test (main)`.
     name: iOS Build
+    # Only once the merge is held: if the
+    # hold failed, the PR could merge
+    # mid-recording.
+    needs: hold
     if: >-
       (github.event.action == 'labeled'
       && github.event.label.name

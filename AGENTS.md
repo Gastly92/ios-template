@@ -145,11 +145,15 @@ uploading) runs in CI.
   `Coverage` job merges the shards'
   results. A Release device build runs
   alongside. A push to `main` whose files
-  are those of a PR whose run passed (a
-  PR merged up to date) skips the tests
-  and the Release build: they ran on the
-  same files. The CI summary shows how long
-  building and each shard took. Docs-only
+  are those of a PR (one merged up to
+  date) whose run passed `Test (main)`,
+  `Release build` and `Coverage` skips
+  the tests, Release build and Coverage:
+  they ran on the same files. A docs-only
+  PR skips those jobs, so they still run
+  on `main` after it. The CI summary
+  shows how long building and each shard
+  took. Docs-only
   PRs (`*.md`, `docs/`, `site/`) skip the
   macOS jobs. `CI Gate` is the single
   pass/fail check for a PR; the repo's
@@ -408,10 +412,10 @@ uploading) runs in CI.
   The label starts
   `record-snapshots.yml`, which runs
   `app-ci.yml` with `record` and `hold`
-  (the build and the snapshot tests
-  only: the `main` shard without UI
-  tests, and no Release build or
-  Coverage) once its
+  (the build, the quick checks and the
+  `main` shard without UI tests: the
+  app's unit and snapshot tests; no
+  Release build or Coverage) once its
   `Hold the merge` step has re-run the
   push's gate (after that run ends;
   neither run cancels the other). iOS

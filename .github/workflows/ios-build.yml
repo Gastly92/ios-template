@@ -37,6 +37,13 @@ jobs:
       actions: write
       pull-requests: write
     uses: ./.github/workflows/app-ci.yml
+    # Settings (app-ci.yml's inputs, off by
+    # default); keep record-snapshots.yml's
+    # the same. The template turns each on,
+    # so its own CI tests them.
+    with:
+      ui-tests: SettingsTests
+      compiled-strings: true
     secrets:
       SNAPSHOT_APP_ID: >-
         ${{ secrets.SNAPSHOT_APP_ID }}

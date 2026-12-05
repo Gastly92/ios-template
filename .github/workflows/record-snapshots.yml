@@ -100,8 +100,11 @@ jobs:
       actions: write
       pull-requests: write
     uses: ./.github/workflows/app-ci.yml
+    # The same settings as ios-build.yml's.
     with:
       record: true
+      ui-tests: SettingsTests
+      compiled-strings: true
     secrets:
       SNAPSHOT_APP_ID: >-
         ${{ secrets.SNAPSHOT_APP_ID }}

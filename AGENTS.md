@@ -65,6 +65,16 @@ Versions: patch for fixes, minor for new
 settings (off by default, so apps don't
 change until they opt in), major when
 apps must change too (the notes say how).
+Settings are the shared workflows'
+inputs, which the callers pass:
+`app-ci.yml`'s `ui-tests` (a third test
+shard) and `compiled-strings`, set the
+same in `ios-build.yml` and
+`record-snapshots.yml`; and
+`app-upload.yml`'s `entitlements`,
+`build-settings` and `upload`. The
+template turns them on where it can, so
+its CI tests them.
 Never move or delete a release's tag.
 Other fixes made in an app that every app
 needs are ported here by hand
@@ -107,10 +117,12 @@ uploading) runs in CI.
   doesn't know it, and re-record the
   snapshots). It generates the project and
   builds the tests once, then runs them in
-  two shards on separate runners in
-  parallel (`.github/scripts/run-tests.sh`;
-  `main`, and `localization` for
-  `LocalizationTests` alone), and a
+  shards on separate runners in parallel
+  (`.github/scripts/run-tests.sh`;
+  `main`, `localization` for
+  `LocalizationTests` alone, and `ui` for
+  the UI test classes the `ui-tests`
+  setting names, if any), and a
   `Coverage` job merges the shards'
   results. A Release device build runs
   alongside. The CI summary shows how long
@@ -179,8 +191,14 @@ uploading) runs in CI.
     its JSON by hand (no Xcode here).
   - CI's `String catalog` job
     (`check-strings.py`) fails on catalog
-    keys no Swift string uses any more;
-    delete them with the code.
+    keys no Swift string uses any more
+    (delete them with the code), and on
+    keys missing a translation into any
+    language the catalog has. With the
+    `compiled-strings` setting, the build
+    also fails on a string the compiler
+    found that the catalog lacks
+    (`compiled-strings.py`).
   - `LocalizationTests` runs every
     `ScreenID` in a pseudo-language that
     brackets translatable text, and fails
@@ -565,9 +583,14 @@ uploading) runs in CI.
   need extra signing setup: a
   `.entitlements` file via `project.yml`,
   the capability enabled on the App ID,
-  and changes to the TestFlight workflow
-  (it archives with
-  `CODE_SIGNING_ALLOWED=NO`). iCloud sync
+  and the file named in `testflight.yml`
+  (`entitlements:`): it archives with
+  `CODE_SIGNING_ALLOWED=NO`, so the
+  shared workflow signs them in and checks
+  the signed app has each
+  (`entitlements.sh`). Run it with
+  `upload` off to check without
+  uploading. iCloud sync
   step by step, with what was learned
   building it: `docs/ICLOUD.md`.
 - Keep the privacy manifest

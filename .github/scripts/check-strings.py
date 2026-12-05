@@ -3,8 +3,13 @@
 (<app>/Localizable.xcstrings) has a key
 no Swift code uses any more, so leftover
 entries (and their translations) don't pile
-up. Without Xcode here nothing marks keys
-stale, so this checks by hand.
+up, or a key lacks a translation into any
+language the catalog has (e.g. Korean).
+Without Xcode here nothing marks keys stale
+or untranslated, so this checks by hand.
+(compiled-strings.py, after CI's build,
+checks every key the compiler found is in
+the catalog.)
 
 A key is used when some string literal in
 <app>/ reads the same once each
@@ -21,8 +26,10 @@ import re
 import sys
 
 SLOT = "\0"
+# A format specifier, or %% (a literal %,
+# taken first so it never starts one).
 SPEC = re.compile(
-    r"%(\d+\$)?[-+ #0]*\d*(\.\d+)?"
+    r"%%|%(\d+\$)?[-+ #0]*\d*(\.\d+)?"
     r"(lld|llu|ld|lu|d|i|u|f|lf|@)"
 )
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r",
@@ -125,13 +132,126 @@ def literals(src):
 def key_text(key):
     """A catalog key as code would write it:
     specifiers become placeholders."""
-    text = SPEC.sub(SLOT, key)
-    return text.replace("%%", "%")
+    return SPEC.sub(
+        lambda m: "%" if m.group(0) == "%%"
+        else SLOT,
+        key,
+    )
 
 
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def leaves(loc, varied=False):
+    """Each text of one language's entry,
+    with whether it's one of several forms
+    (e.g. plural): its string, or each
+    form's."""
+    if "stringUnit" in loc:
+        return [(loc["stringUnit"], varied)]
+    found = []
+    for forms in loc.get(
+        "variations", {}
+    ).values():
+        for form in forms.values():
+            found += leaves(form, True)
+    return found
+
+
+def specs(text):
+    """Each argument a text's placeholders
+    read, by position, and as what type.
+    One without a position (%@) takes the
+    next; a translation may reorder them
+    with positions (%2$@ before %1$lld)."""
+    found = {}
+    after = 0
+    for match in SPEC.finditer(text):
+        kind = match.group(3)
+        if not kind:
+            continue
+        if match.group(1):
+            at = int(match.group(1)[:-1])
+        else:
+            after += 1
+            at = after
+        # Read as two types: never matches.
+        if found.setdefault(at, kind) \
+                != kind:
+            found[at] = None
+    return found
+
+
+def matches(value, key, varied):
+    """Whether a translation reads the
+    key's arguments: the same ones, as the
+    same types. One form of several (e.g.
+    plural "one") may leave some out."""
+    want = specs(key)
+    have = specs(value)
+    if any(want.get(at) != kind or not kind
+           for at, kind in have.items()):
+        return False
+    same = have.keys() == want.keys()
+    return varied or same
+
+
+def problems(key, lang, units):
+    """What's wrong with one language's
+    texts for `key`, if anything."""
+    if not units:
+        return [f"No {lang} translation:"
+                f" {key!r}"]
+    found = []
+    for unit, varied in units:
+        value = unit.get("value", "")
+        if unit.get("state") \
+                != "translated":
+            found.append(
+                f"{lang} not marked"
+                f" translated: {key!r}")
+        elif not matches(value, key, varied):
+            found.append(
+                f"{lang} placeholders"
+                f" differ: {key!r} ->"
+                f" {value!r}")
+    return found
+
+
+def untranslated(keys, source):
+    """Problems with each key's
+    translations: missing, not marked
+    translated, or placeholders that don't
+    match the key's. Keys without words
+    (e.g. "%lld"), and keys marked not to
+    translate (a brand name), need none."""
+    langs = sorted({
+        lang
+        for entry in keys.values()
+        for lang in entry.get(
+            "localizations", {}
+        )
+    } - {source})
+    found = []
+    for key, entry in keys.items():
+        words = SPEC.sub("", key)
+        if not any(map(str.isalpha, words)):
+            continue
+        if entry.get(
+            "shouldTranslate"
+        ) is False:
+            continue
+        locs = entry.get("localizations")
+        for lang in langs:
+            units = leaves(
+                (locs or {}).get(lang, {})
+            )
+            found += problems(
+                key, lang, units
+            )
+    return langs, found
 
 
 def app_name():
@@ -167,9 +287,20 @@ def main():
     if unused:
         print("Delete these keys, or fix the"
               " code that should use them.")
+    langs, missing = untranslated(
+        keys, catalog["sourceLanguage"]
+    )
+    for problem in missing:
+        print(problem)
+    if missing:
+        print("Translate these in"
+              f" {strings}.")
+    if unused or missing:
         return 1
+    names = ", ".join(langs) or "nothing"
     print(f"All {len(keys)} catalog keys"
-          " are used.")
+          " are used and translated into"
+          f" {names}.")
     return 0
 
 

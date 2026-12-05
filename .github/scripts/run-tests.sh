@@ -8,7 +8,10 @@
 #     builds the app and tests once;
 #   run-tests.sh test <shard>
 #     runs one shard of the tests on that
-#     build (main, localization).
+#     build (main, localization, and
+#     ui when UI_TESTS names classes), or
+#     draws every screen in each
+#     translation (screens).
 # Run from the app's root: the app is the
 # `name:` in project.yml (its scheme and
 # source folder), with <name>Tests and
@@ -169,19 +172,40 @@ fi
 
 # Which tests each shard runs: the slow
 # localization check (every screen) on its
-# own, and main takes the rest.
-shard="${2:?shard: main or localization}"
+# own; ui the UI test classes UI_TESTS
+# names (space-separated: an app's
+# heaviest, so the two take about as
+# long), if any; and main the rest.
+shard="${2:?main, ui, localization, screens}"
 ui="${app}UITests"
 check="$ui/LocalizationTests"
+read -ra heavy <<< "${UI_TESTS:-}"
 case "$shard" in
   localization) only=(
     "-only-testing:$check"
   ) ;;
-  main) only=(
-    "-only-testing:${app}Tests"
-    "-only-testing:$ui"
-    "-skip-testing:$check"
-  ) ;;
+  ui)
+    if [ "${#heavy[@]}" -eq 0 ]; then
+      echo "::error::No UI_TESTS for ui"
+      exit 1
+    fi
+    only=()
+    for name in "${heavy[@]}"; do
+      only+=("-only-testing:$ui/$name")
+    done ;;
+  main)
+    only=(
+      "-only-testing:${app}Tests"
+      "-only-testing:$ui"
+      "-skip-testing:$check"
+    )
+    # (macOS's bash 3 calls an empty
+    # array unbound.)
+    for name in \
+      ${heavy[@]+"${heavy[@]}"}; do
+      only+=("-skip-testing:$ui/$name")
+    done ;;
+  screens) only=() ;;
   *)
     echo "::error::Unknown shard $shard"
     exit 1 ;;
@@ -218,6 +242,126 @@ run() {
     -resultBundlePath build/test.xcresult \
     > build/test.log 2>&1 || status=$?
 }
+
+# Signs of a stalled runner (see the
+# retries below).
+stuck='failed to initialize for UI testing'
+gone='Unable to find a device matching'
+started="Test Case '-["
+
+# Each test's result and errors, and any
+# long-press or field tap an app's UI tests
+# retried after a stall (e.g. a `menuItem`
+# or `focus` helper).
+shown='Test Case .*(passed|failed)'
+shown+='|error:|\*\* TEST'
+shown+='|Long-press read as a tap'
+shown+='|Tap on a field lost'
+
+# Each failed test's log, folded.
+failures() {
+  awk '
+    /Test Case .* started/ { buf = "" }
+    { buf = buf "\n" $0 }
+    /Test Case .* failed/ {
+      print "::group::" $0
+      print buf
+      print "::endgroup::"
+    }' "$1"
+  tail -n 60 "$1"
+}
+
+status=0
+
+# The screens "shard" (an app's manual
+# workflow before a release) draws every
+# screen in each language the String
+# Catalog has besides English, to look at:
+# the snapshot tests, with the app
+# launched in that language, save light
+# and large text images to
+# build/screens/<lang> (an app's
+# SnapshotTests do, when
+# SCREEN_PREVIEWS is set), which the
+# workflow uploads; they aren't compared
+# or committed. The test plan's language
+# and region are swapped in place: a
+# renamed copy found no simulator (Xcode
+# reads the plan's file name).
+draw() {
+  local result="build/$lang.xcresult"
+  rm -rf "$result"
+  drawn=0
+  xcodebuild test-without-building \
+    -xctestrun "$plan" \
+    -destination "id=$device" \
+    "-only-testing:$snaps" \
+    -resultBundlePath "$result" \
+    > "build/$lang.log" 2>&1 || drawn=$?
+}
+langs() {
+  python3 - "$app/Localizable.xcstrings" \
+    <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1]))
+langs = {l for e in c["strings"].values()
+  for l in e.get("localizations", {})}
+print(*sorted(langs - {c["sourceLanguage"]}))
+PY
+}
+if [ "$shard" = screens ]; then
+  snaps="${app}Tests/SnapshotTests"
+  # Its own line, so a catalog it can't
+  # read stops the script (set -e) rather
+  # than draw nothing and pass.
+  list=$(langs)
+  if [ -z "$list" ]; then
+    echo "::error::No language but" \
+      "English in the String Catalog."
+    exit 1
+  fi
+  cp "$plan" build/english.xctestrun
+  for lang in $list; do
+    export TEST_RUNNER_SCREEN_PREVIEWS=\
+"$PWD/build/screens/$lang"
+    cp build/english.xctestrun "$plan"
+    sed -i '' -e "s/(en)/($lang)/" \
+      -e "s/en_US/$lang/" "$plan"
+    if ! grep -qF "($lang)" "$plan"; then
+      echo "::error::No language" \
+        "arguments to swap in $plan"
+      exit 1
+    fi
+    start=$SECONDS
+    draw
+    # As for the tests below: only if the
+    # simulator dropped out before any
+    # test ran.
+    log="build/$lang.log"
+    if [ "$drawn" -ne 0 ] \
+      && grep -qF "$gone" "$log" \
+      && ! grep -qF "$started" "$log"; then
+      echo "::warning::The simulator was" \
+        "gone; booting one and drawing" \
+        "the $lang screens once more."
+      echo "Simulator rebooted ($lang)" \
+        >> "$summary"
+      pick
+      xcrun simctl boot "$device" || true
+      draw
+    fi
+    grep -E "($shown)" "$log" || true
+    echo "Screens in $lang:" \
+      "$((SECONDS - start)) s" >> "$summary"
+    if [ "$drawn" -ne 0 ]; then
+      failures "$log"
+      status=$drawn
+    fi
+  done
+  cp build/english.xctestrun "$plan"
+  exit "$status"
+fi
+
 run
 
 # On CI's simulators the UI test runner
@@ -228,9 +372,6 @@ run
 # Only then, run the shard once more (on a
 # freshly picked, booted simulator if it
 # dropped out). Any other failure stands.
-stuck='failed to initialize for UI testing'
-gone='Unable to find a device matching'
-started="Test Case '-["
 log=build/test.log
 if [ "$status" -ne 0 ]; then
   if grep -qF "$stuck" "$log" \
@@ -319,26 +460,12 @@ if [ "$status" -eq 65 ] \
   status=0
 fi
 
-# Each test's result and errors, and any
-# long-press retried after a stall (see
-# `menuItem` in the UI tests).
-shown='Test Case .*(passed|failed)'
-shown+='|error:|\*\* TEST'
-shown+='|Long-press read as a tap'
 grep -E "($shown)" build/test.log || true
 
 echo "Tests ($shard):" \
   "$((SECONDS - start)) s" >> "$summary"
 
 if [ "$status" -ne 0 ]; then
-  awk '
-    /Test Case .* started/ { buf = "" }
-    { buf = buf "\n" $0 }
-    /Test Case .* failed/ {
-      print "::group::" $0
-      print buf
-      print "::endgroup::"
-    }' build/test.log
-  tail -n 60 build/test.log
+  failures build/test.log
 fi
 exit "$status"

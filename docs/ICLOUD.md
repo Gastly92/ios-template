@@ -38,25 +38,29 @@ then the release docs.
    in `<App>/Info.plist` (`INFOPLIST_FILE`
    in `project.yml`; the generated keys
    still merge in).
-4. The TestFlight workflow archives with
+4. Name the file in `testflight.yml`
+   (`entitlements:`). The shared
+   workflow archives with
    `CODE_SIGNING_ALLOWED=NO`, so the app
-   has no entitlements. After archiving,
-   sign it ad hoc with them
+   has no entitlements: it signs the
+   archive ad hoc with them
    (`codesign --force --sign -
    --entitlements <file>
    --generate-entitlement-der <app>`);
    export keeps what it finds and
    re-signs for the App Store, setting
    iCloud and push to Production.
-5. Check it: a small script runs
+5. It checks them too:
+   `entitlements.sh` runs
    `codesign -d --entitlements - --xml`
-   on the app and fails without the
-   container, `CloudKit` and
-   `aps-environment`. Run it after
-   signing, and on the exported `.ipa`
-   with an `upload: false` workflow input
-   (build and check, no upload). CI's
-   unsigned builds can't tell.
+   on the app and fails without each key
+   in the file and each item of a list
+   (the container, `CloudKit`). It runs
+   after signing, and on the exported
+   `.ipa` when the workflow runs with
+   `upload` off (build and check, no
+   upload). CI's unsigned builds can't
+   tell.
 
 ## 2. The store
 - `ModelConfiguration(cloudKitDatabase:

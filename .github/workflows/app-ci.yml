@@ -152,9 +152,10 @@ jobs:
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false
 
-    # The checks' own cases
-    # (test_strings.py).
-    - name: Test the string checks
+    # The scripts' own cases (test_*.py:
+    # the string checks, app-upload.yml's
+    # release lookup).
+    - name: Test the scripts
       run: >-
         python3 -m unittest discover
         -s .ci/.github/scripts

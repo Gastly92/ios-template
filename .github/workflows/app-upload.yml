@@ -108,7 +108,10 @@ jobs:
             |\./)\.github/workflows/
             app-upload\.yml(?:@(.+))?\z}x
           text = File.read(ARGV[0])
-          file = YAML.safe_load(text)
+          # Aliases on: a caller may share a
+          # value across jobs (&runner).
+          file = YAML.safe_load(
+            text, aliases: true)
           refs = file["jobs"].values
             .filter_map do |job|
               uses = job["uses"].to_s

@@ -12,9 +12,7 @@
 # now or gone.
 set -euo pipefail
 
-# The localization shard's coverage JSON
-# (export-coverage.sh).
-cov="$1"
+result="$1"
 list=".github/unpictured.txt"
 app=$(sed -n 's/^name: *//p' project.yml)
 # No list: no lines are expected undrawn.
@@ -22,10 +20,15 @@ if [ ! -f "$list" ]; then
   list=/dev/null
 fi
 
-paths=$(jq -r --arg app "$app" '.files[]
-  | .path
+report=$(
+  xcrun xccov view --report --json "$result"
+)
+paths=$(jq -r --arg app "$app" '.targets[]
+  | select(.name == $app + ".app")
+  | .files[].path
   | select(contains(
-    "/" + $app + "/Views/"))' "$cov")
+    "/" + $app + "/Views/"))' \
+  <<<"$report")
 
 # "File.swift<TAB>text" for each undrawn
 # line with any letter or digit, text
@@ -36,10 +39,12 @@ found() {
     [ -n "$path" ] || continue
     rel="$app/${path#*/"$app"/}"
     name=$(basename "$path")
-    jq -r --arg path "$path" '.files[]
-      | select(.path == $path)
-      | .lines[] | select(.[1] == 0)
-      | .[0]' "$cov" \
+    xcrun xccov view --archive --json \
+      --file "$path" "$result" \
+      | jq -r '.[][]
+        | select(.isExecutable
+          and .executionCount == 0)
+        | .line' \
       | while IFS= read -r line; do
         text=$(sed -n "${line}p" "$rel" \
           | sed -e 's/^ *//' -e 's/ *$//')
@@ -72,14 +77,14 @@ listed() {
 
 # Guards against reading no coverage at
 # all, which would pass everything.
-lines=$(jq --arg app "$app" '[.files[]
-  | select(.path | contains(
-    "/" + $app + "/Views/"))
-  | .lines[]] | length' "$cov")
+lines=$(xcrun xccov view --archive --json \
+  --file "$(head -n 1 <<<"$paths")" \
+  "$result" | jq '[.[][]
+  | select(.isExecutable)] | length')
 if [ -z "$paths" ] || [ "$lines" -eq 0 ]
 then
   echo "::error::No view coverage in" \
-    "$cov."
+    "$result."
   exit 1
 fi
 

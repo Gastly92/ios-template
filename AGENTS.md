@@ -130,10 +130,8 @@ uploading) runs in CI.
   `LocalizationTests` alone, and `ui` for
   the UI test classes the `ui-tests`
   setting names, if any), and a
-  `Coverage` job on Linux adds up the
-  coverage each shard saved as JSON
-  (`export-coverage.sh`), so it holds no
-  Mac. A Release device build runs
+  `Coverage` job merges the shards'
+  results. A Release device build runs
   alongside. A push to `main` whose files
   are those of a PR whose run passed (a
   PR merged up to date) skips the tests

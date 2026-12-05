@@ -4,46 +4,38 @@
 # all count). A file with untested lines
 # fails, naming each function and the line
 # it starts on.
-# Takes each shard's coverage JSON
-# (export-coverage.sh): a line counts as
-# run if any shard ran it.
 set -euo pipefail
 
+result="$1"
 app=$(sed -n 's/^name: *//p' project.yml)
-# One entry a file: its functions, and each
-# executable line with its run count summed
-# over the shards.
-merged=$(jq -s 'map(.files[])
-  | group_by(.path)
-  | map({path: .[0].path,
-    functions: .[0].functions,
-    lines: (map(.lines[]) | group_by(.[0])
-      | map([.[0][0], (map(.[1]) | add)]))
-  })' "$@")
+# The JSON report lists every file's
+# functions with their line counts.
+report=$(
+  xcrun xccov view --report --json "$result"
+)
+# A jq function picking the app target.
+pick="def app: .targets[]
+  | select(.name == \"$app.app\");"
 
-files=$(jq -r '.[] | [.path,
-  ([.lines[] | select(.[1] > 0)] | length),
-  (.lines | length)] | @tsv' <<<"$merged")
+files=$(jq -r "$pick"' app | .files[]
+  | [.path, .coveredLines,
+     .executableLines] | @tsv' \
+  <<<"$report")
 
 # Prints each function in file $1 with
-# untested lines: a line belongs to the
-# last function starting at or before it.
+# untested lines.
 gaps() {
-  jq -r --arg path "$1" '.[]
+  jq -r --arg path "$1" "$pick"'
+    app | .files[]
     | select(.path == $path)
-    | (.functions | sort_by(.lineNumber))
-      as $fns
-    | [.lines[] | select(.[1] == 0) | .[0]
-      | . as $line
-      | ([$fns[]
-        | select(.lineNumber <= $line)]
-        | last // {name: "(top level)",
-          lineNumber: 0})]
-    | group_by(.lineNumber, .name)[]
-    | "\(.[0].name) (line"
-      + " \(.[0].lineNumber)):"
-      + " \(length) untested"' \
-    <<<"$merged"
+    | (.functions // [])[]
+    | select(.coveredLines
+      < .executableLines)
+    | (.executableLines
+      - .coveredLines) as $n
+    | "\(.name) (line \(.lineNumber)): "
+      + "\($n) untested"' \
+    <<<"$report"
 }
 
 sum_cov=0

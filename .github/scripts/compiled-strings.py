@@ -38,8 +38,10 @@ NAME = app_name()
 CATALOG = f"{NAME}/Localizable.xcstrings"
 TARGET = f"{NAME}.build"
 APP = f"{NAME}.app"
+# A format specifier, or %% (a literal %,
+# taken first so it never starts one).
 SPEC = re.compile(
-    r"%(\d+\$)?[-+ #0]*\d*(\.\d+)?"
+    r"%%|%(\d+\$)?[-+ #0]*\d*(\.\d+)?"
     r"(lld|llu|ld|lu|d|i|u|f|lf|@)"
 )
 

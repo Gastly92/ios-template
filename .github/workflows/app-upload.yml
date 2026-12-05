@@ -89,31 +89,39 @@ jobs:
     - uses: actions/checkout@v7
 
     # The release the caller pins this
-    # workflow to, for its scripts: read
-    # from the caller's own file, so the
+    # workflow to, for its scripts: the
+    # `uses:` of the caller's job, read as
+    # YAML (Ruby's, on the runner), so the
     # caller needs no `actions: read` (as
     # app-ci.yml's lookup does). The
     # template calls it from its own commit.
     - name: Template version
       id: ci
       if: inputs.entitlements != ''
+      env:
+        SHA: ${{ github.sha }}
       run: |
         caller="${GITHUB_WORKFLOW_REF%@*}"
         caller="${caller#"$GITHUB_REPOSITORY"/}"
-        me='/workflows/app-upload\.yml'
-        ref=$(sed -n -E \
-          "s#.*$me@([^ ]+).*#\\1#p" \
-          "$caller" | head -1)
-        if [ -z "$ref" ] && grep -qE \
-          "uses: \./\.github$me\$" \
-          "$caller"; then
-          ref="$GITHUB_SHA"
-        fi
-        if [ -z "$ref" ]; then
-          echo "::error::$caller doesn't" \
-            "pin app-upload.yml."
-          exit 1
-        fi
+        ref=$(ruby -ryaml -e '
+          me = %r{\A(?:Gastly92/ios-template/
+            |\./)\.github/workflows/
+            app-upload\.yml(?:@(.+))?\z}x
+          text = File.read(ARGV[0])
+          file = YAML.safe_load(text)
+          refs = file["jobs"].values
+            .filter_map do |job|
+              uses = job["uses"].to_s
+              next unless uses.match?(me)
+              uses[me, 1] || ENV["SHA"]
+            end.uniq
+          if refs.size != 1
+            abort "::error::#{ARGV[0]} " \
+              "calls app-upload.yml at " \
+              "#{refs.size} versions."
+          end
+          puts refs.first
+        ' "$caller")
         echo "Template at $ref."
         echo "ref=$ref" >> "$GITHUB_OUTPUT"
 

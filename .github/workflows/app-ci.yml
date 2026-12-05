@@ -152,6 +152,14 @@ jobs:
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false
 
+    # The checks' own cases
+    # (test_strings.py).
+    - name: Test the string checks
+      run: >-
+        python3 -m unittest discover
+        -s .ci/.github/scripts
+        -p 'test_*.py'
+
     - name: Check for unused keys
       run: >-
         .ci/.github/scripts/check-strings.py

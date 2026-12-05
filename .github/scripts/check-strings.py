@@ -26,8 +26,10 @@ import re
 import sys
 
 SLOT = "\0"
+# A format specifier, or %% (a literal %,
+# taken first so it never starts one).
 SPEC = re.compile(
-    r"%(\d+\$)?[-+ #0]*\d*(\.\d+)?"
+    r"%%|%(\d+\$)?[-+ #0]*\d*(\.\d+)?"
     r"(lld|llu|ld|lu|d|i|u|f|lf|@)"
 )
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r",
@@ -130,8 +132,11 @@ def literals(src):
 def key_text(key):
     """A catalog key as code would write it:
     specifiers become placeholders."""
-    text = SPEC.sub(SLOT, key)
-    return text.replace("%%", "%")
+    return SPEC.sub(
+        lambda m: "%" if m.group(0) == "%%"
+        else SLOT,
+        key,
+    )
 
 
 def read(path):
@@ -164,12 +169,14 @@ def specs(text):
     found = {}
     after = 0
     for match in SPEC.finditer(text):
+        kind = match.group(3)
+        if not kind:
+            continue
         if match.group(1):
             at = int(match.group(1)[:-1])
         else:
             after += 1
             at = after
-        kind = match.group(3)
         # Read as two types: never matches.
         if found.setdefault(at, kind) \
                 != kind:

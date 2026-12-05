@@ -124,6 +124,23 @@ fi
 # .ci for sessions (setup-ci.sh keeps
 # both). Dependabot bumps the pins when
 # the template releases.
+# A caller of a shared workflow that
+# release lacks (merged here, not
+# released yet) takes the release's own
+# copy of that caller instead.
+wf=.github/workflows
+for file in "$wf"/*.yml; do
+  calls=$(sed -n -E "s#$(
+    )^ *uses: \./$wf/(app-[a-z]+\.yml)\$#$(
+    )\1#p" "$file")
+  for used in $calls; do
+    if [ ! -f ".ci/$wf/$used" ]; then
+      cp ".ci/$wf/${file##*/}" "$file"
+      echo "${file##*/}: $used isn't in" \
+        "$tag, so the $tag copy is used."
+    fi
+  done
+done
 git rm -rq .github/workflows/app-*.yml \
   .github/actions .github/scripts \
   .github/checkers .github/swiftlint \

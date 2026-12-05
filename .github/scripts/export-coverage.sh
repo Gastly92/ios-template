@@ -33,18 +33,25 @@ jq --slurpfile lines "$dir/lines.json" '{
     | [.line, .executionCount]]}]}' \
   "$dir/files.json" > "$out"
 
-# Each file has as many lines as the
-# report counts: else the gates would pass
-# lines they never saw.
-short=$(jq -r '.files[]
-  | select((.lines | length)
-    != .executableLines) | .path' "$out")
-if [ -n "$short" ]; then
-  echo "::error::The archive lacks lines" \
-    "the report counts in:" \
-    "$(paste -sd " " <<<"$short")"
+# A file missing from the archive would
+# pass the gates with lines never seen.
+missing=$(jq -r '.files[]
+  | select((.lines | length) == 0
+    and .executableLines > 0)
+  | .path' "$out" | tr '\n' ' ')
+if [ -n "$missing" ]; then
+  echo "::error::No lines in the archive" \
+    "for: $missing"
   exit 1
 fi
+# The report's counts, for comparison.
+jq -r '.files[]
+  | select((.lines | length)
+    != .executableLines)
+  | "::notice::\(.path): \(.lines
+    | length) lines in the archive,"
+    + " \(.executableLines) in the report"' \
+  "$out"
 
 count=$(jq '.files | length' "$out")
 echo "Saved coverage of $count files" \

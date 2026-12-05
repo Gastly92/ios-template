@@ -3,11 +3,12 @@ name: Record snapshots
 # The `record-snapshots` label runs all of
 # iOS Build again, drawing every snapshot
 # image and committing the changed ones to
-# the PR branch. It lives apart from iOS
-# Build: a PR shows only the newest run of
-# each workflow, so a label's run there hid
-# the push's CI Gate. Other labels (lgtm:*)
-# only skip the jobs here.
+# the PR branch (app-ci.yml with `record`).
+# It lives apart from iOS Build: a PR shows
+# only the newest run of each workflow, so
+# a label's run there hid the push's CI
+# Gate. Other labels (lgtm:*) and pushes
+# without the label skip every job.
 #
 # While the label is on, the push's CI Gate
 # fails, so the PR can't merge mid-
@@ -39,62 +40,13 @@ permissions:
   contents: read
 
 jobs:
-  # Fails the push's CI Gate again if it
-  # passed before the label went on: waits
-  # for that run, then re-runs its gate,
-  # which reads the label
-  # (recheck-gate.sh).
-  hold:
-    name: Hold the merge
-    if: >-
-      (github.event.action == 'labeled'
-      && github.event.label.name
-      == 'record-snapshots')
-      || (github.event.action
-      == 'synchronize'
-      && contains(
-      github.event.pull_request.labels.*.name,
-      'record-snapshots'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      actions: write
-      contents: read
-      pull-requests: read
-    steps:
-    - uses: actions/checkout@v7
-
-    # .ci: the template's scripts, at the
-    # release app-ci.yml is pinned to (in the
-    # template, this commit).
-    - uses: ./.github/actions/ci
-
-    - name: Re-run the push's CI Gate
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.number }}
-      run: >-
-        .ci/.github/scripts/recheck-gate.sh
-
+  # Checks read `Record snapshots / iOS
+  # Build / Test (main)`.
   record:
-    # Checks read `Record snapshots / iOS
-    # Build / Test (main)`.
     name: iOS Build
-    # Only once the merge is held: if the
-    # hold failed, the PR could merge
-    # mid-recording.
-    needs: hold
-    if: >-
-      (github.event.action == 'labeled'
-      && github.event.label.name
-      == 'record-snapshots')
-      || (github.event.action
-      == 'synchronize'
-      && contains(
-      github.event.pull_request.labels.*.name,
-      'record-snapshots'))
-    # What iOS Build's jobs need: the test
-    # job commits the images.
+    # What app-ci.yml's jobs need: the test
+    # job commits the images, and holding
+    # the merge re-runs CI Gate.
     permissions:
       contents: write
       actions: write
@@ -110,45 +62,3 @@ jobs:
         ${{ secrets.SNAPSHOT_APP_ID }}
       SNAPSHOT_APP_KEY: >-
         ${{ secrets.SNAPSHOT_APP_KEY }}
-
-  # Re-runs the push's CI Gate once the
-  # recording ends, or the label came off
-  # by hand: it passes once the label is
-  # off (save-snapshots.sh removes it), and
-  # fails while it's on (a failed
-  # recording, or one of a newer push). A
-  # recording that failed before saving
-  # the images puts the label back first:
-  # it may have come off before the step
-  # failed. Changed images came as a
-  # new commit, whose own run checks them.
-  release:
-    name: Release the merge
-    needs: [hold, record]
-    if: >-
-      always()
-      && (needs.hold.result != 'skipped'
-      || (github.event.action == 'unlabeled'
-      && github.event.label.name
-      == 'record-snapshots'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      actions: write
-      contents: read
-      pull-requests: write
-    steps:
-    - uses: actions/checkout@v7
-
-    # .ci: the template's scripts, at the
-    # release app-ci.yml is pinned to (in the
-    # template, this commit).
-    - uses: ./.github/actions/ci
-
-    - name: Re-run the push's CI Gate
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.number }}
-        RECORDED: ${{ needs.record.result }}
-      run: >-
-        .ci/.github/scripts/release-merge.sh

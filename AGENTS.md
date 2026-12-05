@@ -391,13 +391,13 @@ uploading) runs in CI.
   comparison uploads `snapshot-diffs`.
   The label starts
   `record-snapshots.yml`, which runs
-  `app-ci.yml` once
-  `Hold the merge` has re-run the push's
-  gate (after that run ends; neither run
-  cancels the other). iOS Build never
-  runs on labels: a PR shows only a
-  workflow's newest run,
-  so a label's run hid the push's
+  `app-ci.yml` with `record` once its
+  `Hold the merge` step has re-run the
+  push's gate (after that run ends;
+  neither run cancels the other). iOS
+  Build never runs on labels: a PR shows
+  only a workflow's newest run, so a
+  label's run hid the push's
   `CI Gate`. Other labels (`lgtm:*`) just
   skip the jobs there. Don't delete
   images in the push the label follows:
@@ -412,8 +412,9 @@ uploading) runs in CI.
   changed or not) and stays on if it
   fails, so the merge stays held. While
   it's on, the push's `CI Gate` fails;
-  the `Hold the merge` and `Release the
-  merge` jobs re-run that gate when the
+  the `Hold the merge` step and the
+  `Release the merge` job re-run that
+  gate when the
   label goes on and when the recording
   ends (`recheck-gate.sh`, after the run
   ends). Removing the label by hand

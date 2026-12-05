@@ -6,7 +6,8 @@ name: App CI
 # own jobs, if any) and keeps CI Gate,
 # which needs them all; record-snapshots
 # .yml calls it with `record`, drawing
-# every image again. Apps pin a release
+# every image again, holding the merge
+# meanwhile. Apps pin a release
 # (`@v1.2.0`); the template calls it from
 # its own commit, so a PR here tests its
 # own. Jobs run this repo's .github/scripts
@@ -53,25 +54,54 @@ permissions:
 # (valid YAML), so lines fit in 45.
 jobs:
   # Decides whether the PR touches anything
-  # that affects the app.
+  # that affects the app. A recording runs
+  # on the label's events only, and holds
+  # the merge first (recheck-gate.sh):
+  # this fails the push's CI Gate again if
+  # it passed before the label went on.
   changes:
     name: Detect changes
+    if: >-
+      !inputs.record
+      || github.event.label.name
+      == 'record-snapshots'
+      || (github.event.action
+      == 'synchronize'
+      && contains(
+      github.event.pull_request.labels.*.name,
+      'record-snapshots'))
     runs-on: ubuntu-latest
+    # Holding waits for the push's run.
+    timeout-minutes: 90
     permissions:
-      actions: read
+      actions: write
       pull-requests: read
     outputs:
       # This workflow's commit, for the
       # scripts.
       ci: ${{ steps.ci.outputs.sha }}
+      # Not when the label came off by hand:
+      # that only releases the merge.
+      run: ${{ steps.run.outputs.run }}
       # A recording builds and tests even a
       # docs-only PR, so it finishes.
       code: >-
-        ${{ github.event_name !=
+        ${{ steps.run.outputs.run == 'true'
+        && (github.event_name !=
         'pull_request' || inputs.record ||
         steps.filter.outputs.code ==
-        'true' }}
+        'true') }}
     steps:
+    - name: Run
+      id: run
+      env:
+        RUN: >-
+          ${{ !inputs.record
+          || github.event.action
+          != 'unlabeled' }}
+      run: >-
+        echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
     # The run lists each workflow it called,
     # with its commit.
     - name: Template version
@@ -110,12 +140,36 @@ jobs:
             - '!docs/**'
             - '!site/**'
 
+    # The template's scripts (its .github
+    # only), at this workflow's version.
+    - uses: actions/checkout@v7
+      if: >-
+        inputs.record
+        && steps.run.outputs.run == 'true'
+      with:
+        repository: Gastly92/ios-template
+        ref: ${{ steps.ci.outputs.sha }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
+
+    - name: Hold the merge
+      if: >-
+        inputs.record
+        && steps.run.outputs.run == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+      run: >-
+        .ci/.github/scripts/recheck-gate.sh
+
   # Docs, YAML and scripts fit in 45
   # characters too (Swift is SwiftLint's).
   # Runs on every PR, docs-only ones too.
   lines:
     name: Line length
     needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -138,6 +192,7 @@ jobs:
   strings:
     name: String catalog
     needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -173,6 +228,7 @@ jobs:
   scripts:
     name: Workflows & scripts
     needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -689,3 +745,56 @@ jobs:
           ${{ needs.build.outputs.newer }}
         OWNER: ${{ github.repository_owner }}
       run: .ci/.github/scripts/ios-update.sh
+
+  # A recording's end, or the label came
+  # off by hand: re-runs the push's CI Gate,
+  # which passes once the label is off
+  # (save-snapshots.sh removes it) and
+  # fails while it's on (a failed
+  # recording, or one of a newer push). A
+  # recording that failed before saving the
+  # images puts the label back first: it
+  # may have come off before the step
+  # failed. Changed images came as a new
+  # commit, whose own run checks them.
+  unhold:
+    name: Release the merge
+    needs:
+    - changes
+    - lines
+    - strings
+    - scripts
+    - lint
+    - screens
+    - build
+    - test
+    - coverage
+    - release
+    if: >-
+      always() && inputs.record
+      && needs.changes.outputs.ci != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        repository: Gastly92/ios-template
+        ref: ${{ needs.changes.outputs.ci }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
+
+    - name: Re-run the push's CI Gate
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+        RECORDED: >-
+          ${{ contains(needs.*.result,
+          'failure') && 'failure'
+          || 'success' }}
+      run: >-
+        .ci/.github/scripts/release-merge.sh

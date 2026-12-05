@@ -19,6 +19,21 @@ on:
       record:
         type: boolean
         default: false
+      # UI test classes (space-separated) to
+      # run in a third shard, `ui`, beside
+      # main and localization: an app's
+      # heaviest, when main takes much longer
+      # than localization.
+      ui-tests:
+        type: string
+        default: ''
+      # Check every string the compiler
+      # found to translate is in the String
+      # Catalog, and the app has each of its
+      # languages (compiled-strings.py).
+      compiled-strings:
+        type: boolean
+        default: false
     # The snapshot app's (docs/SNAPSHOT-
     # APP.md), and only those: release keys
     # stay with app-upload.yml.
@@ -306,6 +321,12 @@ jobs:
         .ci/.github/scripts/run-tests.sh
         build
 
+    - name: Compiled strings
+      if: inputs.compiled-strings
+      run: >-
+        .ci/.github/scripts/compiled-strings.py
+        build/test
+
     - uses: actions/cache/save@v6
       if: github.ref == 'refs/heads/main'
       with:
@@ -362,7 +383,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [main, localization]
+        shard: >-
+          ${{ fromJSON(inputs.ui-tests != ''
+          && '["main", "ui", "localization"]'
+          || '["main", "localization"]') }}
     # Write access only to commit recorded
     # snapshot images to the PR branch.
     permissions:
@@ -411,6 +435,7 @@ jobs:
       # run records only what's missing.
       env:
         RECORD_ALL: ${{ inputs.record }}
+        UI_TESTS: ${{ inputs.ui-tests }}
       run: >-
         .ci/.github/scripts/run-tests.sh test
         ${{ matrix.shard }}

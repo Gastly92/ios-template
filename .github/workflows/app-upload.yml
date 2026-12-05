@@ -12,6 +12,25 @@ name: App TestFlight
 # and ASC_KEY_P8 (docs/NEW-APP.md).
 on:
   workflow_call:
+    inputs:
+      # Off: only build, sign and check the
+      # entitlements; no upload or tag.
+      upload:
+        type: boolean
+        default: true
+      # The app's entitlements file (e.g.
+      # App/App.entitlements), if it has
+      # any: an unsigned archive carries
+      # none, so they're signed in and
+      # checked (entitlements.sh).
+      entitlements:
+        type: string
+        default: ''
+      # Extra build settings for the archive,
+      # space-separated (e.g. APP_SYNC=YES).
+      build-settings:
+        type: string
+        default: ''
     # Checked by the job's first step, which
     # names any missing.
     secrets:
@@ -34,9 +53,12 @@ jobs:
     name: Build & upload to TestFlight
     runs-on: xcode-27
     timeout-minutes: 45
-    # Write access to push the build's tag.
+    # Write access to push the build's tag;
+    # actions: read to find this workflow's
+    # commit, for entitlements.sh.
     permissions:
       contents: write
+      actions: read
     env:
       APPLE_TEAM_ID:
         ${{ secrets.APPLE_TEAM_ID }}
@@ -44,6 +66,12 @@ jobs:
       ASC_ISSUER_ID:
         ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ENTITLEMENTS: >-
+        ${{ inputs.entitlements }}
+      SETTINGS: ${{ inputs.build-settings }}
+      DESTINATION: >-
+        ${{ inputs.upload
+        && 'upload' || 'export' }}
     steps:
     - name: Check secrets
       run: |
@@ -62,6 +90,42 @@ jobs:
         fi
 
     - uses: actions/checkout@v7
+
+    # This workflow's commit, for its
+    # scripts (as in app-ci.yml).
+    - name: Template version
+      id: ci
+      if: inputs.entitlements != ''
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        run="repos/$GITHUB_REPOSITORY"
+        run+="/actions/runs/$GITHUB_RUN_ID"
+        me="Gastly92/ios-template/.github"
+        me+="/workflows/app-upload.yml@"
+        sha=$(gh api "$run" --jq "[
+          .referenced_workflows[]
+          | select(.path
+            | startswith(\"$me\"))][0].sha
+          // empty")
+        if [ -z "$sha" ]; then
+          echo "::error::This run doesn't" \
+            "list $me."
+          exit 1
+        fi
+        echo "Template at $sha."
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+    # The template's scripts (its .github
+    # only), at this workflow's version.
+    - uses: actions/checkout@v7
+      if: inputs.entitlements != ''
+      with:
+        repository: Gastly92/ios-template
+        ref: ${{ steps.ci.outputs.sha }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
 
     - name: Show toolchain
       run: xcodebuild -version
@@ -99,6 +163,7 @@ jobs:
       run: |
         set -o pipefail
         num="$GITHUB_RUN_NUMBER"
+        read -ra extra <<< "$SETTINGS"
         xcodebuild archive \
           -project "$APP.xcodeproj" \
           -scheme "$APP" \
@@ -108,8 +173,26 @@ jobs:
           DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
           CURRENT_PROJECT_VERSION="$num" \
           CODE_SIGNING_ALLOWED=NO \
+          "${extra[@]}" \
           | tail -n 30
 
+    # Export signs with the entitlements it
+    # finds in the app: sign it ad hoc with
+    # them first, and check it got them.
+    - name: Add entitlements
+      if: inputs.entitlements != ''
+      run: |
+        app="$ARCHIVE/Products/Applications"
+        app+="/$APP.app"
+        codesign --force --sign - \
+          --entitlements "$ENTITLEMENTS" \
+          --generate-entitlement-der \
+          "$app"
+        .ci/.github/scripts/entitlements.sh \
+          "$app"
+
+    # Signs, and uploads unless `upload` is
+    # off (then the signed app stays here).
     - name: Sign & upload
       run: |
         options=build/ExportOptions.plist
@@ -121,7 +204,7 @@ jobs:
           <key>method</key>
           <string>app-store-connect</string>
           <key>destination</key>
-          <string>upload</string>
+          <string>$DESTINATION</string>
           <key>signingStyle</key>
           <string>automatic</string>
           <key>teamID</key>
@@ -145,10 +228,26 @@ jobs:
           -authenticationKeyIssuerID \
           "$ASC_ISSUER_ID"
 
+    # Without upload: check the signed app
+    # got every entitlement.
+    - name: Check entitlements
+      if: >-
+        !inputs.upload
+        && inputs.entitlements != ''
+      run: |
+        unzip -q build/export/*.ipa \
+          -d build/ipa
+        .ci/.github/scripts/entitlements.sh \
+          "build/ipa/Payload/$APP.app"
+        echo "The signed app has every" \
+          "entitlement; not uploaded." \
+          >> "$GITHUB_STEP_SUMMARY"
+
     # Marks the uploaded commit, e.g.
     # v0.4.6-build12, so it's clear what each
     # TestFlight build contains.
     - name: Tag the build
+      if: inputs.upload
       run: |
         pattern='s/.*"([^"]+)".*/\1/'
         key=MARKETING_VERSION
@@ -163,6 +262,7 @@ jobs:
         echo "TAG=$tag" >> "$GITHUB_ENV"
 
     - name: Summary
+      if: inputs.upload
       run: |
         num="$GITHUB_RUN_NUMBER"
         {

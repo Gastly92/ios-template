@@ -7,6 +7,14 @@ name: TestFlight
 # workflow) or by Claude.
 on:
   workflow_dispatch:
+    inputs:
+      upload:
+        description: >-
+          Upload to TestFlight (off: only
+          build, sign and check the
+          entitlements)
+        type: boolean
+        default: true
 
 concurrency:
   group: testflight
@@ -18,10 +26,19 @@ permissions:
 jobs:
   upload:
     name: TestFlight
-    # Write access to push the build's tag.
+    # Write access to push the build's tag;
+    # actions: read for app-upload.yml to
+    # find its own commit.
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/app-upload.yml
+    # An app with entitlements names its
+    # file here (`entitlements:`), and any
+    # extra build settings
+    # (`build-settings:`).
+    with:
+      upload: ${{ inputs.upload }}
     secrets:
       APPLE_TEAM_ID: >-
         ${{ secrets.APPLE_TEAM_ID }}

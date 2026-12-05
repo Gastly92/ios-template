@@ -55,6 +55,7 @@ jobs:
     # The same settings as ios-build.yml's.
     with:
       record: true
+      hold: true
       ui-tests: SettingsTests
       compiled-strings: true
     secrets:

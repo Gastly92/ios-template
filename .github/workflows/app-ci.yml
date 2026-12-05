@@ -20,6 +20,16 @@ on:
       record:
         type: boolean
         default: false
+      # With `record`: also hold the merge
+      # while recording and release it after
+      # (and only release it when the label
+      # comes off by hand). A caller from
+      # before v1.2.0 holds and releases in
+      # jobs of its own, so it's off unless
+      # the caller asks.
+      hold:
+        type: boolean
+        default: false
       # UI test classes (space-separated) to
       # run in a third shard, `ui`, beside
       # main and localization: an app's
@@ -54,15 +64,16 @@ permissions:
 # (valid YAML), so lines fit in 45.
 jobs:
   # Decides whether the PR touches anything
-  # that affects the app. A recording runs
-  # on the label's events only, and holds
-  # the merge first (recheck-gate.sh):
+  # that affects the app. A recording that
+  # holds the merge (`hold`) runs on the
+  # label's events only, and holds it
+  # first (recheck-gate.sh):
   # this fails the push's CI Gate again if
   # it passed before the label went on.
   changes:
     name: Detect changes
     if: >-
-      !inputs.record
+      !inputs.hold
       || github.event.label.name
       == 'record-snapshots'
       || (github.event.action
@@ -96,7 +107,7 @@ jobs:
       id: run
       env:
         RUN: >-
-          ${{ !inputs.record
+          ${{ !inputs.hold
           || github.event.action
           != 'unlabeled' }}
       run: >-
@@ -127,10 +138,13 @@ jobs:
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
     # Anything but docs counts, so new code
-    # paths never need adding here.
+    # paths never need adding here. Not for
+    # a recording, which builds anyway.
     - uses: dorny/paths-filter@v4
       id: filter
-      if: github.event_name == 'pull_request'
+      if: >-
+        github.event_name == 'pull_request'
+        && !inputs.record
       with:
         predicate-quantifier: every
         filters: |
@@ -144,7 +158,7 @@ jobs:
     # only), at this workflow's version.
     - uses: actions/checkout@v7
       if: >-
-        inputs.record
+        inputs.hold
         && steps.run.outputs.run == 'true'
       with:
         repository: Gastly92/ios-template
@@ -155,7 +169,7 @@ jobs:
 
     - name: Hold the merge
       if: >-
-        inputs.record
+        inputs.hold
         && steps.run.outputs.run == 'true'
       env:
         GH_TOKEN: ${{ github.token }}
@@ -771,7 +785,7 @@ jobs:
     - coverage
     - release
     if: >-
-      always() && inputs.record
+      always() && inputs.hold
       && needs.changes.outputs.ci != ''
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -792,9 +806,13 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
+        # A failure only when it recorded:
+        # not when the label came off by
+        # hand.
         RECORDED: >-
-          ${{ contains(needs.*.result,
-          'failure') && 'failure'
-          || 'success' }}
+          ${{ needs.changes.outputs.run
+          == 'true' && contains(
+          needs.*.result, 'failure')
+          && 'failure' || 'success' }}
       run: >-
         .ci/.github/scripts/release-merge.sh

@@ -391,7 +391,8 @@ uploading) runs in CI.
   comparison uploads `snapshot-diffs`.
   The label starts
   `record-snapshots.yml`, which runs
-  `app-ci.yml` with `record` once its
+  `app-ci.yml` with `record` and `hold`
+  once its
   `Hold the merge` step has re-run the
   push's gate (after that run ends;
   neither run cancels the other). iOS

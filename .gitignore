@@ -10,3 +10,6 @@ DerivedData/
 .DS_Store
 xcuserdata/
 __pycache__/
+# An app's copy of the template's scripts
+# (CI and the session hook fetch it).
+.ci/

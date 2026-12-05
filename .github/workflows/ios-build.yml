@@ -1,6 +1,12 @@
 name: iOS Build
 
-# The app is the `name:` in project.yml.
+# The app's CI: the template's shared jobs
+# (app-ci.yml: lint, build, tests, Release
+# build, coverage) and CI Gate, the one
+# check a PR needs (the main ruleset
+# requires it by name). An app adds jobs of
+# its own here and lists them in the gate's
+# `needs`.
 on:
   push:
     branches: [main]
@@ -9,599 +15,57 @@ on:
   # run would hide this one's CI Gate.
   pull_request:
   workflow_dispatch:
-  # record-snapshots.yml runs it all with
-  # `record`, drawing every image again.
-  workflow_call:
-    inputs:
-      record:
-        type: boolean
-        default: false
 
-# A recording has a group of its own: it
-# and the push's run never cancel each
-# other.
+# A recording (record-snapshots.yml) has a
+# group of its own: it and the push's run
+# never cancel each other.
 concurrency:
-  group: >-
-    ios-build-${{ github.ref }}-${{
-    inputs.record && 'record' || 'ci' }}
+  group: ios-build-${{ github.ref }}
   cancel-in-progress: true
 
-# Jobs that need more (the test job commits
-# recorded snapshot images) say so.
 permissions:
   contents: read
 
-# Steps sit at the same indent as `steps:`
-# (valid YAML), so lines fit in 45.
 jobs:
-  # Decides whether the PR touches anything
-  # that affects the app.
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      # A recording builds and tests even a
-      # docs-only PR, so it finishes.
-      code: >-
-        ${{ github.event_name !=
-        'pull_request' || inputs.record ||
-        steps.filter.outputs.code ==
-        'true' }}
-    steps:
-    # Anything but docs counts, so new code
-    # paths never need adding here.
-    - uses: dorny/paths-filter@v4
-      id: filter
-      if: github.event_name == 'pull_request'
-      with:
-        predicate-quantifier: every
-        filters: |
-          code:
-            - '**'
-            - '!**/*.md'
-            - '!docs/**'
-            - '!site/**'
-
-  # Docs, YAML and scripts fit in 45
-  # characters too (Swift is SwiftLint's).
-  # Runs on every PR, docs-only ones too.
-  lines:
-    name: Line length
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Check line length
-      run: .github/scripts/check-lines.py
-
-  # Every String Catalog key is still used
-  # by some Swift string.
-  strings:
-    name: String catalog
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Check for unused keys
-      run: .github/scripts/check-strings.py
-
-  # Static checks for the workflows
-  # (actionlint) and shell scripts
-  # (ShellCheck), so a broken TestFlight
-  # workflow shows up before it's run.
-  # Pinned; same versions run locally.
-  scripts:
-    name: Workflows & scripts
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Install checkers
-      run: |
-        venv="$RUNNER_TEMP/venv"
-        python3 -m venv "$venv"
-        "$venv/bin/pip" install -q \
-          -r \
-          .github/checkers/requirements.txt
-        echo "$venv/bin" >> "$GITHUB_PATH"
-
-    # Every shell script in the repo.
-    - name: ShellCheck
-      run: |
-        git ls-files -z '*.sh' \
-          | xargs -0 -r shellcheck
-
-    # Also runs ShellCheck on each `run:`
-    # block.
-    - name: actionlint
-      run: actionlint
-
-    # Labels actionlint has learned since
-    # they were listed in actionlint.yaml.
-    - name: Runner labels
-      run: .github/scripts/runner-labels.sh
-
-  lint:
-    name: SwiftLint
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    # The same script Claude runs before
-    # pushing; the version is pinned in
-    # .github/swiftlint/Dockerfile.
-    - name: Lint
-      run: .github/scripts/swiftlint.sh
-
-  # Every screen must be in the screen list
-  # (ScreenID / ScreenHost), so snapshot
-  # and localization tests cover it.
-  screens:
-    name: Screen list
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Check every screen is listed
-      run: .github/scripts/check-screens.sh
-
-  # Builds the app and tests once, for the
-  # test shards below.
-  build:
-    name: Build for testing
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 20
-    # A newer iOS than the snapshots' one,
-    # if the runner has it (run-tests.sh).
-    outputs:
-      newer: ${{ steps.build.outputs.newer }}
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Show toolchain
-      run: xcodebuild -version
-
-    - name: Install XcodeGen
-      run: brew install xcodegen
-
-    - name: Generate Xcode project
-      run: xcodegen generate
-
-    # The last build from main (packages
-    # like swift-syntax compile once, not on
-    # every run). Changed files rebuild as
-    # usual. Saved only from main, so a PR
-    # never feeds another.
-    - name: Cache key
-      id: key
-      run: |
-        xcode=$(
-          xcodebuild -version | head -1
-        )
-        sum=$(find project.yml Packages \
-          -type f \
-          | sort | xargs cat | shasum \
-          | cut -c1-12)
-        prefix="build-${xcode// /-}-$sum"
-        echo "prefix=$prefix" \
-          >> "$GITHUB_OUTPUT"
-
-    - uses: actions/cache/restore@v6
-      with:
-        path: build/test
-        key: >-
-          ${{ steps.key.outputs.prefix }}-${{
-          github.sha }}
-        restore-keys: >-
-          ${{ steps.key.outputs.prefix }}-
-
-    - name: Build
-      id: build
-      run: >-
-        .github/scripts/run-tests.sh
-        build
-
-    - uses: actions/cache/save@v6
-      if: github.ref == 'refs/heads/main'
-      with:
-        path: build/test
-        key: >-
-          ${{ steps.key.outputs.prefix }}-${{
-          github.sha }}
-
-    # A tar keeps the apps' permissions and
-    # links, which artifacts drop.
-    - name: Pack the build
-      run: >-
-        tar -cf build/products.tar
-        build/test/Build/Products
-
-    - uses: actions/upload-artifact@v7
-      with:
-        name: test-build
-        path: build/products.tar
-        retention-days: 1
-
-    # Unused code (functions, properties,
-    # types). Reuses the build's index, while
-    # the tests run.
-    - name: Periphery
-      run: |
-        brew install periphery
-        periphery version
-        app=$(sed -n 's/^name: *//p' \
-          project.yml)
-        index=build/test/Index.noindex
-        periphery scan \
-          --project "$app.xcodeproj" \
-          --schemes "$app" \
-          --skip-build \
-          --index-store-path \
-          "$index/DataStore" \
-          --retain-swift-ui-previews \
-          --relative-results \
-          --format github-actions \
-          --strict
-
-  # The tests, split into shards that run in
-  # parallel on separate runners (one
-  # simulator each). See run-tests.sh.
-  test:
-    # No matrix values in the name: GitHub
-    # appends them, `Test (main)`, and a
-    # skipped job reads `Test`, not raw.
-    name: Test
-    needs: build
-    runs-on: xcode-27
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [main, localization]
-    # Write access only to commit recorded
-    # snapshot images to the PR branch.
+  # Checks read `iOS / Test (main)`.
+  ios:
+    name: iOS
+    # What app-ci.yml's jobs need: the test
+    # job commits snapshot images.
     permissions:
       contents: write
       actions: write
       pull-requests: write
-    # Whether the snapshot app's secrets are
-    # set (docs/SNAPSHOT-APP.md). Dependabot
-    # PRs can't read them.
-    env:
-      HAS_APP: >-
-        ${{ secrets.SNAPSHOT_APP_KEY != '' }}
-    steps:
-    - uses: actions/checkout@v7
+    uses: ./.github/workflows/app-ci.yml
+    secrets:
+      SNAPSHOT_APP_ID: >-
+        ${{ secrets.SNAPSHOT_APP_ID }}
+      SNAPSHOT_APP_KEY: >-
+        ${{ secrets.SNAPSHOT_APP_KEY }}
 
-    - name: Boot the simulator
-      # Takes seconds; a hung runner sat
-      # here until the job's limit.
-      timeout-minutes: 5
-      run: >-
-        .github/scripts/run-tests.sh
-        boot
-
-    - uses: actions/download-artifact@v8
-      with:
-        name: test-build
-        path: build
-
-    - name: Unpack the build
-      run: tar -xf build/products.tar
-
-    - name: Run tests
-      id: tests
-      # Only a recording (record-snapshots
-      # .yml) records everything; any other
-      # run records only what's missing.
-      env:
-        RECORD_ALL: ${{ inputs.record }}
-      run: >-
-        .github/scripts/run-tests.sh test
-        ${{ matrix.shard }}
-
-    # A short-lived token from the snapshot
-    # app: its push starts CI like any push.
-    # A push with CI's own token would only
-    # get a run held behind "Approve and
-    # run".
-    - name: Snapshot app token
-      id: app
-      if: >-
-        always() && matrix.shard == 'main'
-        && github.event_name
-        == 'pull_request'
-        && env.HAS_APP == 'true'
-      uses: actions/create-github-app-token@v3
-      # app-id, not the newer client-id: the
-      # pinned actionlint only knows app-id.
-      with:
-        app-id: >-
-          ${{ secrets.SNAPSHOT_APP_ID }}
-        private-key: >-
-          ${{ secrets.SNAPSHOT_APP_KEY }}
-        permission-contents: write
-
-    # New screens' images (or all, with the
-    # label) go to the PR branch, and this
-    # workflow runs again on that commit.
-    # Snapshot tests are in the main shard.
-    - name: Save snapshot images
-      if: >-
-        always() && matrix.shard == 'main'
-        && github.event_name
-        == 'pull_request'
-      env:
-        GH_TOKEN: ${{ github.token }}
-        APP_TOKEN: >-
-          ${{ steps.app.outputs.token }}
-        BRANCH: ${{ github.head_ref }}
-        PR: ${{ github.event.number }}
-        # The commit these images were drawn
-        # from; saved only onto it.
-        TESTED: >-
-          ${{ github.event.pull_request
-          .head.sha }}
-        RECORD_ALL: ${{ inputs.record }}
-        TESTS: ${{ steps.tests.outcome }}
-      run: .github/scripts/save-snapshots.sh
-
-    # On a mismatch: the reference, the new
-    # image and their difference.
-    - name: Upload snapshot diffs
-      if: failure() && matrix.shard == 'main'
-      uses: actions/upload-artifact@v7
-      with:
-        name: snapshot-diffs
-        path: build/snapshot-diffs
-        if-no-files-found: ignore
-
-    # For the coverage gate, which merges
-    # all shards.
-    - name: Pack the results
-      if: always()
-      run: >-
-        tar -cf build/result.tar
-        build/test.xcresult
-
-    - uses: actions/upload-artifact@v7
-      if: always()
-      with:
-        name: result-${{ matrix.shard }}
-        path: build/result.tar
-        retention-days: 1
-
-  # Every line of the app runs in some
-  # shard's tests.
-  coverage:
-    name: Coverage
-    needs: test
-    runs-on: xcode-27
-    timeout-minutes: 10
-    steps:
-    - uses: actions/checkout@v7
-
-    - uses: actions/download-artifact@v8
-      with:
-        pattern: result-*
-
-    - name: Merge the shards' results
-      run: |
-        results=()
-        for tar in result-*/result.tar; do
-          dir="${tar%/result.tar}"
-          tar -xf "$tar" -C "$dir"
-          results+=(
-            "$dir/build/test.xcresult"
-          )
-        done
-        xcrun xcresulttool merge \
-          "${results[@]}" \
-          --output-path merged.xcresult
-
-    - name: Coverage gate
-      run: >-
-        .github/scripts/coverage.sh
-        merged.xcresult
-
-    # The localization shard opens every
-    # ScreenID and nothing else, so its
-    # coverage is what the screen list (and
-    # so the snapshots) draws.
-    - name: Screen list gate
-      if: always()
-      run: >-
-        .github/scripts/unpictured.sh
-        result-localization/build/test.xcresult
-
-  # The Release build for a real iPhone, in
-  # parallel with the tests so it doesn't add
-  # to the wait. Catches anything that only
-  # breaks with optimizations on.
-  release:
-    name: Release build
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 20
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Install XcodeGen
-      run: brew install xcodegen
-
-    - name: Generate Xcode project
-      run: xcodegen generate
-
-    - name: Build for device (Release)
-      run: |
-        set -o pipefail
-        app=$(sed -n 's/^name: *//p' \
-          project.yml)
-        xcodebuild build \
-          -project "$app.xcodeproj" \
-          -scheme "$app" \
-          -configuration Release \
-          -sdk iphoneos \
-          -derivedDataPath build/device \
-          CODE_SIGNING_ALLOWED=NO \
-          | tail -n 20
-
-  # On main, when the runner has a newer iOS
-  # than the snapshots: opens a PR moving
-  # them to it (ios-update.sh). Not part of
-  # the gate: it never fails a run.
-  ios-update:
-    name: iOS update
-    needs: build
-    if: >-
-      github.ref == 'refs/heads/main'
-      && github.event_name == 'push'
-      && needs.build.outputs.newer != ''
-    runs-on: ubuntu-latest
-    env:
-      HAS_APP: >-
-        ${{ secrets.SNAPSHOT_APP_KEY != '' }}
-    steps:
-    - name: No snapshot app
-      if: env.HAS_APP != 'true'
-      run: >-
-        echo "::warning::iOS
-        ${{ needs.build.outputs.newer }}
-        is available, but without the
-        snapshot app (docs/SNAPSHOT-APP.md)
-        no PR can be opened for it."
-
-    # The app's token: its PR and label
-    # start CI (CI's own token's don't).
-    - name: Snapshot app token
-      id: app
-      if: env.HAS_APP == 'true'
-      uses: actions/create-github-app-token@v3
-      with:
-        app-id: >-
-          ${{ secrets.SNAPSHOT_APP_ID }}
-        private-key: >-
-          ${{ secrets.SNAPSHOT_APP_KEY }}
-        permission-contents: write
-        permission-pull-requests: write
-
-    - uses: actions/checkout@v7
-      if: env.HAS_APP == 'true'
-      with:
-        token: ${{ steps.app.outputs.token }}
-
-    # A failure (e.g. the app lacks the
-    # pull requests permission) shows on
-    # the step, but doesn't mark main red.
-    - name: Open the PR
-      if: env.HAS_APP == 'true'
-      continue-on-error: true
-      env:
-        GH_TOKEN: >-
-          ${{ steps.app.outputs.token }}
-        NEWER: >-
-          ${{ needs.build.outputs.newer }}
-        OWNER: ${{ github.repository_owner }}
-      run: .github/scripts/ios-update.sh
-
-  # Single pass/fail check for a PR. It
-  # always reports, passing when the build
-  # was skipped (docs-only PR) or succeeded.
+  # Not on a run cancelled by a newer push:
+  # a failed gate there looked like a real
+  # failure. The newer run reports.
   gate:
     name: CI Gate
-    needs:
-    - changes
-    - lines
-    - strings
-    - scripts
-    - lint
-    - screens
-    - build
-    - test
-    - coverage
-    - release
-    # Not on a run cancelled by a newer
-    # push: a failed Gate there looked like
-    # a real failure. The newer run reports.
+    needs: [ios]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # To read the PR's labels.
     permissions:
+      contents: read
       pull-requests: read
     steps:
-    # A PR doesn't merge while its snapshots
-    # are being recorded (the recording,
-    # record-snapshots.yml, removes the
-    # label when done). Its labels now, not
-    # the push's; a run started by hand
-    # (save-snapshots.sh) finds its PR.
-    - name: Not recording snapshots
-      if: >-
-        github.event_name != 'push'
-        && !inputs.record
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.number }}
-      run: |
-        repo=$GITHUB_REPOSITORY
-        if [ -z "$PR" ]; then
-          commit="repos/$repo/commits"
-          commit+="/$GITHUB_SHA"
-          PR=$(gh api "$commit/pulls" \
-            --jq '[.[] | select(.state ==
-              "open")][0].number // empty')
-        fi
-        if [ -z "$PR" ]; then
-          echo "No open PR for this commit."
-          exit 0
-        fi
-        labels=$(gh api \
-          "repos/$repo/pulls/$PR" \
-          --jq '.labels[].name')
-        if grep -qx record-snapshots \
-          <<< "$labels"; then
-          echo "::error::Recording" \
-            "snapshots: wait for the" \
-            "record-snapshots run to finish."
-          exit 1
-        fi
+    - uses: actions/checkout@v7
+
+    # .ci: the template's scripts, at the
+    # release app-ci.yml is pinned to (in the
+    # template, this commit).
+    - uses: ./.github/actions/ci
 
     - name: Check results
       env:
-        CHANGES: ${{ needs.changes.result }}
-        LINES: ${{ needs.lines.result }}
-        STRINGS: ${{ needs.strings.result }}
-        SCRIPTS: ${{ needs.scripts.result }}
-        LINT: ${{ needs.lint.result }}
-        SCREENS: ${{ needs.screens.result }}
-        BUILD: ${{ needs.build.result }}
-        TEST: ${{ needs.test.result }}
-        COVER: ${{ needs.coverage.result }}
-        RELEASE: ${{ needs.release.result }}
-      run: |
-        for job in CHANGES LINES STRINGS \
-          SCRIPTS LINT SCREENS BUILD TEST \
-          COVER RELEASE; do
-          echo "$job: ${!job}"
-        done
-        [ "$CHANGES" = success ] || exit 1
-        [ "$LINES" = success ] || exit 1
-        [ "$STRINGS" = success ] || exit 1
-        [ "$SCRIPTS" = success ] || exit 1
-        for result in "$LINT" "$SCREENS" \
-          "$BUILD" "$TEST" "$COVER" \
-          "$RELEASE"; do
-          case "$result" in
-            success|skipped) ;;
-            *) exit 1 ;;
-          esac
-        done
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+        NEEDS: ${{ toJSON(needs) }}
+      run: .ci/.github/scripts/gate.sh

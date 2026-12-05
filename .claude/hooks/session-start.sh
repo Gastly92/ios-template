@@ -7,7 +7,9 @@ remote="${CLAUDE_CODE_REMOTE:-}"
 [ "$remote" = true ] || exit 0
 cd "$CLAUDE_PROJECT_DIR"
 
-bash .github/scripts/setup-dev.sh
+# The shared scripts (an app's .ci) and the
+# checkers.
+bash .github/setup-ci.sh
 venv="$HOME/.cache/app-venv"
 echo "export PATH=\"$venv/bin:\$PATH\"" \
   >> "$CLAUDE_ENV_FILE"
@@ -17,6 +19,7 @@ echo "export PATH=\"$venv/bin:\$PATH\"" \
 origin=$(git remote get-url origin \
   2>/dev/null || true)
 if [ -f .github/scripts/setup-app.sh ] \
+  && [ ! -L .github/scripts ] \
   && ! grep -qi '/ios-template' <<<"$origin"
 then
   cat <<'MD'

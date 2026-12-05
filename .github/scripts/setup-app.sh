@@ -29,6 +29,37 @@ fi
 lower=$(tr '[:upper:]' '[:lower:]' \
   <<<"$name")
 
+# CI comes from the template's latest
+# published release (not a tag alone, nor
+# a pre-release). Found, and its .github
+# fetched into .ci, before anything here
+# changes: without one, this stops and can
+# be run again later.
+api=https://api.github.com/repos
+api=${TEMPLATE_API:-$api/Gastly92/ios-template}
+url=https://github.com/Gastly92/ios-template
+url=${TEMPLATE_URL:-$url}
+tag=$(curl -fsSL "$api/releases/latest" \
+  2>/dev/null | jq -r '.tag_name // empty') \
+  || tag=""
+if [ -z "$tag" ]; then
+  echo "The template has no published" \
+    "release yet; nothing changed." >&2
+  exit 1
+fi
+if [ ! -d .ci/.git ]; then
+  git -c advice.detachedHead=false \
+    clone -q --depth 1 --sparse \
+    --filter=blob:none --branch "$tag" \
+    "$url" .ci
+  git -C .ci sparse-checkout set \
+    --no-cone /.github/
+fi
+git -C .ci fetch -q --depth 1 origin \
+  tag "$tag"
+git -C .ci -c advice.detachedHead=false \
+  checkout -q "$tag"
+
 # Only the template needs these. The
 # sample's snapshot images go too: CI
 # records the app's own.
@@ -84,6 +115,49 @@ if command -v convert >/dev/null; then
   .github/scripts/app-icon.sh \
     "${name:0:1}" '#00B4F0' '#8B2CF5'
 fi
+
+# The app's workflows call the template's
+# app-*.yml and actions/ci, pinned to that
+# release, and run its .github/scripts at
+# that release, from .ci. So the shared
+# copies go, and .github/scripts links to
+# .ci for sessions (setup-ci.sh keeps
+# both). Dependabot bumps the pins when
+# the template releases.
+git rm -rq .github/workflows/app-*.yml \
+  .github/actions .github/scripts \
+  .github/checkers .github/swiftlint \
+  .github/actionlint.yaml
+shared=Gastly92/ios-template/.github
+sed -i -E "s#uses: \./\.github/($(
+  )(workflows/app-[a-z]+\.yml|$(
+  )actions/ci))\$#$(
+  )uses: $shared/\1@$tag#" \
+  .github/workflows/*.yml
+cat >> .gitignore <<'IGNORE'
+# Links to the template's scripts in .ci.
+/.github/scripts
+IGNORE
+# Dependabot bumps those pins (SwiftLint,
+# the checkers) in the template only, and
+# checks daily for a template release.
+awk '/^  - package-ecosystem: / {
+    skip = ($3 == "docker" || $3 == "pip")
+    if (!skip) printf "%s", held
+    held = ""
+  }
+  /^  #/ { held = held $0 "\n"; next }
+  skip && /^    / { next }
+  /^  - package-ecosystem: / && skip { next }
+  { printf "%s", held; held = ""; print }
+  END { printf "%s", held }' \
+  .github/dependabot.yml > dependabot.tmp
+sed '/ecosystem: github-actions/,/interval/{
+  s/interval: weekly/interval: daily/
+}' dependabot.tmp > .github/dependabot.yml
+rm dependabot.tmp
+ln -sfn ../.ci/.github/scripts \
+  .github/scripts
 
 git add -A
 echo "Set up $name. Review, commit and push."

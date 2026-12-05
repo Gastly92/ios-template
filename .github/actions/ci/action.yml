@@ -1,0 +1,15 @@
+name: Template scripts
+description: >-
+  Links .ci to the template at the version
+  the caller pinned (an action comes with
+  its whole repository), so a job runs
+  .ci/.github/scripts at that version.
+runs:
+  using: composite
+  steps:
+  - name: Link .ci
+    shell: bash
+    run: >-
+      ln -sfn
+      "$(cd "$GITHUB_ACTION_PATH/../../.."
+      && pwd)" .ci

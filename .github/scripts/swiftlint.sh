@@ -10,7 +10,10 @@
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
-pin="$root/.github/swiftlint/Dockerfile"
+# Beside this script: in an app, the
+# template's copy in .ci.
+here=$(dirname "$(readlink -f "$0")")
+pin="$here/../swiftlint/Dockerfile"
 image="$(sed -n 's/^FROM //p' "$pin")"
 
 if ! docker info >/dev/null 2>&1; then

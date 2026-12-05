@@ -17,8 +17,15 @@ This repo is ios-template: the starting
 point for SwiftUI iPhone apps. A new app
 is a copy ("Use this template") that
 `.github/scripts/setup-app.sh` renames;
-after that the app owns every file, and
-nothing links it back here. README.md
+after that the app owns its code, but its
+CI comes from here: its `ios-build.yml`
+and `record-snapshots.yml` call
+`app-ci.yml` (and its `testflight.yml`
+calls `app-upload.yml`), pinned to a
+release of this repo (`@v1.2.0`), and run
+this repo's `.github/scripts` at that
+release (CI and the session hook keep its
+`.github` in the app's `.ci`). README.md
 explains the layout.
 
 If this repo isn't gastly92/ios-template
@@ -36,9 +43,32 @@ contain `/ios-template` (ignoring case).
 In the template itself, keep `Sample`
 general enough to build any app on, and
 using every piece below, so this repo's
-CI tests them all. A fix made in an app
-that every app needs is ported here by
-hand (and to other apps when asked).
+CI tests them all. A CI or script change
+is made here once; a PR here runs its own
+version. Apps get it only in a release:
+Dependabot then opens a PR in each app
+moving its pins, which runs the app's own
+CI on it, and the user merges it once
+green. Cut a release when asked, or
+suggest one after a batch of merges (one
+release means one bump PR an app), then
+say in its notes what each app gets:
+
+```sh
+gh api repos/Gastly92/ios-template/releases \
+  -f tag_name=v1.2.0 -f name=v1.2.0 \
+  -f target_commitish=main \
+  -F generate_release_notes=true
+```
+
+Versions: patch for fixes, minor for new
+settings (off by default, so apps don't
+change until they opt in), major when
+apps must change too (the notes say how).
+Never move or delete a release's tag.
+Other fixes made in an app that every app
+needs are ported here by hand
+(and to other apps when asked).
 `setup-app.sh` removes this section.
 <!-- /template -->
 Sample: a SwiftUI iPhone app, set up for
@@ -70,7 +100,9 @@ uploading) runs in CI.
   App Store Connect refuses builds from
   an older SDK from April 2027; for the
   next Xcode, change every `runs-on` in
-  both workflows, list the label in
+  `app-ci.yml` and `app-upload.yml`,
+  list
+  the label in
   `.github/actionlint.yaml` if actionlint
   doesn't know it, and re-record the
   snapshots). It generates the project and
@@ -88,6 +120,13 @@ uploading) runs in CI.
   pass/fail check for a PR; the repo's
   `main` ruleset requires it (see
   `docs/NEW-APP.md`), so keep its name.
+  `ios-build.yml` runs the shared jobs by
+  calling `app-ci.yml` (as job `iOS`, so
+  checks read `iOS / Test (main)`) and
+  keeps `CI Gate` itself (`gate.sh`),
+  which needs every job: an app adds its
+  own jobs there and lists them in the
+  gate's `needs`.
 - Tests: `SampleTests/` (unit tests for
   logic in `Sample/Models/`) and
   `SampleUITests/` (XCTest UI tests that
@@ -325,8 +364,8 @@ uploading) runs in CI.
   to record all of them again; a failed
   comparison uploads `snapshot-diffs`.
   The label starts
-  `record-snapshots.yml`, which runs iOS
-  Build as a reusable workflow once
+  `record-snapshots.yml`, which runs
+  `app-ci.yml` once
   `Hold the merge` has re-run the push's
   gate (after that run ends; neither run
   cancels the other). iOS Build never
@@ -407,7 +446,7 @@ uploading) runs in CI.
   which Dependabot bumps), so run them
   before pushing workflow or script
   changes. Without that hook, run
-  `bash .github/scripts/setup-dev.sh` and
+  `bash .github/setup-ci.sh` and
   add `~/.cache/app-venv/bin` to `PATH`.
   Runner labels actionlint
   doesn't know yet go in

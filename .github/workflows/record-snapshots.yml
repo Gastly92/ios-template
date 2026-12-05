@@ -64,11 +64,17 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
+    # .ci: the template's scripts, at the
+    # release app-ci.yml is pinned to (in the
+    # template, this commit).
+    - uses: ./.github/actions/ci
+
     - name: Re-run the push's CI Gate
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
-      run: .github/scripts/recheck-gate.sh
+      run: >-
+        .ci/.github/scripts/recheck-gate.sh
 
   record:
     # Checks read `Record snapshots / iOS
@@ -93,10 +99,14 @@ jobs:
       contents: write
       actions: write
       pull-requests: write
-    uses: ./.github/workflows/ios-build.yml
+    uses: ./.github/workflows/app-ci.yml
     with:
       record: true
-    secrets: inherit
+    secrets:
+      SNAPSHOT_APP_ID: >-
+        ${{ secrets.SNAPSHOT_APP_ID }}
+      SNAPSHOT_APP_KEY: >-
+        ${{ secrets.SNAPSHOT_APP_KEY }}
 
   # Re-runs the push's CI Gate once the
   # recording ends, or the label came off
@@ -127,37 +137,15 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
+    # .ci: the template's scripts, at the
+    # release app-ci.yml is pinned to (in the
+    # template, this commit).
+    - uses: ./.github/actions/ci
+
     - name: Re-run the push's CI Gate
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
         RECORDED: ${{ needs.record.result }}
-      run: |
-        repo=$GITHUB_REPOSITORY
-        # Only if the step that saves the
-        # images didn't succeed: a later step
-        # or job failing (an upload,
-        # Coverage) leaves them saved.
-        jobs="repos/$repo/actions/runs"
-        jobs+="/$GITHUB_RUN_ID/jobs"
-        saved=$(gh api -X GET "$jobs" \
-          -f per_page=100 --jq '.jobs[]
-          | select(.name ==
-            "iOS Build / Test (main)")
-          | .steps[] | select(.name ==
-            "Save snapshot images")
-          | .conclusion')
-        if [ "$RECORDED" = failure ] \
-          && [ "$saved" != success ]; then
-          gh api -X POST \
-            "repos/$repo/issues/$PR/labels" \
-            -f 'labels[]=record-snapshots' \
-            > /dev/null
-          echo "::warning::The recording" \
-            "failed, so record-snapshots" \
-            "stays on, holding the merge." \
-            "Remove it to release it, or" \
-            "remove and add it to record" \
-            "again."
-        fi
-        .github/scripts/recheck-gate.sh
+      run: >-
+        .ci/.github/scripts/release-merge.sh

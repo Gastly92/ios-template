@@ -86,6 +86,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       actions: write
+      contents: read
       pull-requests: read
     outputs:
       # This workflow's commit, for the
@@ -94,6 +95,11 @@ jobs:
       # Not when the label came off by hand:
       # that only releases the merge.
       run: ${{ steps.run.outputs.run }}
+      # A push to main whose files are a
+      # PR's that passed: the tests and the
+      # Release build already ran on them.
+      tested: >-
+        ${{ steps.tested.outputs.tested }}
       # A recording builds and tests even a
       # docs-only PR, so it finishes.
       code: >-
@@ -153,6 +159,51 @@ jobs:
             - '!**/*.md'
             - '!docs/**'
             - '!site/**'
+
+    - name: Tested in a PR
+      id: tested
+      if: >-
+        github.event_name == 'push'
+        && github.ref == 'refs/heads/main'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        WORKFLOW: ${{ github.workflow_ref }}
+      run: |
+        repo="repos/$GITHUB_REPOSITORY"
+        # The PR this commit merged.
+        head=$(gh api \
+          "$repo/commits/$GITHUB_SHA/pulls" \
+          --jq '[.[] | select(.merged_at)]
+            [0].head.sha // empty')
+        tree() {
+          gh api "$repo/commits/$1" \
+            --jq .commit.tree.sha
+        }
+        # This workflow's newest PR run on
+        # the PR's last commit.
+        file=${WORKFLOW#*/*/}
+        file=${file%@*}
+        passed=""
+        if [ -n "$head" ] \
+          && [ "$(tree "$head")" \
+          = "$(tree "$GITHUB_SHA")" ]
+        then
+          passed=$(gh api -X GET \
+            "$repo/actions/runs" \
+            -f head_sha="$head" \
+            -f event=pull_request \
+            --jq "[.workflow_runs[]
+              | select(.path == \"$file\")]
+              | max_by(.run_number)
+              | .conclusion // empty")
+        fi
+        if [ "$passed" = success ]; then
+          echo "The same files passed in" \
+            "$head's PR run: no tests or" \
+            "Release build here."
+          echo "tested=true" \
+            >> "$GITHUB_OUTPUT"
+        fi
 
     # The template's scripts (its .github
     # only), at this workflow's version.
@@ -457,13 +508,19 @@ jobs:
     # skipped job reads `Test`, not raw.
     name: Test
     needs: [changes, build]
+    if: >-
+      needs.changes.outputs.tested != 'true'
     runs-on: xcode-27
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        # A recording, only main: the
+        # snapshot tests are there.
         shard: >-
-          ${{ fromJSON(inputs.ui-tests != ''
+          ${{ fromJSON(inputs.record
+          && '["main"]'
+          || inputs.ui-tests != ''
           && '["main", "ui", "localization"]'
           || '["main", "localization"]') }}
     # Write access only to commit recorded
@@ -576,27 +633,33 @@ jobs:
         path: build/snapshot-diffs
         if-no-files-found: ignore
 
-    # For the coverage gate, which merges
-    # all shards.
-    - name: Pack the results
-      if: always()
+    # For the coverage gates, which run on
+    # Linux: only xccov, here, reads the
+    # results.
+    - name: Save coverage
+      if: ${{ !inputs.record }}
       run: >-
-        tar -cf build/result.tar
+        .ci/.github/scripts/export-coverage.sh
         build/test.xcresult
+        build/coverage.json
 
     - uses: actions/upload-artifact@v7
-      if: always()
+      if: ${{ !inputs.record }}
       with:
-        name: result-${{ matrix.shard }}
-        path: build/result.tar
+        name: coverage-${{ matrix.shard }}
+        path: build/coverage.json
         retention-days: 1
 
   # Every line of the app runs in some
-  # shard's tests.
+  # shard's tests. On Linux, from each
+  # shard's coverage, so it holds no Mac.
+  # Not in a recording, which runs only
+  # the snapshot tests.
   coverage:
     name: Coverage
     needs: [changes, test]
-    runs-on: xcode-27
+    if: ${{ !inputs.record }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@v7
@@ -613,26 +676,12 @@ jobs:
 
     - uses: actions/download-artifact@v8
       with:
-        pattern: result-*
-
-    - name: Merge the shards' results
-      run: |
-        results=()
-        for tar in result-*/result.tar; do
-          dir="${tar%/result.tar}"
-          tar -xf "$tar" -C "$dir"
-          results+=(
-            "$dir/build/test.xcresult"
-          )
-        done
-        xcrun xcresulttool merge \
-          "${results[@]}" \
-          --output-path merged.xcresult
+        pattern: coverage-*
 
     - name: Coverage gate
       run: >-
         .ci/.github/scripts/coverage.sh
-        merged.xcresult
+        coverage-*/coverage.json
 
     # The localization shard opens every
     # ScreenID and nothing else, so its
@@ -642,16 +691,21 @@ jobs:
       if: always()
       run: >-
         .ci/.github/scripts/unpictured.sh
-        result-localization/build/test.xcresult
+        coverage-localization/coverage.json
 
   # The Release build for a real iPhone, in
   # parallel with the tests so it doesn't add
   # to the wait. Catches anything that only
-  # breaks with optimizations on.
+  # breaks with optimizations on. Not in a
+  # recording, nor on main after a PR that
+  # built it.
   release:
     name: Release build
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.tested
+      != 'true' && !inputs.record
     runs-on: xcode-27
     timeout-minutes: 20
     steps:

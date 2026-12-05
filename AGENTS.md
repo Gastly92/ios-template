@@ -130,9 +130,15 @@ uploading) runs in CI.
   `LocalizationTests` alone, and `ui` for
   the UI test classes the `ui-tests`
   setting names, if any), and a
-  `Coverage` job merges the shards'
-  results. A Release device build runs
-  alongside. The CI summary shows how long
+  `Coverage` job on Linux adds up the
+  coverage each shard saved as JSON
+  (`export-coverage.sh`), so it holds no
+  Mac. A Release device build runs
+  alongside. A push to `main` whose files
+  are those of a PR whose run passed (a
+  PR merged up to date) skips the tests
+  and the Release build: they ran on the
+  same files. The CI summary shows how long
   building and each shard took. Docs-only
   PRs (`*.md`, `docs/`, `site/`) skip the
   macOS jobs. `CI Gate` is the single
@@ -392,7 +398,10 @@ uploading) runs in CI.
   The label starts
   `record-snapshots.yml`, which runs
   `app-ci.yml` with `record` and `hold`
-  once its
+  (the build and the snapshot tests
+  only: the `main` shard without UI
+  tests, and no Release build or
+  Coverage) once its
   `Hold the merge` step has re-run the
   push's gate (after that run ends;
   neither run cancels the other). iOS

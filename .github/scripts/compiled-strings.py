@@ -51,13 +51,28 @@ def wordy(key):
     return any(c.isalpha() for c in text)
 
 
+def in_app(path):
+    """Whether a file is the app target's:
+    under <project>.build/<configuration>/
+    <app>.build. The project's own folder
+    has the app's name too, and holds the
+    test targets'."""
+    parts = path.parts
+    return any(
+        part == TARGET
+        and parts[i - 2].endswith(".build")
+        for i, part in enumerate(parts)
+        if i >= 2
+    )
+
+
 def compiled(root):
     """Every key the compiler emitted for
     the app target (not the tests)."""
     files = [
         f
         for f in root.rglob("*.stringsdata")
-        if TARGET in f.parts
+        if in_app(f)
     ]
     if not files:
         sys.exit(f"No .stringsdata files for"

@@ -53,12 +53,9 @@ jobs:
     name: Build & upload to TestFlight
     runs-on: xcode-27
     timeout-minutes: 45
-    # Write access to push the build's tag;
-    # actions: read to find this workflow's
-    # commit, for entitlements.sh.
+    # Write access to push the build's tag.
     permissions:
       contents: write
-      actions: read
     env:
       APPLE_TEAM_ID:
         ${{ secrets.APPLE_TEAM_ID }}
@@ -91,30 +88,34 @@ jobs:
 
     - uses: actions/checkout@v7
 
-    # This workflow's commit, for its
-    # scripts (as in app-ci.yml).
+    # The release the caller pins this
+    # workflow to, for its scripts: read
+    # from the caller's own file, so the
+    # caller needs no `actions: read` (as
+    # app-ci.yml's lookup does). The
+    # template calls it from its own commit.
     - name: Template version
       id: ci
       if: inputs.entitlements != ''
-      env:
-        GH_TOKEN: ${{ github.token }}
       run: |
-        run="repos/$GITHUB_REPOSITORY"
-        run+="/actions/runs/$GITHUB_RUN_ID"
-        me="Gastly92/ios-template/.github"
-        me+="/workflows/app-upload.yml@"
-        sha=$(gh api "$run" --jq "[
-          .referenced_workflows[]
-          | select(.path
-            | startswith(\"$me\"))][0].sha
-          // empty")
-        if [ -z "$sha" ]; then
-          echo "::error::This run doesn't" \
-            "list $me."
+        caller="${GITHUB_WORKFLOW_REF%@*}"
+        caller="${caller#"$GITHUB_REPOSITORY"/}"
+        me='/workflows/app-upload\.yml'
+        ref=$(sed -n -E \
+          "s#.*$me@([^ ]+).*#\\1#p" \
+          "$caller" | head -1)
+        if [ -z "$ref" ] && grep -qE \
+          "uses: \./\.github$me\$" \
+          "$caller"; then
+          ref="$GITHUB_SHA"
+        fi
+        if [ -z "$ref" ]; then
+          echo "::error::$caller doesn't" \
+            "pin app-upload.yml."
           exit 1
         fi
-        echo "Template at $sha."
-        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        echo "Template at $ref."
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
     # The template's scripts (its .github
     # only), at this workflow's version.
@@ -122,7 +123,7 @@ jobs:
       if: inputs.entitlements != ''
       with:
         repository: Gastly92/ios-template
-        ref: ${{ steps.ci.outputs.sha }}
+        ref: ${{ steps.ci.outputs.ref }}
         path: .ci
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false

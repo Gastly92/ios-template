@@ -26,12 +26,9 @@ permissions:
 jobs:
   upload:
     name: TestFlight
-    # Write access to push the build's tag;
-    # actions: read for app-upload.yml to
-    # find its own commit.
+    # Write access to push the build's tag.
     permissions:
       contents: write
-      actions: read
     uses: ./.github/workflows/app-upload.yml
     # An app with entitlements names its
     # file here (`entitlements:`), and any

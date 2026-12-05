@@ -139,26 +139,56 @@ def read(path):
         return f.read()
 
 
-def leaves(loc):
-    """Each text of one language's entry:
-    its string, or every plural form."""
+def leaves(loc, varied=False):
+    """Each text of one language's entry,
+    with whether it's one of several forms
+    (e.g. plural): its string, or each
+    form's."""
     if "stringUnit" in loc:
-        return [loc["stringUnit"]]
+        return [(loc["stringUnit"], varied)]
     found = []
     for forms in loc.get(
         "variations", {}
     ).values():
         for form in forms.values():
-            found += leaves(form)
+            found += leaves(form, True)
     return found
 
 
 def specs(text):
-    """The kinds of a text's placeholders,
-    in any order: a translation may reorder
-    them (%2$@ before %1$lld)."""
-    found = SPEC.finditer(text)
-    return sorted(m.group(3) for m in found)
+    """Each argument a text's placeholders
+    read, by position, and as what type.
+    One without a position (%@) takes the
+    next; a translation may reorder them
+    with positions (%2$@ before %1$lld)."""
+    found = {}
+    after = 0
+    for match in SPEC.finditer(text):
+        if match.group(1):
+            at = int(match.group(1)[:-1])
+        else:
+            after += 1
+            at = after
+        kind = match.group(3)
+        # Read as two types: never matches.
+        if found.setdefault(at, kind) \
+                != kind:
+            found[at] = None
+    return found
+
+
+def matches(value, key, varied):
+    """Whether a translation reads the
+    key's arguments: the same ones, as the
+    same types. One form of several (e.g.
+    plural "one") may leave some out."""
+    want = specs(key)
+    have = specs(value)
+    if any(want.get(at) != kind or not kind
+           for at, kind in have.items()):
+        return False
+    same = have.keys() == want.keys()
+    return varied or same
 
 
 def problems(key, lang, units):
@@ -168,14 +198,14 @@ def problems(key, lang, units):
         return [f"No {lang} translation:"
                 f" {key!r}"]
     found = []
-    for unit in units:
+    for unit, varied in units:
         value = unit.get("value", "")
         if unit.get("state") \
                 != "translated":
             found.append(
                 f"{lang} not marked"
                 f" translated: {key!r}")
-        elif specs(value) != specs(key):
+        elif not matches(value, key, varied):
             found.append(
                 f"{lang} placeholders"
                 f" differ: {key!r} ->"
@@ -188,7 +218,8 @@ def untranslated(keys, source):
     translations: missing, not marked
     translated, or placeholders that don't
     match the key's. Keys without words
-    (e.g. "%lld") need none."""
+    (e.g. "%lld"), and keys marked not to
+    translate (a brand name), need none."""
     langs = sorted({
         lang
         for entry in keys.values()
@@ -200,6 +231,10 @@ def untranslated(keys, source):
     for key, entry in keys.items():
         words = SPEC.sub("", key)
         if not any(map(str.isalpha, words)):
+            continue
+        if entry.get(
+            "shouldTranslate"
+        ) is False:
             continue
         locs = entry.get("localizations")
         for lang in langs:

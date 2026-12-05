@@ -311,8 +311,17 @@ PY
 }
 if [ "$shard" = screens ]; then
   snaps="${app}Tests/SnapshotTests"
+  # Its own line, so a catalog it can't
+  # read stops the script (set -e) rather
+  # than draw nothing and pass.
+  list=$(langs)
+  if [ -z "$list" ]; then
+    echo "::error::No language but" \
+      "English in the String Catalog."
+    exit 1
+  fi
   cp "$plan" build/english.xctestrun
-  for lang in $(langs); do
+  for lang in $list; do
     export TEST_RUNNER_SCREEN_PREVIEWS=\
 "$PWD/build/screens/$lang"
     cp build/english.xctestrun "$plan"

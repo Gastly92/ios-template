@@ -86,6 +86,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       actions: write
+      contents: read
       pull-requests: read
     outputs:
       # This workflow's commit, for the
@@ -94,6 +95,11 @@ jobs:
       # Not when the label came off by hand:
       # that only releases the merge.
       run: ${{ steps.run.outputs.run }}
+      # A push to main whose files are a
+      # PR's that passed: the tests and the
+      # Release build already ran on them.
+      tested: >-
+        ${{ steps.tested.outputs.tested }}
       # A recording builds and tests even a
       # docs-only PR, so it finishes.
       code: >-
@@ -153,6 +159,71 @@ jobs:
             - '!**/*.md'
             - '!docs/**'
             - '!site/**'
+
+    - name: Tested in a PR
+      id: tested
+      if: >-
+        github.event_name == 'push'
+        && github.ref == 'refs/heads/main'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        WORKFLOW: ${{ github.workflow_ref }}
+      run: |
+        repo="repos/$GITHUB_REPOSITORY"
+        # Any lookup failing leaves the
+        # full run.
+        # The PR this commit merged.
+        head=$(gh api \
+          "$repo/commits/$GITHUB_SHA/pulls" \
+          --jq '[.[] | select(.merged_at)]
+            [0].head.sha // empty') \
+          || head=""
+        tree() {
+          gh api "$repo/commits/$1" \
+            --jq .commit.tree.sha
+        }
+        mine=$(tree "$GITHUB_SHA") || mine=""
+        theirs=""
+        if [ -n "$head" ]; then
+          theirs=$(tree "$head") || theirs=""
+        fi
+        if [ -z "$mine" ] \
+          || [ "$mine" != "$theirs" ]; then
+          echo "Not a PR's files: full run."
+          exit 0
+        fi
+        # This workflow's newest PR run on
+        # the PR's last commit.
+        file=${WORKFLOW#*/*/}
+        file=${file%@*}
+        run=$(gh api -X GET \
+          "$repo/actions/runs" \
+          -f head_sha="$head" \
+          -f event=pull_request \
+          --jq "[.workflow_runs[]
+            | select(.path == \"$file\")]
+            | max_by(.run_number)
+            | select(.conclusion == \"success\")
+            | .id") || run=""
+        [ -n "$run" ] || exit 0
+        # Its tests and Release build ran
+        # and passed (a docs-only PR skips
+        # them, yet passes).
+        ran=$(gh api -X GET \
+          "$repo/actions/runs/$run/jobs" \
+          -f per_page=100 --jq '[.jobs[]
+          | select((.name | test(
+            "(^|/ )(Test \\(main\\)|"
+            + "Release build|Coverage)$"))
+            and .conclusion == "success")]
+          | length') || ran=0
+        if [ "$ran" -ge 3 ]; then
+          echo "The same files passed the" \
+            "tests in $head's PR run: no" \
+            "tests or Release build here."
+          echo "tested=true" \
+            >> "$GITHUB_OUTPUT"
+        fi
 
     # The template's scripts (its .github
     # only), at this workflow's version.
@@ -457,13 +528,19 @@ jobs:
     # skipped job reads `Test`, not raw.
     name: Test
     needs: [changes, build]
+    if: >-
+      needs.changes.outputs.tested != 'true'
     runs-on: xcode-27
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        # A recording, only main: the
+        # snapshot tests are there.
         shard: >-
-          ${{ fromJSON(inputs.ui-tests != ''
+          ${{ fromJSON(inputs.record
+          && '["main"]'
+          || inputs.ui-tests != ''
           && '["main", "ui", "localization"]'
           || '["main", "localization"]') }}
     # Write access only to commit recorded
@@ -579,23 +656,25 @@ jobs:
     # For the coverage gate, which merges
     # all shards.
     - name: Pack the results
-      if: always()
+      if: always() && !inputs.record
       run: >-
         tar -cf build/result.tar
         build/test.xcresult
 
     - uses: actions/upload-artifact@v7
-      if: always()
+      if: always() && !inputs.record
       with:
         name: result-${{ matrix.shard }}
         path: build/result.tar
         retention-days: 1
 
   # Every line of the app runs in some
-  # shard's tests.
+  # shard's tests. Not in a recording,
+  # which runs only the snapshot tests.
   coverage:
     name: Coverage
     needs: [changes, test]
+    if: ${{ !inputs.record }}
     runs-on: xcode-27
     timeout-minutes: 10
     steps:
@@ -647,11 +726,16 @@ jobs:
   # The Release build for a real iPhone, in
   # parallel with the tests so it doesn't add
   # to the wait. Catches anything that only
-  # breaks with optimizations on.
+  # breaks with optimizations on. Not in a
+  # recording, nor on main after a PR that
+  # built it.
   release:
     name: Release build
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.tested
+      != 'true' && !inputs.record
     runs-on: xcode-27
     timeout-minutes: 20
     steps:

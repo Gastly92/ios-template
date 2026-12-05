@@ -193,18 +193,23 @@ case "$shard" in
     for name in "${heavy[@]}"; do
       only+=("-only-testing:$ui/$name")
     done ;;
+  # A recording (RECORD_ALL) only draws
+  # the images: no UI tests.
   main)
-    only=(
-      "-only-testing:${app}Tests"
-      "-only-testing:$ui"
-      "-skip-testing:$check"
-    )
-    # (macOS's bash 3 calls an empty
-    # array unbound.)
-    for name in \
-      ${heavy[@]+"${heavy[@]}"}; do
-      only+=("-skip-testing:$ui/$name")
-    done ;;
+    only=("-only-testing:${app}Tests")
+    if [ "${RECORD_ALL:-false}" != true ]
+    then
+      only+=(
+        "-only-testing:$ui"
+        "-skip-testing:$check"
+      )
+      # (macOS's bash 3 calls an empty
+      # array unbound.)
+      for name in \
+        ${heavy[@]+"${heavy[@]}"}; do
+        only+=("-skip-testing:$ui/$name")
+      done
+    fi ;;
   screens) only=() ;;
   *)
     echo "::error::Unknown shard $shard"

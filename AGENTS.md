@@ -69,13 +69,16 @@ change, so a pin always means the same
 code.
 
 Apps check for a release daily, which
-for Dependabot means weekdays only: a
-release on a Friday evening or at the
-weekend waits until Monday. For the bump
-PRs now, the user clicks Check for
-updates on the `github-actions` entry of
-each app's `/network/updates` page (an
-agent can't start a Dependabot run).
+for Dependabot means weekdays only, at a
+time GitHub picks for each app: a
+release after an app's Friday check, or
+at the weekend, waits until Monday. For
+the bump PRs now, the user opens each
+app's `/network/updates` page, then
+Recent update jobs for
+`github-actions`, and clicks Check for
+updates there (an agent can't start a
+Dependabot run).
 
 Versions: patch for fixes, minor for new
 settings (off by default, so apps don't

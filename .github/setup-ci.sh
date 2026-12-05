@@ -11,8 +11,10 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-if [ ! -e .github/scripts ] \
-  || [ -L .github/scripts ]; then
+# An app: git tracks no .github/scripts
+# (the template tracks its own).
+tracked=$(git ls-files .github/scripts)
+if [ -z "$tracked" ]; then
   url=https://github.com/Gastly92/ios-template
   url=${TEMPLATE_URL:-$url}
   tag=$(sed -n -E \
@@ -36,6 +38,17 @@ if [ ! -e .github/scripts ] \
     tag "$tag"
   git -C .ci -c advice.detachedHead=false \
     checkout -q "$tag"
+  # A folder left from before the app
+  # used .ci (git removed the tracked
+  # scripts, not ignored files such as
+  # __pycache__): moved into .ci, kept.
+  if [ -d .github/scripts ] \
+    && [ ! -L .github/scripts ]; then
+    old=".ci/old-scripts-$(date +%s)"
+    mv .github/scripts "$old"
+    echo "Moved the old .github/scripts" \
+      "to $old."
+  fi
   ln -sfn ../.ci/.github/scripts \
     .github/scripts
 fi

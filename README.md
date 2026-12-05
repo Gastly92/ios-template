@@ -24,7 +24,7 @@ sharing is ported by hand.
 |---|---|
 | `Sample/`, `SampleTests/`, `SampleUITests/` | The starter app: saved items, settings with a daily reminder, the store error screen, and the helpers for views, notifications, UI tests, snapshots and App Store screenshots |
 | `project.yml` | The Xcode project (XcodeGen) |
-| `.github/workflows/` | CI (`ios-build.yml`, calling the shared `app-ci.yml` that every app's CI calls, pinned to a release), TestFlight upload, support pages publishing |
+| `.github/workflows/` | CI (`ios-build.yml`, calling the shared `app-ci.yml` that every app's CI calls, pinned to a release), TestFlight upload (`app-upload.yml`), support pages publishing (`app-pages.yml`), each shared the same way |
 | `.github/scripts/` | The scripts CI and sessions run, plus the icon and App Store header drawing (apps run these from their `.ci` copy) |
 | `.swiftlint.yml`, `.github/swiftlint/` | SwiftLint rules and version |
 | `Packages/TestSupport` | Test-only Swift packages (snapshot testing) |

@@ -27,9 +27,9 @@ permissions:
   contents: read
 
 jobs:
-  # Checks read `iOS / Test (main)`.
+  # Checks read `Checks / Test (main)`.
   ios:
-    name: iOS
+    name: Checks
     # What app-ci.yml's jobs need: the test
     # job commits snapshot images.
     permissions:

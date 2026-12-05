@@ -21,7 +21,8 @@ after that the app owns its code, but its
 CI comes from here: its `ios-build.yml`
 and `record-snapshots.yml` call
 `app-ci.yml` (and its `testflight.yml`
-calls `app-upload.yml`), pinned to a
+calls `app-upload.yml`, and its
+`pages.yml` `app-pages.yml`), pinned to a
 release of this repo (`@v1.2.0`), and run
 this repo's `.github/scripts` at that
 release (CI and the session hook keep its
@@ -49,17 +50,23 @@ version. Apps get it only in a release:
 Dependabot then opens a PR in each app
 moving its pins, which runs the app's own
 CI on it, and the user merges it once
-green. Cut a release when asked, or
-suggest one after a batch of merges (one
-release means one bump PR an app), then
-say in its notes what each app gets:
+green. Suggest a release after a batch of
+merges (one release means one bump PR an
+app). The user publishes it: an agent's
+token can't (GitHub answers 403). Give
+them the version and the notes, saying
+what each app gets, and the page to make
+it on, with the tag and title filled in
+(`target=main`, notes pasted in):
 
-```sh
-gh api repos/Gastly92/ios-template/releases \
-  -f tag_name=v1.2.0 -f name=v1.2.0 \
-  -f target_commitish=main \
-  -F generate_release_notes=true
 ```
+https://github.com/Gastly92/ios-template/releases/new?tag=v1.2.0&title=v1.2.0&target=main
+```
+
+Releases are immutable (a repo setting):
+once published, the tag and files can't
+change, so a pin always means the same
+code.
 
 Versions: patch for fixes, minor for new
 settings (off by default, so apps don't
@@ -133,8 +140,9 @@ uploading) runs in CI.
   `main` ruleset requires it (see
   `docs/NEW-APP.md`), so keep its name.
   `ios-build.yml` runs the shared jobs by
-  calling `app-ci.yml` (as job `iOS`, so
-  checks read `iOS / Test (main)`) and
+  calling `app-ci.yml` (as job `Checks`,
+  so checks read `Checks / Test (main)`)
+  and
   keeps `CI Gate` itself (`gate.sh`),
   which needs every job: an app adds its
   own jobs there and lists them in the
@@ -604,7 +612,8 @@ uploading) runs in CI.
   manifest.
 - `site/` holds the App Store support and
   privacy pages; `pages.yml` publishes
-  them to GitHub Pages on each push to
+  them to GitHub Pages (calling
+  `app-pages.yml`) on each push to
   `main` that changes them, at
   `https://<owner>.github.io/<repo>/` and
   `.../privacy.html` (the URLs App Store

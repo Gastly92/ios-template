@@ -92,9 +92,15 @@ protect the main branch:
      merging** (required approvals: 0).
    - **Require status checks to pass** →
      **Add checks** → type `Gate` and pick
-     **CI Gate**; then type `Snap` and
-     pick **Snapshots** (it holds the
-     merge while snapshots are recorded).
+     **CI Gate**. Then type `Snapshots`
+     and pick **Snapshots**, or **Add
+     manually: Snapshots** if it isn't
+     suggested (not **Set Snapshots
+     status**, the job that posts it). It
+     holds the merge while snapshots are
+     recorded. Set both checks' source to
+     **GitHub Actions**, so only a
+     workflow can pass them.
 5. Tap **Create**.
 
 Every change to `main` then goes through a

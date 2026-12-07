@@ -435,21 +435,25 @@ uploading) runs in CI.
   changed or not) and stays on if it
   fails, so the merge stays held. The
   hold is the PR commit's `Snapshots`
-  status (`snapshot-status.sh`), which
-  `record-snapshots.yml` sets on every
-  push and on the label's events:
-  pending while the label is on, success
-  once it's off (the `Hold the merge`
-  step, and the `Release the merge` job
-  when a recording ends). Pending, not
-  failed, so no run fails and GitHub
-  sends no "Run failed" email; `CI Gate`
-  doesn't read labels. A push with CI's
-  own token starts no run, so
-  `save-snapshots.sh` sets that commit's
-  status itself. Removing the label by
-  hand cancels a recording and releases
-  the merge. Job names
+  status (`snapshot-status.sh`): pending
+  while the label is on, success once
+  it's off. `snapshot-status.yml` sets it
+  on every push and on the label's
+  events (on `pull_request_target`, so
+  fork PRs get it too; it never runs the
+  PR's code), and the `Release the
+  merge` job when a recording ends.
+  Pending, not failed, so no run fails
+  and GitHub sends no "Run failed" email;
+  `CI Gate` doesn't read labels. A push
+  with CI's own token starts no run, so
+  `save-snapshots.sh` starts CI and sets
+  that commit's status itself. Each
+  writer reads the labels again after
+  writing, so an older read landing last
+  can't release a recording. Removing
+  the label by hand cancels a recording
+  and releases the merge. Job names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
   matrix values itself.

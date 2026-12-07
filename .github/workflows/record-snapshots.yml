@@ -7,38 +7,30 @@ name: Record snapshots
 # It lives apart from iOS Build: a PR shows
 # only the newest run of each workflow, so
 # a label's run there hid the push's CI
-# Gate.
+# Gate. Other labels (lgtm:*) and pushes
+# without the label skip every job.
 #
-# It also sets each PR commit's Snapshots
-# status, which the main ruleset requires:
-# pending while the label is on, so the PR
-# can't merge mid-recording, success
-# otherwise (snapshot-status.sh). Pending,
-# not failed: no run fails, so no "Run
-# failed" email. A push meanwhile is
+# While the label is on, the PR commit's
+# Snapshots status is pending
+# (snapshot-status.yml), so the PR can't
+# merge mid-recording; a recording's end
+# sets it again. A push meanwhile is
 # recorded afresh (`synchronize`),
 # cancelling the older commit's recording.
 # Removing the label by hand cancels a
-# recording and releases the merge. Other
-# labels (lgtm:*) skip every job.
+# recording and releases the merge.
 on:
   pull_request:
-    types:
-    - opened
-    - reopened
-    - synchronize
-    - labeled
-    - unlabeled
+    types: [labeled, unlabeled, synchronize]
 
 # One recording a PR at a time; other
-# labels' runs and pushes without the
-# label never cancel one.
+# labels' and pushes' skipped runs never
+# cancel one.
 concurrency:
   group: >-
     ${{ (github.event.label.name
     == 'record-snapshots'
-    || (github.event.action != 'labeled'
-    && github.event.action != 'unlabeled'
+    || (github.event.action == 'synchronize'
     && contains(
     github.event.pull_request.labels.*.name,
     'record-snapshots')))
@@ -55,8 +47,8 @@ jobs:
   record:
     name: iOS Build
     # What app-ci.yml's jobs need: the test
-    # job commits the images, and the
-    # Snapshots status holds the merge.
+    # job commits the images, and the end
+    # sets the Snapshots status.
     permissions:
       contents: write
       actions: write

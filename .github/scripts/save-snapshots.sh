@@ -11,8 +11,7 @@
 # one held behind "Approve and run"), so
 # this starts CI on the new commit itself,
 # and sets its Snapshots status (the push
-# starts no record-snapshots.yml run to set
-# it).
+# starts no snapshot-status.yml run).
 # Needs BRANCH, PR, GH_TOKEN and TESTED
 # (the commit the tests ran on); in a
 # recording, RECORD_ALL and TESTS (the test
@@ -48,6 +47,18 @@ unlabel() {
       "by hand."
     exit 1
   fi
+}
+# After a push with CI's own token, which
+# starts no run: starts CI on the commit,
+# then sets its Snapshots status (CI first,
+# so a failed status call still leaves a
+# run). Re-running this step after either
+# fails finds the commit pushed and does
+# both again (below).
+finish() {
+  gh workflow run ios-build.yml \
+    --ref "$BRANCH"
+  SHA=$1 "$here/snapshot-status.sh"
 }
 # The branch moved once the label was off,
 # so that push started no recording, and
@@ -128,14 +139,31 @@ if [ -n "$(git ls-files -- "$dir")" ]; then
   git checkout -- "$dir"
 fi
 git clean -fdq -- "$dir"
-git fetch -q --depth=1 origin "$BRANCH"
+# With its parent: see the re-run below.
+git fetch -q --depth=2 origin "$BRANCH"
 # Only onto the commit they were drawn
 # from: a push since has code these images
 # don't show. Its own run records what it
 # needs (a recording, record-snapshots.yml
 # on `synchronize`, while the label's on).
-if [ "$(git rev-parse FETCH_HEAD)" \
-  != "$TESTED" ]; then
+head=$(git rev-parse FETCH_HEAD)
+if [ "$head" != "$TESTED" ]; then
+  # A re-run of this step, whose first try
+  # pushed the images on TESTED and then
+  # failed: finishes that push.
+  parent=$(git rev-parse -q --verify \
+    "$head^") || parent=""
+  subject=$(git log -1 --format=%s "$head")
+  if [ -z "${APP_TOKEN:-}" ] \
+    && [ "$parent" = "$TESTED" ] \
+    && [ "$subject" \
+      = "Record snapshot images" ]; then
+    echo "::notice::$head has these" \
+      "images already; starting CI and" \
+      "setting its status."
+    finish "$head"
+    exit 0
+  fi
   echo "::notice::$BRANCH moved past" \
     "$TESTED; its images aren't saved."
   exit 0
@@ -189,9 +217,6 @@ if ! push; then
   exit 1
 fi
 if [ -z "${APP_TOKEN:-}" ]; then
-  SHA=$(git rev-parse HEAD) \
-    "$here/snapshot-status.sh"
-  gh workflow run ios-build.yml \
-    --ref "$BRANCH"
+  finish "$(git rev-parse HEAD)"
 fi
 echo "Pushed the images; CI runs again."

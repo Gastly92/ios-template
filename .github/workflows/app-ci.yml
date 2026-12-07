@@ -20,14 +20,14 @@ on:
       record:
         type: boolean
         default: false
-      # With `record`: also set the PR
-      # commit's Snapshots status on each
-      # event (snapshot-status.sh): pending
-      # while the label is on, success once
-      # it's off. Records only while it's on.
-      # From v2.0.0; the caller grants
-      # `statuses: write` and sends PR
-      # events (record-snapshots.yml).
+      # With `record`: run on the label's
+      # events and pushes while it's on, and
+      # set the PR commit's Snapshots status
+      # when the recording ends
+      # (snapshot-status.sh; the caller
+      # grants `statuses: write`). From
+      # v2.0.0; snapshot-status.yml sets it
+      # on every other PR event.
       hold:
         type: boolean
         default: false
@@ -65,35 +65,34 @@ permissions:
 # (valid YAML), so lines fit in 45.
 jobs:
   # Decides whether the PR touches anything
-  # that affects the app. With `hold`, it
-  # sets the PR commit's Snapshots status
-  # first (pending while the label is on),
-  # and the rest runs only while it's on.
-  # Other labels' events (lgtm:*) skip it:
-  # an old read of the label could undo a
-  # recording's status.
+  # that affects the app. A recording
+  # (`hold`) runs on the label's events and
+  # pushes while it's on; snapshot-status
+  # .yml has set the Snapshots status
+  # (pending) for those.
   changes:
     name: Detect changes
     if: >-
       !inputs.hold
       || github.event.label.name
       == 'record-snapshots'
-      || (github.event.action != 'labeled'
-      && github.event.action != 'unlabeled')
+      || (github.event.action
+      == 'synchronize'
+      && contains(
+      github.event.pull_request.labels.*.name,
+      'record-snapshots'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       actions: read
       contents: read
       pull-requests: read
-      statuses: write
     outputs:
       # This workflow's commit, for the
       # scripts.
       ci: ${{ steps.ci.outputs.sha }}
-      # With `hold`, only while the label is
-      # on: otherwise it only sets the
-      # status (success).
+      # Not when the label came off by hand:
+      # that only cancels the recording.
       run: ${{ steps.run.outputs.run }}
       # A push to main whose files are a
       # PR's that passed: the tests and the
@@ -113,10 +112,9 @@ jobs:
       id: run
       env:
         RUN: >-
-          ${{ !inputs.hold || contains(
-          github.event.pull_request
-          .labels.*.name,
-          'record-snapshots') }}
+          ${{ !inputs.hold
+          || github.event.action
+          != 'unlabeled' }}
       run: >-
         echo "run=$RUN" >> "$GITHUB_OUTPUT"
 
@@ -225,31 +223,6 @@ jobs:
           echo "tested=true" \
             >> "$GITHUB_OUTPUT"
         fi
-
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      if: inputs.hold
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ steps.ci.outputs.sha }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
-
-    # Pending while recording, success
-    # otherwise: a pending required check
-    # blocks the merge, and no run fails.
-    - name: Hold the merge
-      if: inputs.hold
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.number }}
-        SHA: >-
-          ${{ github.event.pull_request
-          .head.sha }}
-      run: >-
-        .ci/.github/scripts/snapshot-status.sh
 
   # Docs, YAML and scripts fit in 45
   # characters too (Swift is SwiftLint's).

@@ -7,38 +7,65 @@
 # off. Pending blocks the merge without
 # failing a run, so GitHub sends no
 # "Run failed" email for it.
-# Reads the labels as they are now, not as
-# the event saw them. Links the status to
-# this run.
+# Several runs write it (a push's, the
+# label's, a recording's end), in any
+# order, each from the labels it read. So
+# after each write this reads them again
+# and writes again if they changed: the
+# last writer always ends on the labels as
+# they are, even if an older read lands
+# last. Links the status to this run.
 # Needs PR, SHA (the commit to mark) and
-# GH_TOKEN (statuses: write; a fork's PR
-# has a read-only token, so its status
-# can't be set).
+# GH_TOKEN (statuses: write).
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
-labels=$(gh api \
-  "repos/$repo/issues/$PR/labels" \
-  --jq '.[].name')
-if grep -qx record-snapshots \
-  <<< "$labels"; then
-  state=pending
-  says="Recording snapshot images"
-else
-  state=success
-  says="No recording under way"
-fi
 run="$GITHUB_SERVER_URL/$repo/actions"
 run+="/runs/$GITHUB_RUN_ID"
-if ! gh api -X POST \
-  "repos/$repo/statuses/$SHA" \
-  -f state="$state" \
-  -f context=Snapshots \
-  -f description="$says" \
-  -f target_url="$run" > /dev/null; then
-  echo "::error::Couldn't set the" \
-    "Snapshots status of $SHA (above)." \
-    "Re-run this job to try again."
-  exit 1
-fi
-echo "Snapshots: $state on $SHA ($says)."
+# What the labels say now.
+wanted() {
+  local labels
+  labels=$(gh api \
+    "repos/$repo/issues/$PR/labels" \
+    --jq '.[].name')
+  if grep -qx record-snapshots \
+    <<< "$labels"; then
+    echo pending
+  else
+    echo success
+  fi
+}
+post() {
+  local says="No recording under way"
+  if [ "$1" = pending ]; then
+    says="Recording snapshot images"
+  fi
+  if ! gh api -X POST \
+    "repos/$repo/statuses/$SHA" \
+    -f state="$1" \
+    -f context=Snapshots \
+    -f description="$says" \
+    -f target_url="$run" > /dev/null; then
+    echo "::error::Couldn't set the" \
+      "Snapshots status of $SHA (above)." \
+      "Re-run this job to try again."
+    exit 1
+  fi
+  echo "Snapshots: $1 on $SHA ($says)."
+}
+state=$(wanted)
+# Labels changing five times in a row
+# while this writes would be a person
+# toggling them; each change starts a run
+# of its own that writes after it.
+for _ in 1 2 3 4 5; do
+  post "$state"
+  now=$(wanted)
+  [ "$now" = "$state" ] && exit 0
+  echo "The label changed meanwhile."
+  state=$now
+done
+echo "::error::The record-snapshots label" \
+  "kept changing; its next run sets" \
+  "Snapshots."
+exit 1

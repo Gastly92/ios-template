@@ -1,0 +1,78 @@
+name: Snapshot status
+
+# Sets each PR commit's Snapshots status,
+# which the main ruleset requires: pending
+# while the `record-snapshots` label is on
+# (record-snapshots.yml is recording), so
+# the PR can't merge mid-recording, and
+# success otherwise (snapshot-status.sh).
+# Pending, not failed: no run fails, so
+# GitHub sends no "Run failed" email.
+#
+# On pull_request_target, so a fork's PR
+# gets it too (a fork's pull_request run
+# has a read-only token). That runs this
+# file and the scripts from the base
+# branch, never the PR's code: keep it
+# that way (no checkout of the PR).
+# A recording's end sets it too
+# (release-merge.sh), as does a push of
+# images with CI's own token, which starts
+# no run (save-snapshots.sh).
+on:
+  pull_request_target:
+    types:
+    - opened
+    - reopened
+    - synchronize
+    - labeled
+    - unlabeled
+
+# One a PR at a time; a newer one replaces
+# one still waiting (each reads the labels
+# as they are when it runs).
+concurrency:
+  group: >-
+    snapshot-status-${{
+    github.event.pull_request.number }}
+
+permissions: {}
+
+jobs:
+  status:
+    name: Set Snapshots status
+    # Other labels (lgtm:*) don't change it.
+    if: >-
+      github.event.label.name
+      == 'record-snapshots'
+      || (github.event.action != 'labeled'
+      && github.event.action != 'unlabeled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+    # The base branch (pull_request_target's
+    # default), not the PR.
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # .ci: the template's scripts, at the
+    # release this repo pins (in the
+    # template, this commit).
+    - uses: ./.github/actions/ci
+
+    - name: Set the Snapshots status
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: >-
+          ${{ github.event.pull_request
+          .number }}
+        SHA: >-
+          ${{ github.event.pull_request
+          .head.sha }}
+      run: >-
+        .ci/.github/scripts/snapshot-status.sh

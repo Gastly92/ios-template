@@ -109,11 +109,25 @@ enum AppStoreShots {
           line: line,
           column: column
         )
-        try checkFile(
-          named: name,
-          phone: phone,
+        let png = saved(
+          name,
           file: file,
           testName: testName
+        )
+        // CI saves the images a test
+        // recorded even when it failed (new
+        // ones), so a black poster is
+        // deleted, never becoming the
+        // reference. (A compared one isn't
+        // written here.)
+        if try png.deleteIfBlack() {
+          XCTFail("\(name): black, deleted.")
+          continue
+        }
+        try checkFile(
+          png,
+          named: name,
+          phone: phone
         )
       }
     }
@@ -215,8 +229,10 @@ enum AppStoreShots {
     }
     // Its own failure, not a record-mode
     // notice: a recording then fails
-    // (run-tests.sh), so no black image is
-    // saved and the label stays on.
+    // (run-tests.sh), so it saves nothing
+    // and the label stays on; and `check`
+    // deletes the image, so a new one isn't
+    // saved either.
     if drawn.isBlack {
       XCTFail("""
         \(page.shot.name) came out black \
@@ -291,18 +307,14 @@ enum AppStoreShots {
     )
   }
 
-  /// The saved image is what App Store
-  /// Connect takes: `phone`'s size, 8-bit
-  /// RGB (read from the PNG's header). It
-  /// sits where SnapshotTesting saves it:
-  /// in `__Snapshots__/<test file>/`, as
-  /// `<test>.<name>.png`.
-  private static func checkFile(
-    named name: String,
-    phone: Phone,
+  /// Where SnapshotTesting saves image
+  /// `name`: in `__Snapshots__/<test
+  /// file>/`, as `<test>.<name>.png`.
+  private static func saved(
+    _ name: String,
     file: StaticString,
     testName: String
-  ) throws {
+  ) -> URL {
     let test = URL(filePath: "\(file)")
     let folder = test
       .deletingPathExtension()
@@ -310,13 +322,24 @@ enum AppStoreShots {
     let function = testName.prefix {
       $0 != "("
     }
-    let png = test
+    return test
       .deletingLastPathComponent()
       .appending(path: "__Snapshots__")
       .appending(path: folder)
       .appending(
         path: "\(function).\(name).png"
       )
+  }
+
+  /// The saved image `png` is what App
+  /// Store Connect takes: `phone`'s size,
+  /// 8-bit RGB (read from the PNG's
+  /// header).
+  private static func checkFile(
+    _ png: URL,
+    named name: String,
+    phone: Phone
+  ) throws {
     let data = try Data(contentsOf: png)
     let head = [UInt8](data.prefix(26))
     guard head.count == 26 else {

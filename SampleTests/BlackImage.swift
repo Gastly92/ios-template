@@ -1,5 +1,24 @@
 import UIKit
 
+extension URL {
+  /// Deletes the image file here if it's
+  /// black (`isBlack`), saying whether it
+  /// did.
+  func deleteIfBlack() throws -> Bool {
+    let image = UIImage(
+      contentsOfFile: path(
+        percentEncoded: false
+      )
+    )
+    guard image?.isBlack == true else {
+      return false
+    }
+    try FileManager.default
+      .removeItem(at: self)
+    return true
+  }
+}
+
 extension UIImage {
   /// Whether the image is black all over,
   /// read at 4 × 4 pixels (red, green and

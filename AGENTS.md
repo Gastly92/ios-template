@@ -355,8 +355,9 @@ uploading) runs in CI.
   (the renderer stalled on the GPU-less
   runner; a real poster never is), up to
   twice, logging "Poster came out black",
-  and fails if it's black every time (so
-  a recording never saves one).
+  and fails if it's black every time,
+  deleting the image (so CI never saves
+  one, new or recorded).
 - Don't end a UI test, or a step of
   one, with `app.terminate()`: the next
   `App.start` closes the app anyway, and

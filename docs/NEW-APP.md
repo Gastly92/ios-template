@@ -92,7 +92,9 @@ protect the main branch:
      merging** (required approvals: 0).
    - **Require status checks to pass** →
      **Add checks** → type `Gate` and pick
-     **CI Gate**.
+     **CI Gate**; then type `Snap` and
+     pick **Snapshots** (it holds the
+     merge while snapshots are recorded).
 5. Tap **Create**.
 
 Every change to `main` then goes through a

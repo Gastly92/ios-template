@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# record-snapshots.yml's release job: re-runs
-# the push's CI Gate once the recording ends
-# (recheck-gate.sh), so it passes once the
-# label is off (save-snapshots.sh removes
-# it) and fails while it's on. A recording
-# that failed before saving the images puts
-# the label back first: it may have come off
-# before the step failed. Only then: a later
-# step or job failing (an upload, Coverage)
-# leaves them saved.
-# Needs PR, RECORDED (the record job's
-# result) and GH_TOKEN.
+# record-snapshots.yml's release job, once
+# a recording ends: sets the commit's
+# Snapshots status (snapshot-status.sh),
+# success once the label is off
+# (save-snapshots.sh removes it), pending
+# while it's on. A recording that failed
+# before saving the images puts the label
+# back first: it may have come off before
+# the step failed. Only then: a later step
+# or job failing (an upload) leaves them
+# saved.
+# Needs PR, SHA, RECORDED (whether a job
+# it needs failed) and GH_TOKEN.
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
@@ -36,4 +37,4 @@ if [ "$RECORDED" = failure ] \
     "record again."
 fi
 here=$(dirname "$(readlink -f "$0")")
-"$here/recheck-gate.sh"
+"$here/snapshot-status.sh"

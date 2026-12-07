@@ -9,7 +9,10 @@
 # like any push. Without it the push uses
 # CI's own token, which starts no run (only
 # one held behind "Approve and run"), so
-# this starts CI on the new commit itself.
+# this starts CI on the new commit itself,
+# and sets its Snapshots status (the push
+# starts no record-snapshots.yml run to set
+# it).
 # Needs BRANCH, PR, GH_TOKEN and TESTED
 # (the commit the tests ran on); in a
 # recording, RECORD_ALL and TESTS (the test
@@ -17,6 +20,7 @@
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
+here=$(dirname "$(readlink -f "$0")")
 labels="repos/$repo/issues/$PR/labels"
 # The PR's head commit.
 tip() {
@@ -46,13 +50,15 @@ unlabel() {
   fi
 }
 # The branch moved once the label was off,
-# so that push started no recording: puts
-# the label back, holding the merge (the
-# release job re-runs its gate).
+# so that push started no recording, and
+# its run may have passed its Snapshots
+# status: puts the label back and sets the
+# head's status again, holding the merge.
 relabel() {
   gh api -X POST "$labels" \
     -f 'labels[]=record-snapshots' \
     > /dev/null
+  SHA=$(tip) "$here/snapshot-status.sh"
   echo "::error::$BRANCH moved while" \
     "recording, so the label is back on." \
     "A recording of the new commit removes" \
@@ -183,6 +189,8 @@ if ! push; then
   exit 1
 fi
 if [ -z "${APP_TOKEN:-}" ]; then
+  SHA=$(git rev-parse HEAD) \
+    "$here/snapshot-status.sh"
   gh workflow run ios-build.yml \
     --ref "$BRANCH"
 fi

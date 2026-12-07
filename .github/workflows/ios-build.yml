@@ -2,11 +2,11 @@ name: iOS Build
 
 # The app's CI: the template's shared jobs
 # (app-ci.yml: lint, build, tests, Release
-# build, coverage) and CI Gate, the one
-# check a PR needs (the main ruleset
-# requires it by name). An app adds jobs of
-# its own here and lists them in the gate's
-# `needs`.
+# build, coverage) and CI Gate, which the
+# main ruleset requires by name (with
+# Snapshots, record-snapshots.yml's). An
+# app adds jobs of its own here and lists
+# them in the gate's `needs`.
 on:
   push:
     branches: [main]
@@ -31,11 +31,13 @@ jobs:
   ios:
     name: Checks
     # What app-ci.yml's jobs need: the test
-    # job commits snapshot images.
+    # job commits snapshot images and marks
+    # the new commit's Snapshots status.
     permissions:
       contents: write
       actions: write
       pull-requests: write
+      statuses: write
     uses: ./.github/workflows/app-ci.yml
     # Settings (app-ci.yml's inputs, off by
     # default); keep record-snapshots.yml's
@@ -58,10 +60,6 @@ jobs:
     needs: [ios]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # To read the PR's labels.
-    permissions:
-      contents: read
-      pull-requests: read
     steps:
     - uses: actions/checkout@v7
 
@@ -72,7 +70,5 @@ jobs:
 
     - name: Check results
       env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.number }}
         NEEDS: ${{ toJSON(needs) }}
       run: .ci/.github/scripts/gate.sh

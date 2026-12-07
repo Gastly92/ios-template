@@ -7,28 +7,38 @@ name: Record snapshots
 # It lives apart from iOS Build: a PR shows
 # only the newest run of each workflow, so
 # a label's run there hid the push's CI
-# Gate. Other labels (lgtm:*) and pushes
-# without the label skip every job.
+# Gate.
 #
-# While the label is on, the push's CI Gate
-# fails, so the PR can't merge mid-
-# recording. A push meanwhile is recorded
-# afresh (`synchronize`), cancelling the
-# older commit's recording. Removing the
-# label by hand cancels a recording and
-# releases the merge.
+# It also sets each PR commit's Snapshots
+# status, which the main ruleset requires:
+# pending while the label is on, so the PR
+# can't merge mid-recording, success
+# otherwise (snapshot-status.sh). Pending,
+# not failed: no run fails, so no "Run
+# failed" email. A push meanwhile is
+# recorded afresh (`synchronize`),
+# cancelling the older commit's recording.
+# Removing the label by hand cancels a
+# recording and releases the merge. Other
+# labels (lgtm:*) skip every job.
 on:
   pull_request:
-    types: [labeled, unlabeled, synchronize]
+    types:
+    - opened
+    - reopened
+    - synchronize
+    - labeled
+    - unlabeled
 
 # One recording a PR at a time; other
-# labels' and pushes' skipped runs never
-# cancel one.
+# labels' runs and pushes without the
+# label never cancel one.
 concurrency:
   group: >-
     ${{ (github.event.label.name
     == 'record-snapshots'
-    || (github.event.action == 'synchronize'
+    || (github.event.action != 'labeled'
+    && github.event.action != 'unlabeled'
     && contains(
     github.event.pull_request.labels.*.name,
     'record-snapshots')))
@@ -45,12 +55,13 @@ jobs:
   record:
     name: iOS Build
     # What app-ci.yml's jobs need: the test
-    # job commits the images, and holding
-    # the merge re-runs CI Gate.
+    # job commits the images, and the
+    # Snapshots status holds the merge.
     permissions:
       contents: write
       actions: write
       pull-requests: write
+      statuses: write
     uses: ./.github/workflows/app-ci.yml
     # The same settings as ios-build.yml's.
     with:

@@ -69,6 +69,11 @@ enum AppStoreShots {
     ),
   ]
 
+  /// Draws after the first, at most, each
+  /// only when the one before came out all
+  /// black.
+  private static let stallRetries = 2
+
   /// The screen's size in points.
   private static let size = CGSize(
     width: 440,
@@ -88,7 +93,6 @@ enum AppStoreShots {
     line: UInt = #line,
     column: UInt = #column
   ) throws {
-    warmUp(shots[0], colors: colors)
     for shot in shots {
       for phone in phones {
         let name = shot.name + phone.suffix
@@ -113,29 +117,6 @@ enum AppStoreShots {
         )
       }
     }
-  }
-
-  /// Draws `shot` once and throws it away.
-  /// On CI's GPU-less runners the first
-  /// poster builds its shaders (over a
-  /// second) and sometimes timed out,
-  /// coming out all black. It checks
-  /// nothing: `assertSnapshot` does.
-  private static func warmUp(
-    _ shot: Shot,
-    colors: [Color]
-  ) {
-    let page = Page(
-      shot: shot,
-      colors: colors
-    )
-    let drawn = XCTestExpectation()
-    let draw = poster(phones[0]).snapshot
-    draw(page).run { _ in drawn.fulfill() }
-    _ = XCTWaiter().wait(
-      for: [drawn],
-      timeout: 5
-    )
   }
 
   /// `style`, standard text, 3x, sRGB.
@@ -193,12 +174,45 @@ enum AppStoreShots {
       return screen(dark: shot.dark)
         .snapshot(shot.view)
         .map {
-          opaque(
-            frame($0, page: page),
+          framed(
+            $0,
+            page: page,
             phone: phone
           )
         }
     }
+  }
+
+  /// `image` in its poster at `phone`'s
+  /// size. On CI's GPU-less runners the
+  /// renderer sometimes stalls building its
+  /// shaders and the poster comes out all
+  /// black. Only that case, which no real
+  /// poster shows (its background is a
+  /// gradient), gets drawn again (up to
+  /// `stallRetries`); anything else is
+  /// compared as drawn.
+  private static func framed(
+    _ image: UIImage,
+    page: Page,
+    phone: Phone
+  ) -> UIImage {
+    var drawn = opaque(
+      frame(image, page: page),
+      phone: phone
+    )
+    for _ in 0..<stallRetries
+    where drawn.isBlack {
+      print("""
+        Poster came out black (renderer \
+        stalled): drawing it again.
+        """)
+      drawn = opaque(
+        frame(image, page: page),
+        phone: phone
+      )
+    }
+    return drawn
   }
 
   /// `image` in its `Poster`, drawn off

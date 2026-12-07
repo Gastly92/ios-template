@@ -350,7 +350,11 @@ uploading) runs in CI.
   test ran; it adds a warning and a
   summary line. One UI test taps first on
   purpose, so the stall path runs every
-  time.
+  time. `AppStoreShots` draws a poster
+  again only when it comes out all black
+  (the renderer stalled on the GPU-less
+  runner; a real poster never is), up to
+  twice, logging "Poster came out black".
 - Don't end a UI test, or a step of
   one, with `app.terminate()`: the next
   `App.start` closes the app anyway, and

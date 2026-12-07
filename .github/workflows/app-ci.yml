@@ -468,11 +468,16 @@ jobs:
         tar -cf build/products.tar
         build/test/Build/Products
 
+    # overwrite: a re-run's build replaces
+    # the last one. Otherwise a run keeps
+    # both under one name, and a download
+    # can pick the older.
     - uses: actions/upload-artifact@v7
       with:
         name: test-build
         path: build/products.tar
         retention-days: 1
+        overwrite: true
 
     # Unused code (functions, properties,
     # types). Reuses the build's index, while
@@ -639,12 +644,16 @@ jobs:
         tar -cf build/result.tar
         build/test.xcresult
 
+    # overwrite: a re-run shard's results
+    # replace its failed try's, which
+    # Coverage otherwise merged instead.
     - uses: actions/upload-artifact@v7
       if: always() && !inputs.record
       with:
         name: result-${{ matrix.shard }}
         path: build/result.tar
         retention-days: 1
+        overwrite: true
 
   # Every line of the app runs in some
   # shard's tests. Not in a recording,

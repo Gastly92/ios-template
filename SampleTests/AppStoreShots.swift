@@ -190,8 +190,9 @@ enum AppStoreShots {
   /// black. Only that case, which no real
   /// poster shows (its background is a
   /// gradient), gets drawn again (up to
-  /// `stallRetries`); anything else is
-  /// compared as drawn.
+  /// `stallRetries`), and fails the test if
+  /// it's black every time; anything else
+  /// is compared as drawn.
   private static func framed(
     _ image: UIImage,
     page: Page,
@@ -211,6 +212,16 @@ enum AppStoreShots {
         frame(image, page: page),
         phone: phone
       )
+    }
+    // Its own failure, not a record-mode
+    // notice: a recording then fails
+    // (run-tests.sh), so no black image is
+    // saved and the label stays on.
+    if drawn.isBlack {
+      XCTFail("""
+        \(page.shot.name) came out black \
+        \(stallRetries + 1) times.
+        """)
     }
     return drawn
   }

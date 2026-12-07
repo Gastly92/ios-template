@@ -64,7 +64,12 @@ jobs:
 
     # .ci: the template's scripts, at the
     # release this repo pins (in the
-    # template, this commit).
+    # template, this commit). An app has no
+    # .github/actions: setup-app.sh pins
+    # this as Gastly92/ios-template/.github
+    # /actions/ci@<release>, as in its
+    # ios-build.yml; an app copying this
+    # file pins it the same way.
     - uses: ./.github/actions/ci
 
     - name: Set the Snapshots status

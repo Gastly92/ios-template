@@ -49,6 +49,7 @@ post() {
   if [ "$1" = pending ]; then
     says="Recording snapshot images"
   fi
+  says=${2:-$says}
   if ! gh api -X POST \
     "repos/$repo/statuses/$SHA" \
     -f state="$1" \
@@ -69,7 +70,16 @@ state=$(wanted) || exit 1
 # of its own that writes after it.
 for _ in 1 2 3 4 5; do
   post "$state"
-  now=$(wanted) || exit 1
+  # Unchecked, a success just posted may
+  # be stale (the label went on since):
+  # held instead, until a re-run checks.
+  if ! now=$(wanted); then
+    if [ "$state" = success ]; then
+      post pending \
+        "Couldn't check the label: re-run"
+    fi
+    exit 1
+  fi
   [ "$now" = "$state" ] && exit 0
   echo "The label changed meanwhile."
   state=$now

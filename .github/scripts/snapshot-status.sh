@@ -22,12 +22,21 @@ set -euo pipefail
 repo=$GITHUB_REPOSITORY
 run="$GITHUB_SERVER_URL/$repo/actions"
 run+="/runs/$GITHUB_RUN_ID"
-# What the labels say now.
+# What the labels say now. Called in
+# $(...), where set -e is off: a failed
+# read returns an error itself, so it can
+# never read as "no label" and release a
+# recording.
 wanted() {
   local labels
   labels=$(gh api \
     "repos/$repo/issues/$PR/labels" \
-    --jq '.[].name')
+    --jq '.[].name') || {
+    echo "::error::Couldn't read #$PR's" \
+      "labels (above). Re-run this job" \
+      "to try again." >&2
+    return 1
+  }
   if grep -qx record-snapshots \
     <<< "$labels"; then
     echo pending
@@ -53,14 +62,14 @@ post() {
   fi
   echo "Snapshots: $1 on $SHA ($says)."
 }
-state=$(wanted)
+state=$(wanted) || exit 1
 # Labels changing five times in a row
 # while this writes would be a person
 # toggling them; each change starts a run
 # of its own that writes after it.
 for _ in 1 2 3 4 5; do
   post "$state"
-  now=$(wanted)
+  now=$(wanted) || exit 1
   [ "$now" = "$state" ] && exit 0
   echo "The label changed meanwhile."
   state=$now

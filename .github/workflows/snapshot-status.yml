@@ -28,14 +28,6 @@ on:
     - labeled
     - unlabeled
 
-# One a PR at a time; a newer one replaces
-# one still waiting (each reads the labels
-# as they are when it runs).
-concurrency:
-  group: >-
-    snapshot-status-${{
-    github.event.pull_request.number }}
-
 permissions: {}
 
 jobs:
@@ -47,6 +39,16 @@ jobs:
       == 'record-snapshots'
       || (github.event.action != 'labeled'
       && github.event.action != 'unlabeled')
+    # One a PR at a time; a newer one
+    # replaces one still waiting (each reads
+    # the labels as they are when it runs).
+    # On the job, not the workflow, so an
+    # other label's run, which skips the
+    # job, never replaces a waiting one.
+    concurrency:
+      group: >-
+        snapshot-status-${{
+        github.event.pull_request.number }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

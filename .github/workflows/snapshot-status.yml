@@ -9,18 +9,18 @@ name: Snapshot status
 # Pending, not failed: no run fails, so
 # GitHub sends no "Run failed" email.
 #
-# On pull_request_target, so a fork's PR
-# gets it too (a fork's pull_request run
-# has a read-only token). That runs this
-# file and the scripts from the base
-# branch, never the PR's code: keep it
-# that way (no checkout of the PR).
+# On pull_request: GitHub blocks
+# pull_request_target on public repos
+# unless an Actions policy allows it. A
+# fork's PR gets a read-only token, so it
+# skips this and gets no status: merge one
+# by bypassing the ruleset.
 # A recording's end sets it too
 # (release-merge.sh), as does a push of
 # images with CI's own token, which starts
 # no run (save-snapshots.sh).
 on:
-  pull_request_target:
+  pull_request:
     types:
     - opened
     - reopened
@@ -33,12 +33,15 @@ permissions: {}
 jobs:
   status:
     name: Set Snapshots status
-    # Other labels (lgtm:*) don't change it.
+    # Other labels (lgtm:*) don't change
+    # it; a fork's token can't set it.
     if: >-
-      github.event.label.name
+      github.event.pull_request.head.repo
+      .full_name == github.repository
+      && (github.event.label.name
       == 'record-snapshots'
       || (github.event.action != 'labeled'
-      && github.event.action != 'unlabeled')
+      && github.event.action != 'unlabeled'))
     # One a PR at a time; a newer one
     # replaces one still waiting (each reads
     # the labels as they are when it runs).
@@ -56,8 +59,6 @@ jobs:
       pull-requests: read
       statuses: write
     steps:
-    # The base branch (pull_request_target's
-    # default), not the PR.
     - uses: actions/checkout@v7
       with:
         persist-credentials: false

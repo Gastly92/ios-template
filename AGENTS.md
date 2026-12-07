@@ -443,9 +443,12 @@ uploading) runs in CI.
   while the label is on, success once
   it's off. `snapshot-status.yml` sets it
   on every push and on the label's
-  events (on `pull_request_target`, so
-  fork PRs get it too; it never runs the
-  PR's code), and the `Release the
+  events (on `pull_request`: GitHub
+  blocks `pull_request_target` on public
+  repos by default. A fork's PR gets no
+  status, its token being read-only:
+  merge one by bypassing the ruleset),
+  and the `Release the
   merge` job when a recording ends.
   Pending, not failed, so no run fails
   and GitHub sends no "Run failed" email;

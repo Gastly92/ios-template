@@ -69,6 +69,11 @@ enum AppStoreShots {
     ),
   ]
 
+  /// Draws after the first, at most, each
+  /// only when the one before came out all
+  /// black.
+  private static let stallRetries = 2
+
   /// The screen's size in points.
   private static let size = CGSize(
     width: 440,
@@ -88,7 +93,6 @@ enum AppStoreShots {
     line: UInt = #line,
     column: UInt = #column
   ) throws {
-    warmUp(shots[0], colors: colors)
     for shot in shots {
       for phone in phones {
         let name = shot.name + phone.suffix
@@ -105,37 +109,28 @@ enum AppStoreShots {
           line: line,
           column: column
         )
-        try checkFile(
-          named: name,
-          phone: phone,
+        let png = saved(
+          name,
           file: file,
           testName: testName
         )
+        // CI saves the images a test
+        // recorded even when it failed (new
+        // ones), so a black poster is
+        // deleted, never becoming the
+        // reference. (A compared one isn't
+        // written here.)
+        if try png.deleteIfBlack() {
+          XCTFail("\(name): black, deleted.")
+          continue
+        }
+        try checkFile(
+          png,
+          named: name,
+          phone: phone
+        )
       }
     }
-  }
-
-  /// Draws `shot` once and throws it away.
-  /// On CI's GPU-less runners the first
-  /// poster builds its shaders (over a
-  /// second) and sometimes timed out,
-  /// coming out all black. It checks
-  /// nothing: `assertSnapshot` does.
-  private static func warmUp(
-    _ shot: Shot,
-    colors: [Color]
-  ) {
-    let page = Page(
-      shot: shot,
-      colors: colors
-    )
-    let drawn = XCTestExpectation()
-    let draw = poster(phones[0]).snapshot
-    draw(page).run { _ in drawn.fulfill() }
-    _ = XCTWaiter().wait(
-      for: [drawn],
-      timeout: 5
-    )
   }
 
   /// `style`, standard text, 3x, sRGB.
@@ -193,12 +188,58 @@ enum AppStoreShots {
       return screen(dark: shot.dark)
         .snapshot(shot.view)
         .map {
-          opaque(
-            frame($0, page: page),
+          framed(
+            $0,
+            page: page,
             phone: phone
           )
         }
     }
+  }
+
+  /// `image` in its poster at `phone`'s
+  /// size. On CI's GPU-less runners the
+  /// renderer sometimes stalls building its
+  /// shaders and the poster comes out all
+  /// black. Only that case, which no real
+  /// poster shows (its background is a
+  /// gradient), gets drawn again (up to
+  /// `stallRetries`), and fails the test if
+  /// it's black every time; anything else
+  /// is compared as drawn.
+  private static func framed(
+    _ image: UIImage,
+    page: Page,
+    phone: Phone
+  ) -> UIImage {
+    var drawn = opaque(
+      frame(image, page: page),
+      phone: phone
+    )
+    for _ in 0..<stallRetries
+    where drawn.isBlack {
+      print("""
+        Poster came out black (renderer \
+        stalled): drawing it again.
+        """)
+      drawn = opaque(
+        frame(image, page: page),
+        phone: phone
+      )
+    }
+    // Its own failure, not a record-mode
+    // notice: a recording then fails
+    // (run-tests.sh), so it saves nothing
+    // and the label stays on; and `check`
+    // deletes the image, so a new one isn't
+    // saved either.
+    if drawn.isBlack {
+      XCTFail("""
+        \(page.shot.name) came out black \
+        \(stallRetries + 1) times.
+        """)
+    }
+    return drawn
   }
 
   /// `image` in its `Poster`, drawn off
@@ -266,18 +307,14 @@ enum AppStoreShots {
     )
   }
 
-  /// The saved image is what App Store
-  /// Connect takes: `phone`'s size, 8-bit
-  /// RGB (read from the PNG's header). It
-  /// sits where SnapshotTesting saves it:
-  /// in `__Snapshots__/<test file>/`, as
-  /// `<test>.<name>.png`.
-  private static func checkFile(
-    named name: String,
-    phone: Phone,
+  /// Where SnapshotTesting saves image
+  /// `name`: in `__Snapshots__/<test
+  /// file>/`, as `<test>.<name>.png`.
+  private static func saved(
+    _ name: String,
     file: StaticString,
     testName: String
-  ) throws {
+  ) -> URL {
     let test = URL(filePath: "\(file)")
     let folder = test
       .deletingPathExtension()
@@ -285,13 +322,24 @@ enum AppStoreShots {
     let function = testName.prefix {
       $0 != "("
     }
-    let png = test
+    return test
       .deletingLastPathComponent()
       .appending(path: "__Snapshots__")
       .appending(path: folder)
       .appending(
         path: "\(function).\(name).png"
       )
+  }
+
+  /// The saved image `png` is what App
+  /// Store Connect takes: `phone`'s size,
+  /// 8-bit RGB (read from the PNG's
+  /// header).
+  private static func checkFile(
+    _ png: URL,
+    named name: String,
+    phone: Phone
+  ) throws {
     let data = try Data(contentsOf: png)
     let head = [UInt8](data.prefix(26))
     guard head.count == 26 else {

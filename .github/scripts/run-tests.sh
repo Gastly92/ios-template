@@ -260,11 +260,13 @@ started="Test Case '-["
 # Each test's result and errors, and any
 # long-press or field tap an app's UI tests
 # retried after a stall (e.g. a `menuItem`
-# or `focus` helper).
+# or `focus` helper), or App Store poster
+# drawn again (`AppStoreShots`).
 shown='Test Case .*(passed|failed)'
 shown+='|error:|\*\* TEST'
 shown+='|Long-press read as a tap'
 shown+='|Tap on a field lost'
+shown+='|Poster came out black'
 
 # Each failed test's log, folded.
 failures() {

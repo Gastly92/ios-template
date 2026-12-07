@@ -350,7 +350,14 @@ uploading) runs in CI.
   test ran; it adds a warning and a
   summary line. One UI test taps first on
   purpose, so the stall path runs every
-  time.
+  time. `AppStoreShots` draws a poster
+  again only when it comes out all black
+  (the renderer stalled on the GPU-less
+  runner; a real poster never is), up to
+  twice, logging "Poster came out black",
+  and fails if it's black every time,
+  deleting the image (so CI never saves
+  one, new or recorded).
 - Don't end a UI test, or a step of
   one, with `app.terminate()`: the next
   `App.start` closes the app anyway, and
@@ -439,9 +446,12 @@ uploading) runs in CI.
   while the label is on, success once
   it's off. `snapshot-status.yml` sets it
   on every push and on the label's
-  events (on `pull_request_target`, so
-  fork PRs get it too; it never runs the
-  PR's code), and the `Release the
+  events (on `pull_request`: GitHub
+  blocks `pull_request_target` on public
+  repos by default. A fork's PR gets no
+  status, its token being read-only:
+  merge one by bypassing the ruleset),
+  and the `Release the
   merge` job when a recording ends.
   Pending, not failed, so no run fails
   and GitHub sends no "Run failed" email;

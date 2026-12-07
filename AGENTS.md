@@ -157,8 +157,10 @@ uploading) runs in CI.
   PRs (`*.md`, `docs/`, `site/`) skip the
   macOS jobs. `CI Gate` is the single
   pass/fail check for a PR; the repo's
-  `main` ruleset requires it (see
-  `docs/NEW-APP.md`), so keep its name.
+  `main` ruleset requires it and
+  `Snapshots` (a recording's hold, see
+  below; `docs/NEW-APP.md`), so keep
+  both names.
   `ios-build.yml` runs the shared jobs by
   calling `app-ci.yml` (as job `Checks`,
   so checks read `Checks / Test (main)`)
@@ -415,10 +417,7 @@ uploading) runs in CI.
   (the build, the quick checks and the
   `main` shard without UI tests: the
   app's unit and snapshot tests; no
-  Release build or Coverage) once its
-  `Hold the merge` step has re-run the
-  push's gate (after that run ends;
-  neither run cancels the other). iOS
+  Release build or Coverage). iOS
   Build never runs on labels: a PR shows
   only a workflow's newest run, so a
   label's run hid the push's
@@ -434,16 +433,27 @@ uploading) runs in CI.
   that commit afresh. The label comes off
   when a recording finishes (images
   changed or not) and stays on if it
-  fails, so the merge stays held. While
-  it's on, the push's `CI Gate` fails;
-  the `Hold the merge` step and the
-  `Release the merge` job re-run that
-  gate when the
-  label goes on and when the recording
-  ends (`recheck-gate.sh`, after the run
-  ends). Removing the label by hand
-  cancels a recording and releases the
-  merge. Job names
+  fails, so the merge stays held. The
+  hold is the PR commit's `Snapshots`
+  status (`snapshot-status.sh`): pending
+  while the label is on, success once
+  it's off. `snapshot-status.yml` sets it
+  on every push and on the label's
+  events (on `pull_request_target`, so
+  fork PRs get it too; it never runs the
+  PR's code), and the `Release the
+  merge` job when a recording ends.
+  Pending, not failed, so no run fails
+  and GitHub sends no "Run failed" email;
+  `CI Gate` doesn't read labels. A push
+  with CI's own token starts no run, so
+  `save-snapshots.sh` starts CI and sets
+  that commit's status itself. Each
+  writer reads the labels again after
+  writing, so an older read landing last
+  can't release a recording. Removing
+  the label by hand cancels a recording
+  and releases the merge. Job names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
   matrix values itself.

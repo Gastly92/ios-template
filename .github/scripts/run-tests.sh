@@ -251,6 +251,9 @@ run() {
 # Signs of a stalled runner (see the
 # retries below).
 stuck='failed to initialize for UI testing'
+# The runner crashed starting up, in
+# XCTest's own stall handler.
+crashed='never finished bootstrapping'
 gone='Unable to find a device matching'
 started="Test Case '-["
 
@@ -371,7 +374,8 @@ run
 
 # On CI's simulators the UI test runner
 # sometimes fails to start ("Timed out while
-# loading Accessibility"), or the simulator
+# loading Accessibility", or it crashes
+# while bootstrapping), or the simulator
 # drops out of the device list ("Unable to
 # find a device"), before those tests run.
 # Only then, run the shard once more (on a
@@ -379,7 +383,8 @@ run
 # dropped out). Any other failure stands.
 log=build/test.log
 if [ "$status" -ne 0 ]; then
-  if grep -qF "$stuck" "$log" \
+  if grep -qF -e "$stuck" -e "$crashed" \
+    "$log" \
     && ! grep -qF "$started$ui." "$log"; then
     echo "::warning::The UI test runner" \
       "didn't start; running the $shard" \

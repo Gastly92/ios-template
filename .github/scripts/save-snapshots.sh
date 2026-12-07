@@ -9,7 +9,9 @@
 # like any push. Without it the push uses
 # CI's own token, which starts no run (only
 # one held behind "Approve and run"), so
-# this starts CI on the new commit itself.
+# this starts CI on the new commit itself,
+# and sets its Snapshots status (the push
+# starts no snapshot-status.yml run).
 # Needs BRANCH, PR, GH_TOKEN and TESTED
 # (the commit the tests ran on); in a
 # recording, RECORD_ALL and TESTS (the test
@@ -17,6 +19,7 @@
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
+here=$(dirname "$(readlink -f "$0")")
 labels="repos/$repo/issues/$PR/labels"
 # The PR's head commit.
 tip() {
@@ -45,14 +48,28 @@ unlabel() {
     exit 1
   fi
 }
+# After a push with CI's own token, which
+# starts no run: starts CI on the commit,
+# then sets its Snapshots status (CI first,
+# so a failed status call still leaves a
+# run). Re-running this step after either
+# fails finds the commit pushed and does
+# both again (below).
+finish() {
+  gh workflow run ios-build.yml \
+    --ref "$BRANCH"
+  SHA=$1 "$here/snapshot-status.sh"
+}
 # The branch moved once the label was off,
-# so that push started no recording: puts
-# the label back, holding the merge (the
-# release job re-runs its gate).
+# so that push started no recording, and
+# its run may have passed its Snapshots
+# status: puts the label back and sets the
+# head's status again, holding the merge.
 relabel() {
   gh api -X POST "$labels" \
     -f 'labels[]=record-snapshots' \
     > /dev/null
+  SHA=$(tip) "$here/snapshot-status.sh"
   echo "::error::$BRANCH moved while" \
     "recording, so the label is back on." \
     "A recording of the new commit removes" \
@@ -122,14 +139,31 @@ if [ -n "$(git ls-files -- "$dir")" ]; then
   git checkout -- "$dir"
 fi
 git clean -fdq -- "$dir"
-git fetch -q --depth=1 origin "$BRANCH"
+# With its parent: see the re-run below.
+git fetch -q --depth=2 origin "$BRANCH"
 # Only onto the commit they were drawn
 # from: a push since has code these images
 # don't show. Its own run records what it
 # needs (a recording, record-snapshots.yml
 # on `synchronize`, while the label's on).
-if [ "$(git rev-parse FETCH_HEAD)" \
-  != "$TESTED" ]; then
+head=$(git rev-parse FETCH_HEAD)
+if [ "$head" != "$TESTED" ]; then
+  # A re-run of this step, whose first try
+  # pushed the images on TESTED and then
+  # failed: finishes that push.
+  parent=$(git rev-parse -q --verify \
+    "$head^") || parent=""
+  subject=$(git log -1 --format=%s "$head")
+  if [ -z "${APP_TOKEN:-}" ] \
+    && [ "$parent" = "$TESTED" ] \
+    && [ "$subject" \
+      = "Record snapshot images" ]; then
+    echo "::notice::$head has these" \
+      "images already; starting CI and" \
+      "setting its status."
+    finish "$head"
+    exit 0
+  fi
   echo "::notice::$BRANCH moved past" \
     "$TESTED; its images aren't saved."
   exit 0
@@ -183,7 +217,6 @@ if ! push; then
   exit 1
 fi
 if [ -z "${APP_TOKEN:-}" ]; then
-  gh workflow run ios-build.yml \
-    --ref "$BRANCH"
+  finish "$(git rev-parse HEAD)"
 fi
 echo "Pushed the images; CI runs again."

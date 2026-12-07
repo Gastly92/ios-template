@@ -5,14 +5,14 @@ name: App CI
 # app's ios-build.yml calls it (beside its
 # own jobs, if any) and keeps CI Gate,
 # which needs them all; record-snapshots
-# .yml calls it with `record`, drawing
-# every image again, holding the merge
-# meanwhile. Apps pin a release
-# (`@v1.2.0`); the template calls it from
-# its own commit, so a PR here tests its
-# own. Jobs run this repo's .github/scripts
-# at the same version, checked out into
-# .ci.
+# .yml calls it with `record` and `hold`,
+# drawing every image again, holding the
+# merge meanwhile (the Snapshots status).
+# Apps pin a release (`@v1.2.0`); the
+# template calls it from its own commit,
+# so a PR here tests its own. Jobs run
+# this repo's .github/scripts at the same
+# version, checked out into .ci.
 # The app is the `name:` in project.yml.
 on:
   workflow_call:
@@ -20,13 +20,14 @@ on:
       record:
         type: boolean
         default: false
-      # With `record`: also hold the merge
-      # while recording and release it after
-      # (and only release it when the label
-      # comes off by hand). A caller from
-      # before v1.2.0 holds and releases in
-      # jobs of its own, so it's off unless
-      # the caller asks.
+      # With `record`: run on the label's
+      # events and pushes while it's on, and
+      # set the PR commit's Snapshots status
+      # when the recording ends
+      # (snapshot-status.sh; the caller
+      # grants `statuses: write`). From
+      # v2.0.0; snapshot-status.yml sets it
+      # on every other PR event.
       hold:
         type: boolean
         default: false
@@ -64,12 +65,11 @@ permissions:
 # (valid YAML), so lines fit in 45.
 jobs:
   # Decides whether the PR touches anything
-  # that affects the app. A recording that
-  # holds the merge (`hold`) runs on the
-  # label's events only, and holds it
-  # first (recheck-gate.sh):
-  # this fails the push's CI Gate again if
-  # it passed before the label went on.
+  # that affects the app. A recording
+  # (`hold`) runs on the label's events and
+  # pushes while it's on; snapshot-status
+  # .yml has set the Snapshots status
+  # (pending) for those.
   changes:
     name: Detect changes
     if: >-
@@ -82,10 +82,9 @@ jobs:
       github.event.pull_request.labels.*.name,
       'record-snapshots'))
     runs-on: ubuntu-latest
-    # Holding waits for the push's run.
-    timeout-minutes: 90
+    timeout-minutes: 10
     permissions:
-      actions: write
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -93,7 +92,7 @@ jobs:
       # scripts.
       ci: ${{ steps.ci.outputs.sha }}
       # Not when the label came off by hand:
-      # that only releases the merge.
+      # that only cancels the recording.
       run: ${{ steps.run.outputs.run }}
       # A push to main whose files are a
       # PR's that passed: the tests and the
@@ -224,29 +223,6 @@ jobs:
           echo "tested=true" \
             >> "$GITHUB_OUTPUT"
         fi
-
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      if: >-
-        inputs.hold
-        && steps.run.outputs.run == 'true'
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ steps.ci.outputs.sha }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
-
-    - name: Hold the merge
-      if: >-
-        inputs.hold
-        && steps.run.outputs.run == 'true'
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.number }}
-      run: >-
-        .ci/.github/scripts/recheck-gate.sh
 
   # Docs, YAML and scripts fit in 45
   # characters too (Swift is SwiftLint's).
@@ -492,11 +468,16 @@ jobs:
         tar -cf build/products.tar
         build/test/Build/Products
 
+    # overwrite: a re-run's build replaces
+    # the last one. Otherwise a run keeps
+    # both under one name, and a download
+    # can pick the older.
     - uses: actions/upload-artifact@v7
       with:
         name: test-build
         path: build/products.tar
         retention-days: 1
+        overwrite: true
 
     # Unused code (functions, properties,
     # types). Reuses the build's index, while
@@ -544,11 +525,13 @@ jobs:
           && '["main", "ui", "localization"]'
           || '["main", "localization"]') }}
     # Write access only to commit recorded
-    # snapshot images to the PR branch.
+    # snapshot images to the PR branch (and
+    # set the new commit's Snapshots status).
     permissions:
       contents: write
       actions: write
       pull-requests: write
+      statuses: write
     # Whether the snapshot app's secrets are
     # set (docs/SNAPSHOT-APP.md). Dependabot
     # PRs can't read them.
@@ -661,12 +644,16 @@ jobs:
         tar -cf build/result.tar
         build/test.xcresult
 
+    # overwrite: a re-run shard's results
+    # replace its failed try's, which
+    # Coverage otherwise merged instead.
     - uses: actions/upload-artifact@v7
       if: always() && !inputs.record
       with:
         name: result-${{ matrix.shard }}
         path: build/result.tar
         retention-days: 1
+        overwrite: true
 
   # Every line of the app runs in some
   # shard's tests. Not in a recording,
@@ -844,17 +831,19 @@ jobs:
         OWNER: ${{ github.repository_owner }}
       run: .ci/.github/scripts/ios-update.sh
 
-  # A recording's end, or the label came
-  # off by hand: re-runs the push's CI Gate,
-  # which passes once the label is off
-  # (save-snapshots.sh removes it) and
-  # fails while it's on (a failed
-  # recording, or one of a newer push). A
-  # recording that failed before saving the
-  # images puts the label back first: it
-  # may have come off before the step
-  # failed. Changed images came as a new
-  # commit, whose own run checks them.
+  # A recording's end: sets the commit's
+  # Snapshots status again, success once
+  # the label is off (save-snapshots.sh
+  # removes it), pending while it's on (a
+  # failed recording). A recording that
+  # failed before saving the images puts
+  # the label back first: it may have come
+  # off before the step failed. Changed
+  # images came as a new commit, whose own
+  # run checks them. Not in a cancelled
+  # run: the run that cancelled it (a push,
+  # the label off) sets the status, and an
+  # old read of the label could undo it.
   unhold:
     name: Release the merge
     needs:
@@ -869,14 +858,15 @@ jobs:
     - coverage
     - release
     if: >-
-      always() && inputs.hold
-      && needs.changes.outputs.ci != ''
+      !cancelled() && inputs.hold
+      && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
     permissions:
-      actions: write
+      actions: read
       contents: read
       pull-requests: write
+      statuses: write
     steps:
     - uses: actions/checkout@v7
       with:
@@ -886,17 +876,16 @@ jobs:
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false
 
-    - name: Re-run the push's CI Gate
+    - name: Set the Snapshots status
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ github.event.number }}
-        # A failure only when it recorded:
-        # not when the label came off by
-        # hand.
+        SHA: >-
+          ${{ github.event.pull_request
+          .head.sha }}
         RECORDED: >-
-          ${{ needs.changes.outputs.run
-          == 'true' && contains(
-          needs.*.result, 'failure')
-          && 'failure' || 'success' }}
+          ${{ contains(needs.*.result,
+          'failure') && 'failure'
+          || 'success' }}
       run: >-
         .ci/.github/scripts/release-merge.sh

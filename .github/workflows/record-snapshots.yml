@@ -10,13 +10,15 @@ name: Record snapshots
 # Gate. Other labels (lgtm:*) and pushes
 # without the label skip every job.
 #
-# While the label is on, the push's CI Gate
-# fails, so the PR can't merge mid-
-# recording. A push meanwhile is recorded
-# afresh (`synchronize`), cancelling the
-# older commit's recording. Removing the
-# label by hand cancels a recording and
-# releases the merge.
+# While the label is on, the PR commit's
+# Snapshots status is pending
+# (snapshot-status.yml), so the PR can't
+# merge mid-recording; a recording's end
+# sets it again. A push meanwhile is
+# recorded afresh (`synchronize`),
+# cancelling the older commit's recording.
+# Removing the label by hand cancels a
+# recording and releases the merge.
 on:
   pull_request:
     types: [labeled, unlabeled, synchronize]
@@ -45,12 +47,13 @@ jobs:
   record:
     name: iOS Build
     # What app-ci.yml's jobs need: the test
-    # job commits the images, and holding
-    # the merge re-runs CI Gate.
+    # job commits the images, and the end
+    # sets the Snapshots status.
     permissions:
       contents: write
       actions: write
       pull-requests: write
+      statuses: write
     uses: ./.github/workflows/app-ci.yml
     # The same settings as ios-build.yml's.
     with:

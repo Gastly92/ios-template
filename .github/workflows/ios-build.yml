@@ -9,7 +9,9 @@ name: iOS Build
 # them in the gate's `needs`.
 on:
   push:
-    branches: [main]
+    branches:
+      - 'codex/bench-single-*'
+      - 'codex/bench-parallel-*'
   # Not on labels: a PR shows only the
   # newest run of a workflow, so a label's
   # run would hide this one's CI Gate.
@@ -44,6 +46,9 @@ jobs:
     # the same. The template turns each on,
     # so its own CI tests them.
     with:
+      single-mac: >-
+        ${{ startsWith(github.ref_name,
+        'codex/bench-single-') }}
       ui-tests: SettingsTests
       compiled-strings: true
     secrets:

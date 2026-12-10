@@ -17,6 +17,9 @@ name: App CI
 on:
   workflow_call:
     inputs:
+      local-main:
+        type: boolean
+        default: false
       record:
         type: boolean
         default: false
@@ -536,6 +539,10 @@ jobs:
     # set (docs/SNAPSHOT-APP.md). Dependabot
     # PRs can't read them.
     env:
+      LOCAL_BUILD: >-
+        ${{ inputs.local-main
+        && matrix.shard == 'main'
+        && !inputs.record }}
       HAS_APP: >-
         ${{ secrets.SNAPSHOT_APP_KEY != '' }}
     steps:
@@ -559,12 +566,58 @@ jobs:
         .ci/.github/scripts/run-tests.sh
         boot
 
+    - name: Show toolchain
+      if: env.LOCAL_BUILD == 'true'
+      run: xcodebuild -version
+
+    - name: Install XcodeGen
+      if: env.LOCAL_BUILD == 'true'
+      run: brew install xcodegen
+
+    - name: Generate Xcode project
+      if: env.LOCAL_BUILD == 'true'
+      run: xcodegen generate
+
+    - name: Cache key
+      if: env.LOCAL_BUILD == 'true'
+      id: key
+      run: |
+        xcode=$(
+          xcodebuild -version | head -1
+        )
+        sum=$(find project.yml Packages \
+          -type f \
+          | sort | xargs cat | shasum \
+          | cut -c1-12)
+        prefix="build-${xcode// /-}-$sum"
+        echo "prefix=$prefix" \
+          >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache/restore@v6
+      if: env.LOCAL_BUILD == 'true'
+      with:
+        path: build/test
+        key: >-
+          ${{ steps.key.outputs.prefix }}-${{
+          github.sha }}
+        restore-keys: >-
+          ${{ steps.key.outputs.prefix }}-
+
+    - name: Build
+      if: env.LOCAL_BUILD == 'true'
+      id: build
+      run: >-
+        .ci/.github/scripts/run-tests.sh
+        build
+
     - uses: actions/download-artifact@v8
+      if: env.LOCAL_BUILD != 'true'
       with:
         name: test-build
         path: build
 
     - name: Unpack the build
+      if: env.LOCAL_BUILD != 'true'
       run: tar -xf build/products.tar
 
     - name: Run tests

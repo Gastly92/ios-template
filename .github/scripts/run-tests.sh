@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# CI's tests, in two steps on separate
-# runners:
+# CI's test commands:
 #   run-tests.sh boot
-#     starts the simulator early, so it
-#     boots while the build downloads;
+#     starts the simulator before tests;
 #   run-tests.sh build
 #     builds the app and tests once;
 #   run-tests.sh test <shard>
@@ -16,8 +14,8 @@
 # `name:` in project.yml (its scheme and
 # source folder), with <name>Tests and
 # <name>UITests beside it.
-# The shards run in parallel, each on its own
-# runner with one simulator (the 3-core
+# Shards share a simulator in sequence or
+# run on separate Macs (the 3-core
 # runner can't run two: when tried, the
 # second timed out). A failed test prints its
 # step-by-step record (taps, waits, what it

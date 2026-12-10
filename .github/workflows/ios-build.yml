@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 jobs:
-  # Checks read `Checks / Test (main)`.
+  # Checks read `Checks / Single Mac`.
   ios:
     name: Checks
     # What app-ci.yml's jobs need: the test
@@ -44,6 +44,7 @@ jobs:
     # the same. The template turns each on,
     # so its own CI tests them.
     with:
+      single-mac: true
       ui-tests: SettingsTests
       compiled-strings: true
     secrets:

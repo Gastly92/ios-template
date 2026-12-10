@@ -17,6 +17,9 @@ name: App CI
 on:
   workflow_call:
     inputs:
+      single-mac:
+        type: boolean
+        default: false
       record:
         type: boolean
         default: false
@@ -381,10 +384,206 @@ jobs:
 
   # Builds the app and tests once, for the
   # test shards below.
+  # One Hundo push benchmark only.
+  serial:
+    name: Single Mac
+    needs: changes
+    if: >-
+      inputs.single-mac
+      && github.event_name == 'push'
+      && needs.changes.outputs.code == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      UI_TESTS: ${{ inputs.ui-tests }}
+      RECORD_ALL: 'false'
+    steps:
+    - uses: actions/checkout@v7
+
+    # The template's scripts (its .github
+    # only), at this workflow's version.
+    - uses: actions/checkout@v7
+      with:
+        repository: Gastly92/ios-template
+        ref: ${{ needs.changes.outputs.ci }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
+
+    - name: Show toolchain
+      run: xcodebuild -version
+
+    - name: Install XcodeGen
+      run: brew install xcodegen
+
+    - name: Generate Xcode project
+      run: xcodegen generate
+
+    # The last build from main (packages
+    # like swift-syntax compile once, not on
+    # every run). Changed files rebuild as
+    # usual. Saved only from main, so a PR
+    # never feeds another.
+    - name: Cache key
+      id: key
+      run: |
+        xcode=$(
+          xcodebuild -version | head -1
+        )
+        sum=$(find project.yml Packages \
+          -type f \
+          | sort | xargs cat | shasum \
+          | cut -c1-12)
+        prefix="build-${xcode// /-}-$sum"
+        echo "prefix=$prefix" \
+          >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache/restore@v6
+      with:
+        path: build/test
+        key: >-
+          ${{ steps.key.outputs.prefix }}-${{
+          github.sha }}
+        restore-keys: >-
+          ${{ steps.key.outputs.prefix }}-
+
+    - name: Build
+      id: build
+      run: >-
+        .ci/.github/scripts/run-tests.sh
+        build
+
+    - name: Compiled strings
+      if: inputs.compiled-strings
+      run: >-
+        .ci/.github/scripts/compiled-strings.py
+        build/test
+
+    - name: Periphery
+      run: |
+        brew install periphery
+        periphery version
+        app=$(sed -n 's/^name: *//p' \
+          project.yml)
+        index=build/test/Index.noindex
+        periphery scan \
+          --project "$app.xcodeproj" \
+          --schemes "$app" \
+          --skip-build \
+          --index-store-path \
+          "$index/DataStore" \
+          --retain-swift-ui-previews \
+          --relative-results \
+          --format github-actions \
+          --strict
+
+    - name: Build for device (Release)
+      run: |
+        set -o pipefail
+        app=$(sed -n 's/^name: *//p' \
+          project.yml)
+        xcodebuild build \
+          -project "$app.xcodeproj" \
+          -scheme "$app" \
+          -configuration Release \
+          -sdk iphoneos \
+          -derivedDataPath build/device \
+          CODE_SIGNING_ALLOWED=NO \
+          | tail -n 20
+
+    - name: Boot the simulator
+      # Takes seconds; a hung runner sat
+      # here until the job's limit.
+      timeout-minutes: 5
+      run: >-
+        .ci/.github/scripts/run-tests.sh
+        boot
+
+    - name: Test (main)
+      id: main
+      continue-on-error: true
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test main
+        mv build/test.xcresult \
+          build/main.xcresult
+        mv build/test.log build/main.log
+
+    - name: Test (ui)
+      id: ui
+      continue-on-error: true
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test ui
+        mv build/test.xcresult \
+          build/ui.xcresult
+        mv build/test.log build/ui.log
+
+    - name: Test (localization)
+      id: localization
+      continue-on-error: true
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test localization
+        mv build/test.xcresult \
+          build/localization.xcresult
+        mv build/test.log build/localization.log
+
+    - name: Upload snapshot diffs
+      if: >-
+        always() &&
+        steps.main.outcome == 'failure'
+      uses: actions/upload-artifact@v7
+      with:
+        name: snapshot-diffs
+        path: build/snapshot-diffs
+        if-no-files-found: ignore
+
+    - name: Check test outcomes
+      if: >-
+        !cancelled() && (
+        steps.main.outcome != 'success' ||
+        steps.ui.outcome != 'success' ||
+        steps.localization.outcome
+        != 'success')
+      run: exit 1
+
+    - name: Merge the shards' results
+      run: |
+        xcrun xcresulttool merge \
+          build/main.xcresult \
+          build/ui.xcresult \
+          build/localization.xcresult \
+          --output-path merged.xcresult
+
+    - name: Coverage gate
+      run: >-
+        .ci/.github/scripts/coverage.sh
+        merged.xcresult
+
+    # The localization shard opens every
+    # ScreenID and nothing else, so its
+    # coverage is what the screen list (and
+    # so the snapshots) draws.
+    - name: Screen list gate
+      if: >-
+        always() &&
+        steps.localization.outcome
+        == 'success'
+      run: >-
+        .ci/.github/scripts/unpictured.sh
+        build/localization.xcresult
+
   build:
     name: Build for testing
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      (github.event_name != 'push' ||
+      !inputs.single-mac) &&
+      needs.changes.outputs.code == 'true'
     runs-on: xcode-27
     timeout-minutes: 20
     # A newer iOS than the snapshots' one,
@@ -720,6 +919,8 @@ jobs:
     name: Release build
     needs: changes
     if: >-
+      (github.event_name != 'push' ||
+      !inputs.single-mac) &&
       needs.changes.outputs.code == 'true'
       && needs.changes.outputs.tested
       != 'true' && !inputs.record

@@ -81,19 +81,20 @@ updates there (an agent can't start a
 Dependabot run).
 
 Versions: patch for fixes, minor for new
-settings (off by default, so apps don't
-change until they opt in), major when
-apps must change too (the notes say how).
+settings or defaults that work with
+existing callers, major when apps must
+change too. Explain any changed default
+and how to opt out in the release notes.
 Settings are the shared workflows'
 inputs, which the callers pass:
-`app-ci.yml`'s `single-mac`, `ui-tests`
+`app-ci.yml`'s `parallel`, `ui-tests`
 (a third shard) and `compiled-strings`, set
 the same in `ios-build.yml` and
 `record-snapshots.yml`; and
 `app-upload.yml`'s `entitlements`,
 `build-settings` and `upload`. The
-template turns them on where it can, so
-its CI tests them.
+template exercises the default one-Mac
+flow with all three test shards.
 Never move or delete a release's tag.
 Other fixes made in an app that every app
 needs are ported here by hand
@@ -135,14 +136,14 @@ uploading) runs in CI.
   `.github/actionlint.yaml` if actionlint
   doesn't know it, and re-record the
   snapshots). It generates the project and
-  builds the tests once. Set `single-mac`
-  to true in both `ios-build.yml` and
-  `record-snapshots.yml` to use one Mac
-  (the template does). `Single Mac` runs
-  Release, boots one simulator, runs each
-  shard in turn, then merges the results
-  locally for coverage. A retry repeats
-  the whole job. Without that setting,
+  builds the tests once. By default,
+  `Single Mac` runs Release, boots one
+  simulator, runs each shard in turn and
+  merges the results locally for coverage.
+  A retry repeats the whole job.
+  To use separate Macs, set
+  `parallel: true` under `with` in both
+  `ios-build.yml` and `record-snapshots.yml`.
   Release and the test build run in
   parallel, each shard gets its own Mac
   and Coverage merges their artifacts.

@@ -17,10 +17,10 @@ name: App CI
 on:
   workflow_call:
     inputs:
-      # Keep all Mac work on one runner.
-      # Each shard uses the same simulator
-      # in turn. Results stay local.
-      single-mac:
+      # By default one Mac runs the shards
+      # in turn. Set parallel to share a
+      # build across separate runners.
+      parallel:
         type: boolean
         default: false
       record:
@@ -387,7 +387,7 @@ jobs:
       run: >-
         .ci/.github/scripts/check-screens.sh
 
-  # The parallel build also warms the
+  # Build for parallel tests or warm the
   # cache on a tested merge in either mode.
   # The serial job shares the steps below.
   build:
@@ -395,7 +395,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.code == 'true'
-      && (!inputs.single-mac ||
+      && (inputs.parallel ||
       needs.changes.outputs.tested == 'true')
     runs-on: xcode-27
     timeout-minutes: 20
@@ -487,7 +487,7 @@ jobs:
     # A tar keeps the apps' permissions and
     # links, which artifacts drop.
     - name: Pack the build
-      if: ${{ !inputs.single-mac }}
+      if: inputs.parallel
       run: >-
         tar -cf build/products.tar
         build/test/Build/Products
@@ -497,7 +497,7 @@ jobs:
     # both under one name, and a download
     # can pick the older.
     - uses: actions/upload-artifact@v7
-      if: ${{ !inputs.single-mac }}
+      if: inputs.parallel
       with:
         name: test-build
         path: build/products.tar
@@ -758,7 +758,7 @@ jobs:
     name: Release build
     needs: changes
     if: >-
-      !inputs.single-mac &&
+      inputs.parallel &&
       needs.changes.outputs.code == 'true'
       && needs.changes.outputs.tested
       != 'true' && !inputs.record
@@ -806,7 +806,7 @@ jobs:
     name: Single Mac
     needs: changes
     if: >-
-      inputs.single-mac
+      !inputs.parallel
       && needs.changes.outputs.code == 'true'
       && needs.changes.outputs.tested
       != 'true'

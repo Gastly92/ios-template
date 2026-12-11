@@ -192,7 +192,7 @@ uploading) runs in CI.
   `-showScreen <id>`. CI's `Screen list`
   job fails if a screen in
   `Views/Screens/` isn't in `ScreenHost`.
-  The Coverage job's `Screen list gate`
+  `Build & Test`'s `Screen list gate`
   (`unpictured.sh`) fails on view code no
   ScreenID draws (from the localization
   shard's coverage), so every state gets a

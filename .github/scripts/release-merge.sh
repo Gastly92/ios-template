@@ -17,11 +17,15 @@ set -euo pipefail
 repo=$GITHUB_REPOSITORY
 jobs="repos/$repo/actions/runs"
 jobs+="/$GITHUB_RUN_ID/jobs"
+# The save step runs in Build & Test or,
+# in parallel mode, the main test shard.
+# The skipped job may have no steps.
 saved=$(gh api -X GET "$jobs" \
   -f per_page=100 --jq '.jobs[]
   | select(.name ==
-    "iOS Build / Test (main)")
-  | .steps[] | select(.name ==
+      "iOS Build / Build & Test"
+    or .name == "iOS Build / Test (main)")
+  | .steps[]? | select(.name ==
     "Save snapshot images")
   | .conclusion')
 if [ "$RECORDED" = failure ] \

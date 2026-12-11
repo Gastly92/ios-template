@@ -1,6 +1,6 @@
 name: App CI
 
-# Every iOS Build job but CI Gate, shared by
+# Every `iOS` job but CI Gate, shared by
 # the apps made from this template: each
 # app's ios-build.yml calls it (beside its
 # own jobs, if any) and keeps CI Gate,
@@ -17,6 +17,12 @@ name: App CI
 on:
   workflow_call:
     inputs:
+      # By default one Mac runs the shards
+      # in turn. Set parallel to share a
+      # build across separate runners.
+      parallel:
+        type: boolean
+        default: false
       record:
         type: boolean
         default: false
@@ -211,12 +217,14 @@ jobs:
         ran=$(gh api -X GET \
           "$repo/actions/runs/$run/jobs" \
           -f per_page=100 --jq '[.jobs[]
-          | select((.name | test(
-            "(^|/ )(Test \\(main\\)|"
-            + "Release build|Coverage)$"))
-            and .conclusion == "success")]
-          | length') || ran=0
-        if [ "$ran" -ge 3 ]; then
+          | select(.conclusion == "success")
+          | .name | split("/ ") | last]
+          | (index("Build & Test") != null)
+            or (index("Test (main)") and
+                index("Release build") and
+                index("Coverage"))') \
+          || ran=false
+        if [ "$ran" = true ]; then
           echo "The same files passed the" \
             "tests in $head's PR run: no" \
             "tests or Release build here."
@@ -379,12 +387,16 @@ jobs:
       run: >-
         .ci/.github/scripts/check-screens.sh
 
-  # Builds the app and tests once, for the
-  # test shards below.
+  # Build for parallel tests or warm the
+  # cache on a tested merge in either mode.
+  # The serial job shares the steps below.
   build:
     name: Build for testing
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      needs.changes.outputs.code == 'true'
+      && (inputs.parallel ||
+      needs.changes.outputs.tested == 'true')
     runs-on: xcode-27
     timeout-minutes: 20
     # A newer iOS than the snapshots' one,
@@ -392,11 +404,13 @@ jobs:
     outputs:
       newer: ${{ steps.build.outputs.newer }}
     steps:
-    - uses: actions/checkout@v7
+    - &checkout-app
+      uses: actions/checkout@v7
 
     # The template's scripts (its .github
     # only), at this workflow's version.
-    - uses: actions/checkout@v7
+    - &checkout-ci
+      uses: actions/checkout@v7
       with:
         repository: Gastly92/ios-template
         ref: ${{ needs.changes.outputs.ci }}
@@ -404,13 +418,16 @@ jobs:
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false
 
-    - name: Show toolchain
+    - &toolchain
+      name: Show toolchain
       run: xcodebuild -version
 
-    - name: Install XcodeGen
+    - &install
+      name: Install XcodeGen
       run: brew install xcodegen
 
-    - name: Generate Xcode project
+    - &generate
+      name: Generate Xcode project
       run: xcodegen generate
 
     # The last build from main (packages
@@ -418,7 +435,8 @@ jobs:
     # every run). Changed files rebuild as
     # usual. Saved only from main, so a PR
     # never feeds another.
-    - name: Cache key
+    - &key
+      name: Cache key
       id: key
       run: |
         xcode=$(
@@ -432,7 +450,8 @@ jobs:
         echo "prefix=$prefix" \
           >> "$GITHUB_OUTPUT"
 
-    - uses: actions/cache/restore@v6
+    - &restore
+      uses: actions/cache/restore@v6
       with:
         path: build/test
         key: >-
@@ -441,19 +460,23 @@ jobs:
         restore-keys: >-
           ${{ steps.key.outputs.prefix }}-
 
-    - name: Build
+    - &compile
+      name: Build
+      timeout-minutes: 20
       id: build
       run: >-
         .ci/.github/scripts/run-tests.sh
         build
 
-    - name: Compiled strings
+    - &strings
+      name: Compiled strings
       if: inputs.compiled-strings
       run: >-
         .ci/.github/scripts/compiled-strings.py
         build/test
 
-    - uses: actions/cache/save@v6
+    - &save-cache
+      uses: actions/cache/save@v6
       if: github.ref == 'refs/heads/main'
       with:
         path: build/test
@@ -464,6 +487,7 @@ jobs:
     # A tar keeps the apps' permissions and
     # links, which artifacts drop.
     - name: Pack the build
+      if: inputs.parallel
       run: >-
         tar -cf build/products.tar
         build/test/Build/Products
@@ -473,6 +497,7 @@ jobs:
     # both under one name, and a download
     # can pick the older.
     - uses: actions/upload-artifact@v7
+      if: inputs.parallel
       with:
         name: test-build
         path: build/products.tar
@@ -482,7 +507,8 @@ jobs:
     # Unused code (functions, properties,
     # types). Reuses the build's index, while
     # the tests run.
-    - name: Periphery
+    - &periphery
+      name: Periphery
       run: |
         brew install periphery
         periphery version
@@ -527,7 +553,7 @@ jobs:
     # Write access only to commit recorded
     # snapshot images to the PR branch (and
     # set the new commit's Snapshots status).
-    permissions:
+    permissions: &snapshot-access
       contents: write
       actions: write
       pull-requests: write
@@ -536,7 +562,9 @@ jobs:
     # set (docs/SNAPSHOT-APP.md). Dependabot
     # PRs can't read them.
     env:
-      HAS_APP: >-
+      MAIN_SHARD: >-
+        ${{ matrix.shard == 'main' }}
+      HAS_APP: &has-app >-
         ${{ secrets.SNAPSHOT_APP_KEY != '' }}
     steps:
     - uses: actions/checkout@v7
@@ -551,7 +579,9 @@ jobs:
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false
 
-    - name: Boot the simulator
+    - &boot
+      name: Boot the simulator
+      id: boot
       # Takes seconds; a hung runner sat
       # here until the job's limit.
       timeout-minutes: 5
@@ -584,10 +614,12 @@ jobs:
     # A push with CI's own token would only
     # get a run held behind "Approve and
     # run".
-    - name: Snapshot app token
+    - &token
+      name: Snapshot app token
       id: app
       if: >-
-        always() && matrix.shard == 'main'
+        always() && env.MAIN_SHARD == 'true'
+        && steps.tests.outcome != 'skipped'
         && github.event_name
         == 'pull_request'
         && env.HAS_APP == 'true'
@@ -605,9 +637,11 @@ jobs:
     # label) go to the PR branch, and this
     # workflow runs again on that commit.
     # Snapshot tests are in the main shard.
-    - name: Save snapshot images
+    - &save-images
+      name: Save snapshot images
       if: >-
-        always() && matrix.shard == 'main'
+        always() && env.MAIN_SHARD == 'true'
+        && steps.tests.outcome != 'skipped'
         && github.event_name
         == 'pull_request'
       env:
@@ -628,8 +662,10 @@ jobs:
 
     # On a mismatch: the reference, the new
     # image and their difference.
-    - name: Upload snapshot diffs
-      if: failure() && matrix.shard == 'main'
+    - &diffs
+      name: Upload snapshot diffs
+      if: >-
+        failure() && env.MAIN_SHARD == 'true'
       uses: actions/upload-artifact@v7
       with:
         name: snapshot-diffs
@@ -695,7 +731,9 @@ jobs:
           "${results[@]}" \
           --output-path merged.xcresult
 
-    - name: Coverage gate
+    - &coverage
+      name: Coverage gate
+      if: ${{ !inputs.record }}
       run: >-
         .ci/.github/scripts/coverage.sh
         merged.xcresult
@@ -720,6 +758,7 @@ jobs:
     name: Release build
     needs: changes
     if: >-
+      inputs.parallel &&
       needs.changes.outputs.code == 'true'
       && needs.changes.outputs.tested
       != 'true' && !inputs.record
@@ -744,7 +783,10 @@ jobs:
     - name: Generate Xcode project
       run: xcodegen generate
 
-    - name: Build for device (Release)
+    - &device
+      name: Build for device (Release)
+      if: ${{ !inputs.record }}
+      timeout-minutes: 20
       run: |
         set -o pipefail
         app=$(sed -n 's/^name: *//p' \
@@ -758,6 +800,107 @@ jobs:
           CODE_SIGNING_ALLOWED=NO \
           | tail -n 20
 
+  # One allocation, including Release and
+  # both gates. A recording runs only main.
+  serial:
+    name: Build & Test
+    needs: changes
+    if: >-
+      !inputs.parallel
+      && needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.tested
+      != 'true'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions: *snapshot-access
+    outputs:
+      newer: ${{ steps.build.outputs.newer }}
+    env:
+      HAS_APP: *has-app
+      MAIN_SHARD: 'true'
+      UI_TESTS: ${{ inputs.ui-tests }}
+      RECORD_ALL: ${{ inputs.record }}
+    steps:
+    - *checkout-app
+    - *checkout-ci
+    - *toolchain
+    - *install
+    - *generate
+    - *key
+    - *restore
+    - *compile
+    - *strings
+    - *save-cache
+    - *periphery
+    - *device
+    - *boot
+
+    # Move each result before the next
+    # test clears build/test.xcresult.
+    - name: Test (main)
+      id: tests
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test main
+        mv build/test.xcresult \
+          build/main.xcresult
+
+    # As in the matrix, a failed shard
+    # fails the job but its siblings run.
+    - name: Test (ui)
+      if: >-
+        !cancelled() && !inputs.record
+        && steps.boot.outcome == 'success'
+        && inputs.ui-tests != ''
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test ui
+        mv build/test.xcresult \
+          build/ui.xcresult
+
+    - name: Test (localization)
+      if: >-
+        !cancelled() && !inputs.record
+        && steps.boot.outcome == 'success'
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test localization
+        mv build/test.xcresult \
+          build/localization.xcresult
+
+    - name: Merge the shards' results
+      id: merge
+      if: ${{ !inputs.record }}
+      run: |
+        results=(build/main.xcresult)
+        if [ -n "$UI_TESTS" ]; then
+          results+=(build/ui.xcresult)
+        fi
+        results+=(
+          build/localization.xcresult
+        )
+        xcrun xcresulttool merge \
+          "${results[@]}" \
+          --output-path merged.xcresult
+
+    - *coverage
+    - name: Screen list gate
+      if: >-
+        always() &&
+        steps.merge.outcome == 'success'
+      run: >-
+        .ci/.github/scripts/unpictured.sh
+        build/localization.xcresult
+
+    # Saving images may change the checkout.
+    # Finish all source checks first.
+    - *token
+    - *save-images
+    - *diffs
+
   # On main, when the runner has a newer iOS
   # than the snapshots: opens a PR moving
   # them to it (ios-update.sh). Not part of
@@ -767,14 +910,19 @@ jobs:
   # CI Gate, passing.
   ios-update:
     name: iOS update
-    needs: [changes, build]
+    needs: [changes, build, serial]
     if: >-
-      github.ref == 'refs/heads/main'
+      !cancelled() && !failure()
+      && github.ref == 'refs/heads/main'
       && github.event_name == 'push'
-      && needs.build.outputs.newer != ''
+      && (needs.build.outputs.newer != ''
+      || needs.serial.outputs.newer != '')
     runs-on: ubuntu-latest
     continue-on-error: true
     env:
+      NEWER: >-
+        ${{ needs.build.outputs.newer
+        || needs.serial.outputs.newer }}
       HAS_APP: >-
         ${{ secrets.SNAPSHOT_APP_KEY != '' }}
     steps:
@@ -782,7 +930,7 @@ jobs:
       if: env.HAS_APP != 'true'
       run: >-
         echo "::warning::iOS
-        ${{ needs.build.outputs.newer }}
+        ${{ env.NEWER }}
         is available, but without the
         snapshot app (docs/SNAPSHOT-APP.md)
         no PR can be opened for it."
@@ -826,8 +974,6 @@ jobs:
       env:
         GH_TOKEN: >-
           ${{ steps.app.outputs.token }}
-        NEWER: >-
-          ${{ needs.build.outputs.newer }}
         OWNER: ${{ github.repository_owner }}
       run: .ci/.github/scripts/ios-update.sh
 
@@ -857,6 +1003,7 @@ jobs:
     - test
     - coverage
     - release
+    - serial
     if: >-
       !cancelled() && inputs.hold
       && needs.changes.outputs.run == 'true'

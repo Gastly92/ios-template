@@ -1,4 +1,4 @@
-name: iOS Build
+name: iOS
 
 # The app's CI: the template's shared jobs
 # (app-ci.yml: lint, build, tests, Release
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 jobs:
-  # Checks read `Checks / Test (main)`.
+  # Checks read `Checks / Build & Test`.
   ios:
     name: Checks
     # What app-ci.yml's jobs need: the test
@@ -39,10 +39,8 @@ jobs:
       pull-requests: write
       statuses: write
     uses: ./.github/workflows/app-ci.yml
-    # Settings (app-ci.yml's inputs, off by
-    # default); keep record-snapshots.yml's
-    # the same. The template turns each on,
-    # so its own CI tests them.
+    # Use the default single Mac. Keep
+    # record-snapshots.yml in sync.
     with:
       ui-tests: SettingsTests
       compiled-strings: true

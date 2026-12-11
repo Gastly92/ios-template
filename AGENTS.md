@@ -81,19 +81,20 @@ updates there (an agent can't start a
 Dependabot run).
 
 Versions: patch for fixes, minor for new
-settings (off by default, so apps don't
-change until they opt in), major when
-apps must change too (the notes say how).
+settings or defaults that work with
+existing callers, major when apps must
+change too. Explain any changed default
+and how to opt out in the release notes.
 Settings are the shared workflows'
 inputs, which the callers pass:
-`app-ci.yml`'s `ui-tests` (a third test
-shard) and `compiled-strings`, set the
-same in `ios-build.yml` and
+`app-ci.yml`'s `parallel`, `ui-tests`
+(a third shard) and `compiled-strings`, set
+the same in `ios-build.yml` and
 `record-snapshots.yml`; and
 `app-upload.yml`'s `entitlements`,
 `build-settings` and `upload`. The
-template turns them on where it can, so
-its CI tests them.
+template exercises the default one-Mac
+flow with all three test shards.
 Never move or delete a release's tag.
 Other fixes made in an app that every app
 needs are ported here by hand
@@ -135,21 +136,26 @@ uploading) runs in CI.
   `.github/actionlint.yaml` if actionlint
   doesn't know it, and re-record the
   snapshots). It generates the project and
-  builds the tests once, then runs them in
-  shards on separate runners in parallel
-  (`.github/scripts/run-tests.sh`;
+  builds the tests once. By default,
+  `Build & Test` runs Release, boots one
+  simulator, runs each shard in turn and
+  merges the results locally for coverage.
+  A retry repeats the whole job.
+  To use separate Macs, set
+  `parallel: true` under `with` in both
+  `ios-build.yml` and `record-snapshots.yml`.
+  Release and the test build run in
+  parallel, each shard gets its own Mac
+  and Coverage merges their artifacts.
+  In both modes, `run-tests.sh` runs
   `main`, `localization` for
   `LocalizationTests` alone, and `ui` for
-  the UI test classes the `ui-tests`
-  setting names, if any), and a
-  `Coverage` job merges the shards'
-  results. A Release device build runs
-  alongside. A push to `main` whose files
-  are those of a PR (one merged up to
-  date) whose run passed `Test (main)`,
-  `Release build` and `Coverage` skips
-  the tests, Release build and Coverage:
-  they ran on the same files. A docs-only
+  the classes in `ui-tests`, if any.
+  A push to `main` with the same files as
+  a passing PR skips tests, Release and
+  coverage if those checks ran in the PR.
+  It still warms the build cache and
+  checks for newer iOS. A docs-only
   PR skips those jobs, so they still run
   on `main` after it. The CI summary
   shows how long building and each shard
@@ -163,7 +169,7 @@ uploading) runs in CI.
   both names.
   `ios-build.yml` runs the shared jobs by
   calling `app-ci.yml` (as job `Checks`,
-  so checks read `Checks / Test (main)`)
+  e.g. `Checks / Build & Test`)
   and
   keeps `CI Gate` itself (`gate.sh`),
   which needs every job: an app adds its
@@ -424,8 +430,8 @@ uploading) runs in CI.
   (the build, the quick checks and the
   `main` shard without UI tests: the
   app's unit and snapshot tests; no
-  Release build or Coverage). iOS
-  Build never runs on labels: a PR shows
+  Release build or Coverage). The `iOS`
+  workflow skips labels: a PR shows
   only a workflow's newest run, so a
   label's run hid the push's
   `CI Gate`. Other labels (`lgtm:*`) just

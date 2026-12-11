@@ -101,11 +101,11 @@ needs are ported here by hand
 (and to other apps when asked).
 `setup-app.sh` removes this section.
 <!-- /template -->
-Sample: a SwiftUI iPhone app, set up for
-developing entirely from an iPhone with
-Claude Code and the GitHub app, never a
-desktop or Mac. Everything that needs a
-Mac (building, testing, signing,
+Sample: a SwiftUI iPhone app, set up
+for developing entirely from an iPhone
+with Claude Code and the GitHub app,
+never a desktop or Mac. Everything that
+needs a Mac (building, testing, signing,
 uploading) runs in CI.
 
 ## This app
@@ -175,20 +175,21 @@ uploading) runs in CI.
   which needs every job: an app adds its
   own jobs there and lists them in the
   gate's `needs`.
-- Tests: `SampleTests/` (unit tests for
-  logic in `Sample/Models/`) and
-  `SampleUITests/` (XCTest UI tests that
-  launch the app and check the screen).
+- Tests: `SampleTests/` (unit tests
+  for logic in `Sample/Models/`) and
+  `SampleUITests/` (XCTest UI tests
+  that launch the app and check the
+  screen).
   Both run in the scheme's test action.
 - Screens: every full screen is a view in
-  `Sample/Views/Screens/` (one per file;
-  pieces of screens go in
+  `Sample/Views/Screens/` (one per
+  file; pieces of screens go in
   `Views/Components/`). Each screen and
   screen state has a case in `ScreenID`
-  (`Sample/Support/`, also compiled into
-  the UI tests) and is shown by
-  `Sample/Views/ScreenHost.swift`, which
-  UI tests open directly with
+  (`Sample/Support/`, also compiled
+  into the UI tests) and is shown by
+  `Sample/Views/ScreenHost.swift`,
+  which UI tests open directly with
   `-showScreen <id>`. CI's `Screen list`
   job fails if a screen in
   `Views/Screens/` isn't in `ScreenHost`.
@@ -223,8 +224,9 @@ uploading) runs in CI.
     there.
   - Words that change with a number ("1
     day" / "2 days") get plural forms in
-    `Sample/Localizable.xcstrings`; edit
-    its JSON by hand (no Xcode here).
+    `Sample/Localizable.xcstrings`;
+    edit its JSON by hand (no Xcode
+    here).
   - CI's `String catalog` job
     (`check-strings.py`) fails on catalog
     keys no Swift string uses any more
@@ -406,11 +408,11 @@ uploading) runs in CI.
   full), on a fixed day (`\.now`; views
   read "today" from it, not `Date()`).
   Images live in
-  `SampleTests/__Snapshots__/`. CI records
-  missing ones and commits them to the PR
-  branch (pull before pushing again),
-  pushing with the snapshot app's token so
-  CI runs on the new commit
+  `SampleTests/__Snapshots__/`. CI
+  records missing ones and commits them
+  to the PR branch (pull before pushing
+  again), pushing with the snapshot app's
+  token so CI runs on the new commit
   (`docs/SNAPSHOT-APP.md`). Without the
   app's secrets (e.g. Dependabot PRs) it
   pushes with CI's own token and starts
@@ -576,8 +578,9 @@ uploading) runs in CI.
   screen by `ScreenID.prepare`).
 - The Xcode project is generated from
   `project.yml` by XcodeGen. Never add a
-  `.xcodeproj`; put new source files under
-  `Sample/` (picked up automatically) and
+  `.xcodeproj`; put new source files
+  under `Sample/` (picked up
+  automatically) and
   build settings in `project.yml`.
   Info.plist is generated from
   `INFOPLIST_KEY_*` settings there. Add

@@ -1,6 +1,6 @@
 name: App CI
 
-# Every iOS Build job but CI Gate, shared by
+# Every `iOS` job but CI Gate, shared by
 # the apps made from this template: each
 # app's ios-build.yml calls it (beside its
 # own jobs, if any) and keeps CI Gate,

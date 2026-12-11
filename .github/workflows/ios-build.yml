@@ -1,4 +1,4 @@
-name: iOS Build
+name: iOS
 
 # The app's CI: the template's shared jobs
 # (app-ci.yml: lint, build, tests, Release

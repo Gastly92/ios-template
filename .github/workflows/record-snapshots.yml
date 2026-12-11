@@ -1,10 +1,10 @@
 name: Record snapshots
 
 # The `record-snapshots` label runs all of
-# iOS Build again, drawing every snapshot
+# `iOS` again, drawing every snapshot
 # image and committing the changed ones to
 # the PR branch (app-ci.yml with `record`).
-# It lives apart from iOS Build: a PR shows
+# It lives apart from `iOS`: a PR shows
 # only the newest run of each workflow, so
 # a label's run there hid the push's CI
 # Gate. Other labels (lgtm:*) and pushes

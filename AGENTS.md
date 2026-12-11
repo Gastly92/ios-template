@@ -430,8 +430,8 @@ uploading) runs in CI.
   (the build, the quick checks and the
   `main` shard without UI tests: the
   app's unit and snapshot tests; no
-  Release build or Coverage). iOS
-  Build never runs on labels: a PR shows
+  Release build or Coverage). The `iOS`
+  workflow skips labels: a PR shows
   only a workflow's newest run, so a
   label's run hid the push's
   `CI Gate`. Other labels (`lgtm:*`) just

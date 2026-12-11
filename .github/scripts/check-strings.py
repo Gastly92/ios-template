@@ -265,6 +265,9 @@ def app_name():
     raise SystemExit("project.yml: no name")
 
 
+KIND = "type: app-extension"
+
+
 def extensions(text):
     """The app-extension targets in
     project.yml's text (each in a folder of
@@ -274,7 +277,8 @@ def extensions(text):
     for line in text.split("\n"):
         if re.fullmatch(r"  (\w+):", line):
             name = line.strip()[:-1]
-        elif line == "    type: app-extension":
+        elif line.strip() == KIND and \
+                line.startswith("    t"):
             found.append(name)
     return found
 

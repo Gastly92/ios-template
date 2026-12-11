@@ -126,7 +126,8 @@ class Extensions(unittest.TestCase):
 
     def test_none(self):
         self.assertEqual(
-            strings.extensions("name: A"), [])
+            strings.extensions("name: A"),
+            [])
 
 
 if __name__ == "__main__":

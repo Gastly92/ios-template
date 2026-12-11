@@ -92,7 +92,8 @@ inputs, which the callers pass:
 the same in `ios-build.yml` and
 `record-snapshots.yml`; and
 `app-upload.yml`'s `entitlements`,
-`build-settings` and `upload`. The
+`extensions`, `build-settings` and
+`upload`. The
 template exercises the default one-Mac
 flow with all three test shards.
 Never move or delete a release's tag.
@@ -654,7 +655,13 @@ uploading) runs in CI.
   `upload` off to check without
   uploading. iCloud sync
   step by step, with what was learned
-  building it: `docs/ICLOUD.md`.
+  building it: `docs/ICLOUD.md`. A Home
+  Screen widget (an app extension: its
+  own entitlements in `extensions:`, App
+  Groups matching the app's, and the
+  coverage policy for code tests can't
+  run, `.github/untested.txt`):
+  `docs/WIDGETS.md`.
 - Keep the privacy manifest
   (`Sample/PrivacyInfo.xcprivacy`) and
   the privacy page (`site/privacy.html`)

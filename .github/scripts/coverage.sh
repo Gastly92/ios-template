@@ -73,6 +73,28 @@ done <<<"$files"
 } >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
 echo "Coverage: $sum_cov/$sum_all lines"
+
+# App extensions (e.g. a widget), the
+# targets of type app-extension: their own
+# files are tested or listed in
+# .github/untested.txt
+# (extension-coverage.py).
+exts=$(ruby -ryaml -e '
+  file = YAML.safe_load(
+    File.read("project.yml"), aliases: true)
+  (file["targets"] || {}).each do |n, t|
+    puts n if t["type"] == "app-extension"
+  end')
+if [ -n "$exts" ]; then
+  names=$(tr '\n' ' ' <<<"$exts")
+  read -ra list <<<"$names"
+  json=$(mktemp)
+  printf '%s' "$report" > "$json"
+  here=$(dirname "$0")
+  python3 "$here/extension-coverage.py" \
+    "$json" "$app" "${list[@]}" \
+    || failed=1
+fi
 if [ "$failed" -ne 0 ] \
   || [ "$sum_all" -eq 0 ]; then
   echo "::error::Every line of the app" \

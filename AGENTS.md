@@ -137,7 +137,7 @@ uploading) runs in CI.
   doesn't know it, and re-record the
   snapshots). It generates the project and
   builds the tests once. By default,
-  `Single Mac` runs Release, boots one
+  `Build & Test` runs Release, boots one
   simulator, runs each shard in turn and
   merges the results locally for coverage.
   A retry repeats the whole job.
@@ -169,7 +169,7 @@ uploading) runs in CI.
   both names.
   `ios-build.yml` runs the shared jobs by
   calling `app-ci.yml` (as job `Checks`,
-  e.g. `Checks / Single Mac`)
+  e.g. `Checks / Build & Test`)
   and
   keeps `CI Gate` itself (`gate.sh`),
   which needs every job: an app adds its

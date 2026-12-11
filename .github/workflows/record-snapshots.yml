@@ -43,7 +43,7 @@ permissions:
 
 jobs:
   # Checks read `Record snapshots / iOS
-  # Build / Single Mac`.
+  # Build / Build & Test`.
   record:
     name: iOS Build
     # What app-ci.yml's jobs need: the test

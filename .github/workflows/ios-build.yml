@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 jobs:
-  # Checks read `Checks / Single Mac`.
+  # Checks read `Checks / Build & Test`.
   ios:
     name: Checks
     # What app-ci.yml's jobs need: the test

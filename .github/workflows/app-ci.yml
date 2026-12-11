@@ -219,7 +219,7 @@ jobs:
           -f per_page=100 --jq '[.jobs[]
           | select(.conclusion == "success")
           | .name | split("/ ") | last]
-          | (index("Single Mac") != null)
+          | (index("Build & Test") != null)
             or (index("Test (main)") and
                 index("Release build") and
                 index("Coverage"))') \
@@ -803,7 +803,7 @@ jobs:
   # One allocation, including Release and
   # both gates. A recording runs only main.
   serial:
-    name: Single Mac
+    name: Build & Test
     needs: changes
     if: >-
       !inputs.parallel

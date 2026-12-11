@@ -12,7 +12,9 @@ checks every key the compiler found is in
 the catalog.)
 
 A key is used when some string literal in
-<app>/ reads the same once each
+<app>/ (or an app extension's folder, named
+after its target, which shares the
+catalog) reads the same once each
 interpolation, like "\\(days) days", and
 each format specifier in the key, like
 "%lld days", count as one placeholder.
@@ -263,6 +265,20 @@ def app_name():
     raise SystemExit("project.yml: no name")
 
 
+def extensions(text):
+    """The app-extension targets in
+    project.yml's text (each in a folder of
+    its own name)."""
+    found = []
+    name = None
+    for line in text.split("\n"):
+        if re.fullmatch(r"  (\w+):", line):
+            name = line.strip()[:-1]
+        elif line == "    type: app-extension":
+            found.append(name)
+    return found
+
+
 def main():
     app = app_name()
     strings = f"{app}/Localizable.xcstrings"
@@ -270,9 +286,16 @@ def main():
         print(f"No {strings}.")
         return 0
     used = set()
-    swift = glob.glob(
-        f"{app}/**/*.swift", recursive=True
+    folders = [app] + extensions(
+        read("project.yml")
     )
+    swift = [
+        path for folder in folders
+        for path in glob.glob(
+            f"{folder}/**/*.swift",
+            recursive=True,
+        )
+    ]
     for path in swift:
         used.update(literals(read(path)))
     catalog = json.loads(read(strings))

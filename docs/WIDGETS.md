@@ -94,7 +94,10 @@ tests can't start. So:
 - The widget's strings go in the app's
   String Catalog: list
   `<App>/Localizable.xcstrings` in the
-  widget's sources too.
+  widget's sources too. Keep the target's
+  code in a folder named after it:
+  `check-strings.py` reads that folder's
+  strings as well as the app's.
 - No network client, store or token in
   the widget: it reads the snapshot.
 

@@ -189,6 +189,10 @@ git add -A
 lines=.ci/.github/scripts/check-lines.py
 if ! python3 "$lines"; then
   echo "Rewrap the lines above (words" \
-    "unchanged), then commit." >&2
+    "unchanged), run python3 $lines" \
+    "again until it passes, and git add" \
+    "the rewrapped files before" \
+    "committing: they're staged as they" \
+    "were before the rewrap." >&2
 fi
 echo "Set up $name. Review, commit and push."

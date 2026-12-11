@@ -208,16 +208,25 @@ Then delete the key file from Files.
    app's **TestFlight** tab in App Store
    Connect
    (https://appstoreconnect.apple.com/apps)
-   instead. The build is processed when
-   its status reads **Ready to Submit**
-   (fine for internal testing, which
-   needs no review); until then it reads
-   **Processing**. The Apps list shows
-   the App Store version's status (e.g.
-   "1.0 Prepare for Submission"), not the
-   build's. TestFlight's **Internal
-   Testing** options only appear once the
-   app has a build.
+   instead. **Build Uploads** there
+   shows whether processing finished.
+   Then the build's own status says
+   whether it can be tested:
+   - **Ready to Submit**: internal
+     testing can go ahead (it needs no
+     review).
+   - **Missing Compliance**: tap it and
+     answer the export compliance
+     question (the template declares no
+     non-exempt encryption, so this
+     shouldn't show).
+
+   The Apps list shows the App Store
+   version's status (e.g. "1.0 Prepare
+   for Submission"), not the build's.
+   TestFlight's **Internal Testing**
+   options only appear once the app has
+   a build.
 3. On the app's **TestFlight** tab, tap
    **Create Group** (or **Internal
    Testing** → **+**), pick an internal

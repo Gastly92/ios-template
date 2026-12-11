@@ -79,7 +79,8 @@ targets:
       - SampleUITests
       # The app's list of screens, so UI
       # tests loop over every one.
-      - path: Sample/Support/ScreenID.swift
+      - path:
+          Sample/Support/ScreenID.swift
     dependencies:
       - target: Sample
     settings:

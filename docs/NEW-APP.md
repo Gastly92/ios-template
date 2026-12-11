@@ -203,16 +203,35 @@ Then delete the key file from Files.
    **TestFlight** → **Run workflow**).
    About 5 minutes for the run.
 2. Wait for Apple to process the build
-   (5–15 minutes; Apple emails when it's
-   done). TestFlight's **Internal
-   Testing** options only appear once the
-   app has a build.
-3. In App Store Connect
-   (https://appstoreconnect.apple.com/apps),
-   open the app → **TestFlight** →
-   **Internal Testing** → **+**, name the
-   group `Me`, add yourself, and make sure
-   the build is in the group.
+   (5–15 minutes). Apple may email when
+   it's done, but not always: check the
+   app's **TestFlight** tab in App Store
+   Connect
+   (https://appstoreconnect.apple.com/apps)
+   instead. **Build Uploads** there
+   shows whether processing finished.
+   Then the build's own status says
+   whether it can be tested:
+   - **Ready to Submit**: internal
+     testing can go ahead (it needs no
+     review).
+   - **Missing Compliance**: tap it and
+     answer the export compliance
+     question (the template declares no
+     non-exempt encryption, so this
+     shouldn't show).
+
+   The Apps list shows the App Store
+   version's status (e.g. "1.0 Prepare
+   for Submission"), not the build's.
+   TestFlight's **Internal Testing**
+   options only appear once the app has
+   a build.
+3. On the app's **TestFlight** tab, tap
+   **Create Group** (or **Internal
+   Testing** → **+**), pick an internal
+   group, name it `Me`, add yourself, and
+   make sure the build is in the group.
 4. The first time, Apple emails you a
    TestFlight invitation: open its link on
    the iPhone to accept it (the build may

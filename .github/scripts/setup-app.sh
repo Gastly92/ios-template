@@ -181,4 +181,18 @@ ln -sfn ../.ci/.github/scripts \
   .github/scripts
 
 git add -A
+
+# The template's lines fit a name of up to
+# 13 letters; a longer one can push some
+# past 45 characters. CI's Line length job
+# would fail on them, so name them now.
+lines=.ci/.github/scripts/check-lines.py
+if ! python3 "$lines"; then
+  echo "Rewrap the lines above (words" \
+    "unchanged), run python3 $lines" \
+    "again until it passes, and git add" \
+    "the rewrapped files before" \
+    "committing: they're staged as they" \
+    "were before the rewrap." >&2
+fi
 echo "Set up $name. Review, commit and push."

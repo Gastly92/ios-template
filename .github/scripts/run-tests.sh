@@ -413,8 +413,11 @@ fi
 # closing line) and every error is such a
 # notice, in every test that failed, and
 # every bundle asked for finished with no
-# test runner error. A run cut short keeps
-# its status.
+# test runner error. Only XCTest's own
+# failure lines count (": error: -[Class
+# test]"): the app's log can say "error"
+# too, e.g. Core Data on a migration. A run
+# cut short keeps its status.
 recorded() {
   local arg suite
   if grep -qE "$runner" "$1"; then
@@ -436,7 +439,7 @@ recorded() {
     fi
   done
   awk '
-    /: error: / {
+    /: error: -\[/ {
       errors++
       if ($0 !~ /Record mode is on/) other++
       else if (match($0, /-\[[^]]*\]/))

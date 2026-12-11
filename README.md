@@ -33,6 +33,7 @@ sharing is ported by hand.
 | `REVIEWING.md` | How agents review pull requests (copy of `Gastly92/agent-city`) |
 | `docs/NEW-APP.md` | Starting a new app, GitHub settings and TestFlight setup |
 | `docs/ICLOUD.md` | Adding iCloud sync, without a Mac |
+| `docs/WIDGETS.md` | Adding a Home Screen widget, without a Mac |
 
 ## Starting a new app
 

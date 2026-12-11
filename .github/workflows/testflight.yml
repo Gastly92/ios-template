@@ -31,7 +31,9 @@ jobs:
       contents: write
     uses: ./.github/workflows/app-upload.yml
     # An app with entitlements names its
-    # file here (`entitlements:`), and any
+    # file here (`entitlements:`), its
+    # extensions' (`extensions:`, e.g. a
+    # widget: docs/WIDGETS.md), and any
     # extra build settings
     # (`build-settings:`).
     with:

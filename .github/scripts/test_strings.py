@@ -105,5 +105,30 @@ class Keys(unittest.TestCase):
             "No ko translation: 'Bye'"])
 
 
+class Extensions(unittest.TestCase):
+    def test_finds_extension_targets(self):
+        text = "\n".join([
+            "name: Sample",
+            "options:",
+            "  deploymentTarget:",
+            "    iOS: \"17.0\"",
+            "targets:",
+            "  Sample:",
+            "    type: application",
+            "  SampleWidget:",
+            "    type: app-extension",
+            "  SampleTests:",
+            "    type: bundle.unit-test",
+        ])
+        self.assertEqual(
+            strings.extensions(text),
+            ["SampleWidget"])
+
+    def test_none(self):
+        self.assertEqual(
+            strings.extensions("name: A"),
+            [])
+
+
 if __name__ == "__main__":
     unittest.main()

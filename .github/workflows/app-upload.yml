@@ -26,6 +26,17 @@ on:
       entitlements:
         type: string
         default: ''
+      # Its app extensions' entitlements
+      # files (e.g. a widget's
+      # AppWidget/AppWidget.entitlements),
+      # space-separated, each named after its
+      # target: signed in and checked like
+      # the app's, and their App Groups must
+      # be the app's (bundles.sh;
+      # docs/WIDGETS.md).
+      extensions:
+        type: string
+        default: ''
       # Extra build settings for the archive,
       # space-separated (e.g. APP_SYNC=YES).
       build-settings:
@@ -65,6 +76,11 @@ jobs:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       ENTITLEMENTS: >-
         ${{ inputs.entitlements }}
+      EXTENSIONS: ${{ inputs.extensions }}
+      # Whether anything needs signing in.
+      SIGN_IN: >-
+        ${{ inputs.entitlements != ''
+        || inputs.extensions != '' }}
       SETTINGS: ${{ inputs.build-settings }}
       DESTINATION: >-
         ${{ inputs.upload
@@ -97,7 +113,7 @@ jobs:
     # template calls it from its own commit.
     - name: Template version
       id: ci
-      if: inputs.entitlements != ''
+      if: env.SIGN_IN == 'true'
       env:
         SHA: ${{ github.sha }}
       run: |
@@ -131,7 +147,7 @@ jobs:
     # The template's scripts (its .github
     # only), at this workflow's version.
     - uses: actions/checkout@v7
-      if: inputs.entitlements != ''
+      if: env.SIGN_IN == 'true'
       with:
         repository: Gastly92/ios-template
         ref: ${{ steps.ci.outputs.ref }}
@@ -189,18 +205,15 @@ jobs:
           | tail -n 30
 
     # Export signs with the entitlements it
-    # finds in the app: sign it ad hoc with
-    # them first, and check it got them.
+    # finds in the app and its extensions:
+    # sign them ad hoc with them first, and
+    # check they got them.
     - name: Add entitlements
-      if: inputs.entitlements != ''
+      if: env.SIGN_IN == 'true'
       run: |
         app="$ARCHIVE/Products/Applications"
         app+="/$APP.app"
-        codesign --force --sign - \
-          --entitlements "$ENTITLEMENTS" \
-          --generate-entitlement-der \
-          "$app"
-        .ci/.github/scripts/entitlements.sh \
+        .ci/.github/scripts/bundles.sh sign \
           "$app"
 
     # Signs, and uploads unless `upload` is
@@ -241,15 +254,17 @@ jobs:
           "$ASC_ISSUER_ID"
 
     # Without upload: check the signed app
-    # got every entitlement.
+    # and its extensions got every
+    # entitlement.
     - name: Check entitlements
       if: >-
         !inputs.upload
-        && inputs.entitlements != ''
+        && env.SIGN_IN == 'true'
       run: |
         unzip -q build/export/*.ipa \
           -d build/ipa
-        .ci/.github/scripts/entitlements.sh \
+        scripts=.ci/.github/scripts
+        "$scripts/bundles.sh" check \
           "build/ipa/Payload/$APP.app"
         echo "The signed app has every" \
           "entitlement; not uploaded." \

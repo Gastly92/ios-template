@@ -277,8 +277,7 @@ def extensions(text):
     for line in text.split("\n"):
         if re.fullmatch(r"  (\w+):", line):
             name = line.strip()[:-1]
-        elif line.strip() == KIND and \
-                line.startswith("    t"):
+        elif line == f"    {KIND}":
             found.append(name)
     return found
 

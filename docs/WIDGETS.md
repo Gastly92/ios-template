@@ -87,8 +87,10 @@ tests can't start. So:
   `TimelineProvider` calling the shared
   code: WidgetKit runs them, tests can't.
   List each such file in
-  `.github/untested.txt` with why
-  (`extension-coverage.py` fails on any
+  `.github/untested.txt` by its path from
+  the repo's root (e.g.
+  `SampleWidget/SampleWidget.swift`), with
+  why (`extension-coverage.py` fails on any
   other untested extension line, and on
   entries no longer needed).
 - The widget's strings go in the app's

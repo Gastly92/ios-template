@@ -56,14 +56,40 @@ def report(app=(), widget=None):
 
 SHARED = "/r/App/Widget/Feed.swift"
 ENTRY = "/r/Widget/Widget.swift"
-NAME = "Widget.swift"
+NAME = "Widget/Widget.swift"
 
 
 class ExtensionCoverage(unittest.TestCase):
-    def check(self, data, names=()):
+    def check(self, data, names=(),
+              extensions=("Widget",)):
         return cover.check(
-            data, "App", ["Widget"],
-            set(names),
+            data, "App", list(extensions),
+            set(names), root="/r",
+        )
+
+    def test_same_name_listed_once(self):
+        # Two extensions with a Widget.swift:
+        # listing one leaves the other gated.
+        data = report(
+            widget=[file(ENTRY, 0, 4)]
+        )
+        data["targets"].append({
+            "name": "Other.appex",
+            "files": [
+                file("/r/Other/Widget.swift",
+                     0, 3)
+            ],
+        })
+        found, allowed = self.check(
+            data, [NAME],
+            extensions=("Widget", "Other"),
+        )
+        self.assertEqual(
+            allowed, [f"Widget: {NAME}"]
+        )
+        self.assertEqual(len(found), 1)
+        self.assertIn(
+            "Other/Widget.swift", found[0]
         )
 
     def test_shared_files_count_in_app(self):

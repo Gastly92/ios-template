@@ -9,8 +9,9 @@ runs in its own process), so:
 - a file also compiled into the app is
   counted there (the app is gated at 100%);
 - any other file must be covered, or be
-  listed in .github/untested.txt with why
-  (e.g. the widget's @main entry);
+  listed in .github/untested.txt by its
+  path from the repo's root, with why (e.g.
+  the widget's @main entry);
 - each extension must be in the report
   (the scheme's coverageTargets), so none
   is skipped unseen.
@@ -18,6 +19,7 @@ Fails on anything else, and on list
 entries that are covered or gone.
 """
 import json
+import os
 import pathlib
 import sys
 
@@ -25,8 +27,9 @@ LIST = pathlib.Path(".github/untested.txt")
 
 
 def listed(text):
-    """File names in untested.txt: one a
-    line, # starting a comment."""
+    """Paths in untested.txt, from the
+    repo's root: one a line, # starting a
+    comment."""
     names = set()
     for line in text.splitlines():
         line = line.split("#", 1)[0].strip()
@@ -44,9 +47,12 @@ def files(report, target):
     return None
 
 
-def check(report, app, extensions, names):
+def check(report, app, extensions, names,
+          root="."):
     """Problems, and the files let through
-    by the list."""
+    by the list. Report paths are absolute;
+    the list's are from `root`, the repo's
+    root."""
     problems = []
     allowed = []
     shared = {
@@ -69,7 +75,9 @@ def check(report, app, extensions, names):
         for file in found:
             if file["path"] in shared:
                 continue
-            name = file["name"]
+            name = os.path.relpath(
+                file["path"], root
+            )
             left = (file["executableLines"]
                     - file["coveredLines"])
             if left <= 0:

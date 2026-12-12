@@ -1,6 +1,6 @@
 """Cases for launch-stall.py (when
-run-tests.sh runs a shard again after its
-first app launch stalled), run by CI's
+run-tests.sh runs a shard again after an
+app launch stalled), run by CI's
 String catalog job with the other
 test_*.py. The lines are as xcodebuild
 logs them."""
@@ -36,6 +36,18 @@ STALL = (
     "Test Case '-[SampleUITests.ListTests "
     "testOpens]' failed (150.8 seconds).\n")
 
+# Closing the previous test's app hung, as
+# a gastly92/one-very-last-story run logged
+# it (PR #14).
+KILL = (
+    "/x/App.swift:32: error: "
+    "-[SampleUITests.ListTests testDeletes]"
+    " : Failed to terminate "
+    "com.gastly92.sample:6329: Failed to "
+    "terminate com.gastly92.sample:0\n"
+    "Test Case '-[SampleUITests.ListTests "
+    "testDeletes]' failed (67.2 seconds).\n")
+
 
 class Stalled(unittest.TestCase):
     def check(self, log, want):
@@ -62,6 +74,37 @@ class Stalled(unittest.TestCase):
             "ListTests testOpens]' failed "
             "(3.0 seconds).\n")
         self.check(UNIT_OK + crash, False)
+
+    def test_kill_after_a_ui_pass(self):
+        # The simulator lost the process,
+        # whatever ran before.
+        self.check(UI_OK + KILL, True)
+
+    def test_kill_and_stall(self):
+        self.check(KILL + STALL, True)
+
+    def test_kill_and_stall_after_a_pass(
+            self):
+        # The no-PID stall still needs no
+        # UI test to have passed.
+        self.check(
+            UI_OK + KILL + STALL, False)
+
+    def test_unit_failure_and_kill(self):
+        self.check(UNIT_BAD + KILL, False)
+
+    def test_kill_and_another_ui_failure(
+            self):
+        other = (
+            "/x/ListTests.swift:20: error: "
+            "-[SampleUITests.ListTests "
+            "testAdds] : "
+            "XCTAssertTrue failed\n"
+            "Test Case '-[SampleUITests."
+            "ListTests testAdds]' failed "
+            "(9.0 seconds).\n")
+        self.check(
+            UI_OK + KILL + other, False)
 
     def test_nothing_failed(self):
         self.check(UNIT_OK + UI_OK, False)

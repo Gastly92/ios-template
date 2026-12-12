@@ -18,6 +18,13 @@ helpers), so apps can change anything
 without affecting each other. A fix worth
 sharing is ported by hand.
 
+## iPhone tools
+
+[Find your UDID](tools/udid/README.md)
+in Safari for ad hoc registration.
+[All tools](tools/README.md) are separate
+from app setup and template releases.
+
 ## What's here
 
 | Path | What |

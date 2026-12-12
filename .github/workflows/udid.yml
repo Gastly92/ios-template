@@ -1,0 +1,19 @@
+name: UDID Worker
+on:
+  pull_request:
+    paths:
+      - tools/udid/**
+      - .github/workflows/udid.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test tools/udid/test.mjs

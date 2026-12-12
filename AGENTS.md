@@ -357,7 +357,9 @@ uploading) runs in CI.
   failed to start and no UI test ran,
   the app never launched ("does not have
   a process ID") before any UI test
-  passed, or the simulator dropped out
+  passed and nothing else failed
+  (`launch-stall.py`), or the simulator
+  dropped out
   before any test ran; it adds a warning
   and a summary line. One UI test taps
   first on purpose, so the stall path

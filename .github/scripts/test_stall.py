@@ -106,6 +106,27 @@ class Stalled(unittest.TestCase):
         self.check(
             UI_OK + KILL + other, False)
 
+    def test_assertion_quoting_kill(self):
+        # A unit test's own message with the
+        # words is that test failing.
+        quoted = (
+            "/x/ItemTests.swift:9: error: "
+            "-[SampleTests.ItemTests "
+            "testStops] : XCTAssertTrue "
+            "failed - Failed to terminate "
+            "helper\n"
+            "Test Case '-[SampleTests."
+            "ItemTests testStops]' failed "
+            "(0.01 seconds).\n")
+        self.check(quoted + KILL, False)
+
+    def test_kill_shape_outside_ui(self):
+        # The full message, but from a unit
+        # test: not the UI runner's close.
+        unit = KILL.replace(
+            "SampleUITests", "SampleTests")
+        self.check(UNIT_OK + unit, False)
+
     def test_nothing_failed(self):
         self.check(UNIT_OK + UI_OK, False)
 

@@ -357,7 +357,9 @@ uploading) runs in CI.
   failed to start and no UI test ran,
   the app never launched ("does not have
   a process ID") before any UI test
-  passed and nothing else failed
+  passed, or closing the last test's app
+  hung ("Failed to terminate", pid 0),
+  and nothing else failed
   (`launch-stall.py`), or the simulator
   dropped out
   before any test ran; it adds a warning
@@ -378,6 +380,9 @@ uploading) runs in CI.
   an explicit terminate now and then hung
   on CI for a minute, then failed the
   run ("Failed to terminate", pid 0).
+  The terminate inside `App.start` can
+  hang the same way; `run-tests.sh` then
+  runs the shard once more.
 - What slows CI (measured in an app made
   from this template, gastly92/novarena
   PR #33): on the 3-core runners the iOS

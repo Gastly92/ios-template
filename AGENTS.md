@@ -354,13 +354,16 @@ uploading) runs in CI.
   sign, never blind.
   Likewise `run-tests.sh` runs a shard
   once more only when the UI test runner
-  failed to start and no UI test ran, or
-  the simulator dropped out before any
-  test ran; it adds a warning and a
-  summary line. One UI test taps first on
-  purpose, so the stall path runs every
-  time. `AppStoreShots` draws a poster
-  again only when it comes out all black
+  failed to start and no UI test ran,
+  the app never launched ("does not have
+  a process ID") before any UI test
+  passed, or the simulator dropped out
+  before any test ran; it adds a warning
+  and a summary line. One UI test taps
+  first on purpose, so the stall path
+  runs every time. `AppStoreShots` draws
+  a poster again only when it comes out
+  all black
   (the renderer stalled on the GPU-less
   runner; a real poster never is), up to
   twice, logging "Poster came out black",

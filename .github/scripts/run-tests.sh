@@ -253,6 +253,9 @@ stuck='failed to initialize for UI testing'
 # XCTest's own stall handler.
 crashed='never finished bootstrapping'
 gone='Unable to find a device matching'
+# The app never launched: XCTest waited
+# about 150 s for it, with no crash.
+nopid='does not have a process ID'
 started="Test Case '-["
 
 # Each test's result and errors, and any
@@ -378,10 +381,18 @@ run
 # while bootstrapping), or the simulator
 # drops out of the device list ("Unable to
 # find a device"), before those tests run.
-# Only then, run the shard once more (on a
-# freshly picked, booted simulator if it
-# dropped out). Any other failure stands.
+# Or the shard's first app launch never
+# happens (no process ID) while no UI test
+# has passed yet: later launches in the
+# same run work, so it's the runner, not
+# the app. Only then, run the shard once
+# more (on a freshly picked, booted
+# simulator if it dropped out). Any other
+# failure stands.
 log=build/test.log
+# A UI test that passed (as a regex).
+passed="Test Case '-\[$ui\.[^ ]+ [^]]+\]'\
+ passed"
 if [ "$status" -ne 0 ]; then
   if grep -qF -e "$stuck" -e "$crashed" \
     "$log" \
@@ -391,6 +402,15 @@ if [ "$status" -ne 0 ]; then
       "tests once more."
     echo "UI test runner restarted" \
       "($shard)" >> "$summary"
+    run
+  elif grep -qF "$nopid" "$log" \
+    && ! grep -qE "$passed" "$log"; then
+    echo "::warning::The app never" \
+      "launched (no process ID) before" \
+      "any UI test passed; running the" \
+      "$shard tests once more."
+    echo "App launch stalled ($shard)" \
+      >> "$summary"
     run
   elif grep -qF "$gone" "$log" \
     && ! grep -qF "$started" "$log"; then

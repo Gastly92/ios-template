@@ -378,9 +378,16 @@ run
 # while bootstrapping), or the simulator
 # drops out of the device list ("Unable to
 # find a device"), before those tests run.
-# Only then, run the shard once more (on a
-# freshly picked, booted simulator if it
-# dropped out). Any other failure stands.
+# Or the shard's first app launch never
+# happens: XCTest waits about 150 s, then
+# says the app has no process ID, while
+# later launches in the same run work.
+# launch-stall.py says when that was the
+# shard's only failure, before any UI
+# test passed. Only then, run the shard once
+# more (on a freshly picked, booted
+# simulator if it dropped out). Any other
+# failure stands.
 log=build/test.log
 if [ "$status" -ne 0 ]; then
   if grep -qF -e "$stuck" -e "$crashed" \
@@ -391,6 +398,15 @@ if [ "$status" -ne 0 ]; then
       "tests once more."
     echo "UI test runner restarted" \
       "($shard)" >> "$summary"
+    run
+  elif "$(dirname "$0")/launch-stall.py" \
+    "$log" "$ui"; then
+    echo "::warning::The app never" \
+      "launched (no process ID) and" \
+      "nothing else failed; running the" \
+      "$shard tests once more."
+    echo "App launch stalled ($shard)" \
+      >> "$summary"
     run
   elif grep -qF "$gone" "$log" \
     && ! grep -qF "$started" "$log"; then

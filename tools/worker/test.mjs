@@ -88,7 +88,7 @@ test("directory and install link", async () => {
 
 test("serve a matching build", async (t) => {
   const root = "https://github.com/Gastly92/" +
-    "one-hundo/releases/download/schema-build/";
+    "one-hundo/releases/download/schema-install/";
   t.mock.method(globalThis, "fetch", async url => {
     if (url === root + "schema.json") {
       return Response.json(meta);

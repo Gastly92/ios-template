@@ -9,7 +9,7 @@ const apps = new Map([
 
 const root = (repo) =>
   "https://github.com/Gastly92/" + repo +
-  "/releases/download/schema-build/";
+  "/releases/download/schema-install/";
 
 export const links = [...apps].map(
   ([repo, app]) =>

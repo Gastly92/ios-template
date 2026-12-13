@@ -63,7 +63,7 @@ and streams the IPA via this Worker.
 To add an app, add its public Gastly92
 repo, title and schema bundle ID to
 `apps` in `install.js`. The app publishes
-a `schema-build` prerelease with two
+a `schema-install` prerelease with two
 files, a uniquely named IPA and
 `schema.json`. For example,
 

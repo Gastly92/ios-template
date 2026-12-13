@@ -1,0 +1,257 @@
+name: App CloudKit schema
+on:
+  workflow_call:
+    inputs:
+      bundle:
+        type: string
+        required: true
+      title:
+        type: string
+        required: true
+      tools-url:
+        type: string
+        required: true
+    secrets:
+      APPLE_TEAM_ID:
+        required: true
+      ASC_KEY_ID:
+        required: true
+      ASC_ISSUER_ID:
+        required: true
+      ASC_KEY_P8:
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ad hoc for Development
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      APPLE_TEAM_ID:
+        ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID:
+        ${{ secrets.ASC_ISSUER_ID }}
+      BUNDLE: ${{ inputs.bundle }}
+      NAME: ${{ inputs.title }}
+      TOOLS: ${{ inputs.tools-url }}
+      ENTITLEMENTS: build/schema.entitlements
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Check app settings
+      run: |
+        project=$(sed -n 's/^name: *//p' \
+          project.yml)
+        [[ "$project" =~ ^[A-Za-z0-9]+$ ]]
+        [[ "$BUNDLE" == *.schema ]]
+        [[ "$TOOLS" == https://* ]]
+        {
+          echo "PROJECT=$project"
+          echo "APP=Payload/$project.app"
+          archive="build/$project.xcarchive"
+          echo "ARCHIVE=$archive"
+        } >> "$GITHUB_ENV"
+
+    # The release the caller pins this
+    # workflow to, for its scripts: the
+    # `uses:` of the caller's job, read as
+    # YAML (Ruby's, on the runner), so the
+    # caller needs no `actions: read` (as
+    # app-ci.yml's lookup does). The
+    # template calls it from its own commit.
+    - name: Template version
+      id: ci
+      env:
+        SHA: ${{ github.sha }}
+      run: |
+        caller="${GITHUB_WORKFLOW_REF%@*}"
+        caller="${caller#"$GITHUB_REPOSITORY"/}"
+        ref=$(ruby -ryaml -e '
+          me = %r{\A(?:Gastly92/ios-template/
+            |\./)\.github/workflows/
+            app-schema\.yml(?:@(.+))?\z}x
+          text = File.read(ARGV[0])
+          # Aliases on: a caller may share a
+          # value across jobs (&runner).
+          file = YAML.safe_load(
+            text, aliases: true)
+          refs = file["jobs"].values
+            .filter_map do |job|
+              uses = job["uses"].to_s
+              next unless uses.match?(me)
+              uses[me, 1] || ENV["SHA"]
+            end.uniq
+          if refs.size != 1
+            abort "::error::#{ARGV[0]} " \
+              "calls app-schema.yml at " \
+              "#{refs.size} versions."
+          end
+          puts refs.first
+        ' "$caller")
+        echo "Template at $ref."
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+    # The template's scripts (its .github
+    # only), at this workflow's version.
+    - uses: actions/checkout@v7
+      with:
+        repository: Gastly92/ios-template
+        ref: ${{ steps.ci.outputs.ref }}
+        persist-credentials: false
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
+
+    - name: Install XcodeGen
+      run: brew install xcodegen
+
+    - name: Generate Xcode project
+      run: |
+        src=.ci/.github/scripts
+        dst="$PROJECT/CloudKitSchema.swift"
+        test ! -e "$dst"
+        cp "$src/CloudKitSchema.swift.in" \
+          "$dst"
+        xcodegen generate
+
+    - name: Write API key
+      env:
+        ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      run: |
+        dir="$RUNNER_TEMP/keys"
+        mkdir -p "$dir"
+        KEY_PATH="$dir/AuthKey_$ASC_KEY_ID.p8"
+        printf '%s\n' "$ASC_KEY_P8" \
+          > "$KEY_PATH"
+        echo "KEY_PATH=$KEY_PATH" \
+          >> "$GITHUB_ENV"
+
+    # Unsigned, with the schema upload
+    # compiled in (CloudKitSchema.swift).
+    - name: Archive
+      env:
+        CONDITIONS: >-
+          $(inherited) CLOUDKIT_SCHEMA
+      run: |
+        set -o pipefail
+        num="$GITHUB_RUN_NUMBER"
+        flags="SWIFT_ACTIVE_COMPILATION_CONDITIONS=$CONDITIONS"
+        id="PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE"
+        name="INFOPLIST_KEY_CFBundleDisplayName=$NAME"
+        xcodebuild archive \
+          -project "$PROJECT.xcodeproj" \
+          -scheme "$PROJECT" \
+          -configuration Release \
+          -destination generic/platform=iOS \
+          -archivePath "$ARCHIVE" \
+          DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+          CURRENT_PROJECT_VERSION="$num" \
+          "$id" "$name" \
+          CODE_SIGNING_ALLOWED=NO \
+          "$flags" \
+          | tail -n 30
+
+    # Export signs with the entitlements it
+    # finds in the app (see testflight.yml),
+    # here asking for Development.
+    - name: Add entitlements
+      run: |
+        cp "$PROJECT/$PROJECT.entitlements" \
+          "$ENTITLEMENTS"
+        key=com.apple.developer.icloud-container-environment
+        /usr/libexec/PlistBuddy -c \
+          "Add :$key string Development" \
+          "$ENTITLEMENTS"
+        app="$ARCHIVE/Products/Applications"
+        app="$app/$PROJECT.app"
+        test ! -d "$app/PlugIns"
+        codesign --force --sign - \
+          --entitlements "$ENTITLEMENTS" \
+          --generate-entitlement-der \
+          "$app"
+        .ci/.github/scripts/entitlements.sh \
+          "$app" Development
+
+    # Ad hoc ("Release Testing"): installs
+    # on registered devices only, and may
+    # use Development.
+    - name: Sign
+      run: |
+        options=build/ExportOptions.plist
+        cat > "$options" <<PLIST
+        <?xml version="1.0"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>method</key>
+          <string>release-testing</string>
+          <key>destination</key>
+          <string>export</string>
+          <key>signingStyle</key>
+          <string>automatic</string>
+          <key>teamID</key>
+          <string>$APPLE_TEAM_ID</string>
+          <key>iCloudContainerEnvironment</key>
+          <string>Development</string>
+          <key>thinning</key>
+          <string>&lt;none&gt;</string>
+        </dict>
+        </plist>
+        PLIST
+        xcodebuild -exportArchive \
+          -archivePath "$ARCHIVE" \
+          -exportOptionsPlist "$options" \
+          -exportPath build/export \
+          -allowProvisioningUpdates \
+          -authenticationKeyPath \
+          "$KEY_PATH" \
+          -authenticationKeyID \
+          "$ASC_KEY_ID" \
+          -authenticationKeyIssuerID \
+          "$ASC_ISSUER_ID"
+
+    - name: Check entitlements
+      run: |
+        unzip -q build/export/*.ipa \
+          -d build/ipa
+        .ci/.github/scripts/entitlements.sh \
+          "build/ipa/$APP" \
+          Development
+
+        codesign -d --entitlements - \
+          --xml "build/ipa/$APP" \
+          > build/signed.plist
+        asset=$(python3 \
+          .ci/.github/scripts/schema.py)
+        cp build/export/*.ipa "build/$asset"
+        echo "ASSET=$asset" >> "$GITHUB_ENV"
+
+    - name: Publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag=schema-install
+        if gh release view "$tag"; then
+          gh release delete "$tag" --yes \
+            --cleanup-tag
+        fi
+        gh release create "$tag" \
+          "build/$ASSET" build/schema.json \
+          --prerelease \
+          --target "$GITHUB_SHA" \
+          --title "Schema build" \
+          --notes "Development schema only."
+        repo="${GITHUB_REPOSITORY#*/}"
+        link="${TOOLS%/}/install/$repo"
+        echo "[Install schema app]($link)" \
+          >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Remove API key
+      if: always()
+      run: rm -rf "$RUNNER_TEMP/keys"

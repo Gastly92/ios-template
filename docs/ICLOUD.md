@@ -141,7 +141,7 @@ Testing") build can:
    install only on registered devices,
    and iPhones don't show their UDID.
    Use the template's
-   [UDID tool](https://github.com/Gastly92/ios-template/tree/main/tools/udid)
+   [UDID tool](https://github.com/Gastly92/ios-template/tree/main/tools/worker)
    in Safari.
 3. A workflow builds it ad hoc for
    Development with

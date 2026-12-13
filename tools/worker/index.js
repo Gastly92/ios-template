@@ -1,3 +1,5 @@
+import { install, links } from "./install.js";
+
 const privacy = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
@@ -71,7 +73,7 @@ const result = `<h1>Device ID</h1>
 <p><code id="udid"></code></p>
 <button hidden>Copy UDID</button>
 <p id="status">No device ID received.
-  <a href="/">Try again</a></p>
+  <a href="/udid">Try again</a></p>
 <p>If the profile remains, remove it in
   Settings → General → VPN &amp; Device
   Management.</p>
@@ -122,8 +124,16 @@ export default {
       });
     }
     if (request.method === "GET") {
+      if (url.pathname.startsWith("/install/")) {
+        return install(url, page);
+      }
       switch (url.pathname) {
         case "/":
+          return page(`<h1>iPhone tools</h1>
+<p><a href="/udid">Find your UDID</a></p>
+<h2>CloudKit schema builds</h2>
+${links}`);
+        case "/udid":
           return page(`<h1>Find your UDID</h1>
 <p>Open this page in Safari on your iPhone.
   The unsigned profile asks iOS to send

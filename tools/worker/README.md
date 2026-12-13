@@ -3,7 +3,8 @@
 Open the trusted Worker's HTTPS address in
 Safari on the iPhone you want to register.
 
-1. Tap **Download profile** and allow
+1. Choose **Find your UDID**.
+   Tap **Download profile** and allow
    the download.
 2. In Settings, open **Profile Downloaded**.
    The profile is unsigned. Check the name
@@ -34,14 +35,14 @@ does not verify device ownership.
    GitHub. Grant access to that repo
    if needed.
 2. Set the Worker name to
-   `ios-template-udid`, production branch
-   to `main` and root to `tools/udid`.
+   `ios-template-tools`, production branch
+   to `main` and root to `tools/worker`.
    Use `node --test test.mjs` for build
    and `npx wrangler deploy` for deploy.
    Disable preview branch builds.
 3. Deploy. Under Settings → Build →
    Build watch paths, replace the default
-   include with `tools/udid/*` for
+   include with `tools/worker/*` for
    production. No GitHub secrets needed.
 4. Open the resulting workers.dev address
    on an iPhone. Compare the copied ID
@@ -51,3 +52,34 @@ does not verify device ownership.
 Run `node --test test.mjs` here to test
 with synthetic data. A real iPhone is
 needed to check the Settings handoff.
+
+## Schema builds
+
+Open `/install/one-hundo` in Safari after
+the app publishes a compatible build.
+The install page links to a manifest
+and streams the IPA via this Worker.
+
+To add an app, add its public Gastly92
+repo, title and schema bundle ID to
+`apps` in `install.js`. The app publishes
+a `schema-build` prerelease with two
+files, a uniquely named IPA and
+`schema.json`. For example,
+
+```json
+{
+  "bundle": "com.gastly92.onehundo.schema",
+  "version": "123",
+  "asset": "schema-123-1.ipa"
+}
+```
+
+Use the exported app's CFBundleVersion
+and name its IPA with the GitHub run ID
+and attempt. The Worker accepts only
+the registered bundle and current asset.
+No GitHub token or Apple key belongs in
+the Worker. Anyone can download a public
+release. Only publish builds intended
+for public distribution.

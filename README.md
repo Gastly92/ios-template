@@ -20,7 +20,7 @@ sharing is ported by hand.
 
 ## iPhone tools
 
-[Find your UDID](tools/udid/README.md)
+[Find your UDID](tools/worker/README.md)
 in Safari for ad hoc registration.
 [All tools](tools/README.md) are separate
 from app setup and template releases.

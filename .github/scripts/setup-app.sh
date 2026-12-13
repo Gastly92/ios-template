@@ -64,8 +64,8 @@ git -C .ci -c advice.detachedHead=false \
 # sample's snapshot images go too: CI
 # records the app's own.
 git rm -rq README.md tools/README.md \
-  tools/udid \
-  .github/workflows/udid.yml \
+  tools/worker \
+  .github/workflows/tools.yml \
   .github/scripts/setup-app.sh \
   SampleTests/__Snapshots__
 

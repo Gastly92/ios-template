@@ -63,7 +63,9 @@ git -C .ci -c advice.detachedHead=false \
 # Only the template needs these. The
 # sample's snapshot images go too: CI
 # records the app's own.
-git rm -rq README.md \
+git rm -rq README.md tools/README.md \
+  tools/worker \
+  .github/workflows/tools.yml \
   .github/scripts/setup-app.sh \
   SampleTests/__Snapshots__
 
@@ -80,7 +82,7 @@ done
 
 # Every text file: Sample becomes the app's
 # name, in code, docs and bundle IDs.
-git ls-files -z \
+git ls-files -z -- . ':!.github/scripts' \
   | xargs -0 grep -lIE 'Sample|\.sample' \
   | while IFS= read -r file; do
     sed -i -e "s/Sample/$name/g" \

@@ -139,23 +139,23 @@ Testing") build can:
    deleting it and its data.
 2. Register the iPhone: ad hoc builds
    install only on registered devices,
-   and iPhones don't show their UDID. A
-   tiny web page with a configuration
-   profile service reads it (One Hundo's
-   `tools/udid`, a Cloudflare Worker;
-   Cloudflare's own preview builds ignore
-   watch paths, so preview it from CI
-   instead).
+   and iPhones don't show their UDID.
+   Use the template's
+   [UDID tool](https://github.com/Gastly92/ios-template/tree/main/tools/worker)
+   in Safari.
 3. A workflow builds it ad hoc for
    Development with
    `initializeCloudKitSchema` compiled in
    (it sends a sample of every field, so
    fields still empty are made too),
-   checks it signed for Development, and
-   publishes it as a release. The device
-   page serves it as an `itms-services`
-   install link.
-4. On the phone: install, turn on
+   and checks Development signing.
+   Never publish the IPA publicly. Its
+   embedded profile can list device IDs.
+   Keep it private. Before enabling
+   installation, verify short-lived,
+   scoped access to both the manifest
+   and IPA on an iPhone.
+4. After private installation, turn on
    **Developer Mode** (Settings → Privacy
    & Security; iOS opens ad hoc apps only
    with it, after a restart), open it on

@@ -148,11 +148,14 @@ Testing") build can:
    `initializeCloudKitSchema` compiled in
    (it sends a sample of every field, so
    fields still empty are made too),
-   checks it signed for Development, and
-   publishes it as a release. Host the app's
-   `itms-services` install link and
-   manifest separately from UDID lookup.
-4. On the phone: install, turn on
+   and checks Development signing.
+   Never publish the IPA publicly. Its
+   embedded profile can list device IDs.
+   Keep it private. Before enabling
+   installation, verify short-lived,
+   scoped access to both the manifest
+   and IPA on an iPhone.
+4. After private installation, turn on
    **Developer Mode** (Settings → Privacy
    & Security; iOS opens ad hoc apps only
    with it, after a restart), open it on

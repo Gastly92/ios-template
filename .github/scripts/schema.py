@@ -1,13 +1,11 @@
-"""Check the exported app before publishing
-metadata for the shared install Worker."""
-import json
+"""Validate a runner-local schema app."""
 import os
 from pathlib import Path
 import plistlib
 import re
 
 
-def metadata(info, signed, bundle, run):
+def validate(info, signed, bundle):
     prefix = "com.apple.developer.icloud-"
     key = prefix + "container-environment"
     if signed.get(key) != "Development":
@@ -24,9 +22,6 @@ def metadata(info, signed, bundle, run):
         r"[0-9]+(\.[0-9]+){0,2}", version
     ):
         raise ValueError("Invalid version")
-    return dict(bundle=bundle,
-                version=version,
-                asset=f"schema-{run}.ipa")
 
 
 if __name__ == "__main__":
@@ -34,15 +29,10 @@ if __name__ == "__main__":
     root = Path("build")
     app = root / "ipa" / env["APP"]
     signed = root / "signed.plist"
-    run = env["GITHUB_RUN_ID"] + "-" + (
-        env["GITHUB_RUN_ATTEMPT"])
-    data = metadata(
+    validate(
         plistlib.loads(
             (app / "Info.plist").read_bytes()
         ),
         plistlib.loads(signed.read_bytes()),
-        env["BUNDLE"], run,
+        env["BUNDLE"],
     )
-    (root / "schema.json").write_text(
-        json.dumps(data))
-    print(data["asset"])

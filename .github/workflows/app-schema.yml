@@ -8,9 +8,6 @@ on:
       title:
         type: string
         required: true
-      tools-url:
-        type: string
-        required: true
     secrets:
       APPLE_TEAM_ID:
         required: true
@@ -22,7 +19,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -37,7 +34,6 @@ jobs:
         ${{ secrets.ASC_ISSUER_ID }}
       BUNDLE: ${{ inputs.bundle }}
       NAME: ${{ inputs.title }}
-      TOOLS: ${{ inputs.tools-url }}
       ENTITLEMENTS: build/schema.entitlements
     steps:
     - uses: actions/checkout@v7
@@ -50,7 +46,6 @@ jobs:
           project.yml)
         [[ "$project" =~ ^[A-Za-z0-9]+$ ]]
         [[ "$BUNDLE" == *.schema ]]
-        [[ "$TOOLS" == https://* ]]
         {
           echo "PROJECT=$project"
           echo "APP=Payload/$project.app"
@@ -227,31 +222,13 @@ jobs:
         codesign -d --entitlements - \
           --xml "build/ipa/$APP" \
           > build/signed.plist
-        asset=$(python3 \
-          .ci/.github/scripts/schema.py)
-        cp build/export/*.ipa "build/$asset"
-        echo "ASSET=$asset" >> "$GITHUB_ENV"
-
-    - name: Publish
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        tag=schema-install
-        if gh release view "$tag"; then
-          gh release delete "$tag" --yes \
-            --cleanup-tag
-        fi
-        gh release create "$tag" \
-          "build/$ASSET" build/schema.json \
-          --prerelease \
-          --target "$GITHUB_SHA" \
-          --title "Schema build" \
-          --notes "Development schema only."
-        repo="${GITHUB_REPOSITORY#*/}"
-        link="${TOOLS%/}/install/$repo"
-        echo "[Install schema app]($link)" \
+        python3 .ci/.github/scripts/schema.py
+        echo "Verified. No IPA published." \
           >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Remove API key
+    - name: Remove signing files and builds
       if: always()
-      run: rm -rf "$RUNNER_TEMP/keys"
+      run: |
+        rm -rf "$RUNNER_TEMP/keys" \
+          build/export build/ipa \
+          build/*.xcarchive

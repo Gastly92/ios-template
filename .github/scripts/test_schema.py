@@ -1,6 +1,6 @@
 import unittest
 
-from schema import metadata
+from schema import validate
 
 BUNDLE = "org.example.app.schema"
 INFO = dict(CFBundleVersion="42",
@@ -13,11 +13,15 @@ SIGNED = {ENV: "Development",
 
 
 class Schema(unittest.TestCase):
-    def test_release(self):
-        self.assertEqual(metadata(
-            INFO, SIGNED, BUNDLE, "12-1"
-        ), dict(bundle=BUNDLE, version="42",
-                asset="schema-12-1.ipa"))
+    def test_valid(self):
+        validate(INFO, SIGNED, BUNDLE)
+
+    def test_invalid_version(self):
+        with self.assertRaises(ValueError):
+            validate(
+                dict(INFO,
+                     CFBundleVersion=""),
+                SIGNED, BUNDLE)
 
     def test_wrong_environment(self):
         for signed in [
@@ -26,11 +30,11 @@ class Schema(unittest.TestCase):
         ]:
             with self.assertRaises(
                 ValueError):
-                metadata(INFO, signed,
-                         BUNDLE, "12-1")
+                validate(INFO, signed,
+                         BUNDLE)
 
     def test_wrong_app(self):
         with self.assertRaises(
                 ValueError):
-            metadata(INFO, SIGNED,
-                     "other.schema", "12-1")
+            validate(INFO, SIGNED,
+                     "other.schema")

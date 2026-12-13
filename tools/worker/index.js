@@ -1,5 +1,3 @@
-import { install, links } from "./install.js";
-
 const privacy = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
@@ -124,15 +122,10 @@ export default {
       });
     }
     if (request.method === "GET") {
-      if (url.pathname.startsWith("/install/")) {
-        return install(url, page);
-      }
       switch (url.pathname) {
         case "/":
           return page(`<h1>iPhone tools</h1>
-<p><a href="/udid">Find your UDID</a></p>
-<h2>CloudKit schema builds</h2>
-${links}`);
+<p><a href="/udid">Find your UDID</a></p>`);
         case "/udid":
           return page(`<h1>Find your UDID</h1>
 <p>Open this page in Safari on your iPhone.

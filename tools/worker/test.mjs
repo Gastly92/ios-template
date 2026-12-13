@@ -58,79 +58,28 @@ test("reject bad replies", async () => {
     404);
 });
 
-test("no unscoped installer", async () => {
+test("directory offers UDID only", async () => {
+  const home = await (await get("/")).text();
+  assert.ok(home.includes('href="/udid"'));
+  assert.doesNotMatch(home, /install|ipa/i);
+});
+
+test("no installer or proxy", async (t) => {
+  const upstream = t.mock.method(
+    globalThis, "fetch",
+    async () => new Response("unexpected"),
+  );
+  const app = "/install/one-hundo";
   for (const path of [
     "/install", "/manifest.plist", "/app.ipa",
+    app, app + "/manifest.plist",
+    app + "/schema-123-1.ipa",
+    app + "/schema.json",
   ]) {
-    assert.equal((await get(path)).status,
-      404);
-  }
-});
-
-const route = "/install/one-hundo";
-const plist = route + "/manifest.plist";
-const asset = "schema-123-1.ipa";
-const meta = {
-  bundle: "com.gastly92.onehundo.schema",
-  version: "1.2.3",
-  asset,
-};
-
-test("directory and install link", async () => {
-  const home = await (await get("/")).text();
-  assert.ok(home.includes(route));
-  assert.ok(home.includes('href="/udid"'));
-  const html = await (await get(route)).text();
-  assert.ok(html.includes(
-    encodeURIComponent("https://w.dev" + plist),
-  ));
-});
-
-test("serve a matching build", async (t) => {
-  const root = "https://github.com/Gastly92/" +
-    "one-hundo/releases/download/schema-install/";
-  t.mock.method(globalThis, "fetch", async url => {
-    if (url === root + "schema.json") {
-      return Response.json(meta);
+    for (const method of ["GET", "HEAD"]) {
+      const res = await get(path, { method });
+      assert.equal(res.status, 404);
     }
-    assert.equal(url, root + asset);
-    return new Response("IPA");
-  });
-  const xml = await (await get(plist)).text();
-  assert.ok(xml.includes(meta.bundle));
-  assert.ok(xml.includes(meta.version));
-  assert.ok(xml.includes(
-    "https://w.dev" + route + "/" + asset,
-  ));
-  const res = await get(route + "/" + asset);
-  assert.equal(await res.text(), "IPA");
-  const stale = await get(route + "/schema-1-1.ipa");
-  assert.equal(stale.status, 503);
-});
-
-test("reject unknown sources", async (t) => {
-  const f = t.mock.method(globalThis, "fetch",
-    async () => new Response("bad"));
-  for (const path of [
-    "/install/other/manifest.plist",
-    route + "/other.ipa", route + "/a/b",
-  ]) {
-    assert.equal((await get(path)).status, 404);
   }
-  assert.equal(f.mock.callCount(), 0);
-});
-
-test("reject bad release data", async (t) => {
-  for (const change of [
-    { bundle: "other" }, { version: "<x>" },
-    { asset: "https://other.example/x.ipa" },
-    null,
-  ]) {
-    const mock = t.mock.method(globalThis,
-      "fetch", async () => change ?
-        Response.json({ ...meta, ...change }) :
-        new Response(null, { status: 404 }));
-    assert.equal((await get(plist)).status, 503);
-    mock.mock.restore();
-  }
+  assert.equal(upstream.mock.callCount(), 0);
 });

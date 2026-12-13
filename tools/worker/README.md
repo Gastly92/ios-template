@@ -53,33 +53,12 @@ Run `node --test test.mjs` here to test
 with synthetic data. A real iPhone is
 needed to check the Settings handoff.
 
-## Schema builds
+## Privacy boundary
 
-Open `/install/one-hundo` in Safari after
-the app publishes a compatible build.
-The install page links to a manifest
-and streams the IPA via this Worker.
-
-To add an app, add its public Gastly92
-repo, title and schema bundle ID to
-`apps` in `install.js`. The app publishes
-a `schema-install` prerelease with two
-files, a uniquely named IPA and
-`schema.json`. For example,
-
-```json
-{
-  "bundle": "com.gastly92.onehundo.schema",
-  "version": "123",
-  "asset": "schema-123-1.ipa"
-}
-```
-
-Use the exported app's CFBundleVersion
-and name its IPA with the GitHub run ID
-and attempt. The Worker accepts only
-the registered bundle and current asset.
-No GitHub token or Apple key belongs in
-the Worker. Anyone can download a public
-release. Only publish builds intended
-for public distribution.
+This public Worker never serves ad hoc
+builds. A signed IPA can contain device
+IDs in its provisioning profile. Keep
+those files private. Before adding an
+installer, verify short-lived, scoped
+access to both the manifest and IPA
+on an iPhone.

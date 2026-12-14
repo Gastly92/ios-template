@@ -64,7 +64,7 @@ test("directory offers UDID only", async () => {
   assert.doesNotMatch(home, /install|ipa/i);
 });
 
-test("no installer or proxy", async (t) => {
+test("no public downloads or proxy", async (t) => {
   const upstream = t.mock.method(
     globalThis, "fetch",
     async () => new Response("unexpected"),
@@ -83,3 +83,71 @@ test("no installer or proxy", async (t) => {
   }
   assert.equal(upstream.mock.callCount(), 0);
 });
+
+import { install } from "./schema.js";
+import vm from "node:vm";
+
+const now = Date.UTC(2026, 11, 14);
+const ticket =
+  "https://" + "a".repeat(32) +
+  ".r2.cloudflarestorage.com/builds/" +
+  "b".repeat(32) + "/manifest.plist" +
+  "?X-Amz-Date=20261214T000000Z" +
+  "&X-Amz-Expires=900" +
+  "&X-Amz-Credential=id%2Fauto" +
+  "&X-Amz-Signature=" + "c".repeat(64);
+
+test("one nested iOS URL", () => {
+  const { href } = install(ticket, now);
+  const url = new URL(href);
+  assert.equal(url.protocol,
+    "itms-services:");
+  const params = url.searchParams;
+  assert.equal(params.get("action"),
+    "download-manifest");
+  assert.equal(params.get("url"), ticket);
+  assert.throws(() =>
+    install(ticket, now + 900000), /Expired/);
+  for (const bad of [
+    "garbage", ticket.split("?")[0],
+    ticket.replace("https", "http"),
+    ticket.replace(".com", ".com.bad"),
+    ticket.replace("900", "901"),
+    ticket.replace("manifest.plist", "x"),
+  ]) {
+    assert.throws(() => install(bad, now));
+  }
+});
+
+test("local file picker clears old links",
+  async () => {
+    const page = await get("/schema");
+    assert.match(page.headers.get(
+      "content-security-policy"),
+      /default-src 'none'/);
+    const html = await page.text();
+    const script = html.split("<script>")[1]
+      .split("</script>")[0];
+    const file = {};
+    const link = {};
+    const elements = { file, link, note: {} };
+    vm.runInNewContext(script, {
+      URL, Date: class extends Date {
+        static now() { return now; }
+      },
+      document: {
+        getElementById: id => elements[id],
+      },
+    });
+    link.removeAttribute = () => {
+      delete link.href;
+    };
+    file.files = [{ text: () => ticket }];
+    await file.onchange();
+    assert.equal(link.href,
+      install(ticket, now).href);
+    file.files = [{ text: () => "bad" }];
+    await file.onchange();
+    assert.equal(link.hidden, true);
+    assert.equal(link.href, undefined);
+  });

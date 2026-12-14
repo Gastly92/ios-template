@@ -1,0 +1,41 @@
+#if CLOUDKIT_SCHEMA
+import CoreData
+import SwiftData
+
+/// Call off the main thread, only in the
+/// separate Development schema build.
+enum CloudKitSchema {
+  enum Failure: Error {
+    case invalidModel
+  }
+
+  static func upload(
+    models: [any PersistentModel.Type]
+  ) throws {
+    let url = URL.temporaryDirectory
+      .appending(path: "schema.store")
+    let store = NSPersistentStoreDescription(
+      url: url
+    )
+    store.cloudKitContainerOptions =
+      NSPersistentCloudKitContainerOptions(
+        containerIdentifier: "@CONTAINER@"
+      )
+    store.shouldAddStoreAsynchronously =
+      false
+    guard let model = NSManagedObjectModel
+      .makeManagedObjectModel(for: models)
+    else { throw Failure.invalidModel }
+    let kit = NSPersistentCloudKitContainer(
+      name: "Schema",
+      managedObjectModel: model
+    )
+    kit.persistentStoreDescriptions = [store]
+    kit.loadPersistentStores { _, _ in
+      // Initialization below reports a
+      // store that failed to load.
+    }
+    try kit.initializeCloudKitSchema()
+  }
+}
+#endif

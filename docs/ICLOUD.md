@@ -151,10 +151,9 @@ Testing") build can:
    and checks Development signing.
    Never publish the IPA publicly. Its
    embedded profile can list device IDs.
-   Keep it private. Before enabling
-   installation, verify short-lived,
-   scoped access to both the manifest
-   and IPA on an iPhone.
+   See the [private install test](SCHEMA.md)
+   for short-lived access to the manifest
+   and IPA on a registered iPhone.
 4. After private installation, turn on
    **Developer Mode** (Settings → Privacy
    & Security; iOS opens ad hoc apps only

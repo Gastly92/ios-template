@@ -58,7 +58,17 @@ needed to check the Settings handoff.
 This public Worker never serves ad hoc
 builds. A signed IPA can contain device
 IDs in its provisioning profile. Keep
-those files private. Before adding an
-installer, verify short-lived, scoped
-access to both the manifest and IPA
-on an iPhone.
+those files private.
+
+## Schema file picker
+
+Open `/schema` in Safari after following
+[private delivery](../../docs/SCHEMA.md).
+The page reads a selected install file
+locally and makes an iOS install link.
+It has no R2 binding, login or proxy.
+Only use your own trusted deployment
+and files. The picker checks URL shape,
+not the identity of the file creator.
+The directory still lists only UDID
+while phone verification is pending.

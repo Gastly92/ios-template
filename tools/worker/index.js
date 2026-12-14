@@ -1,3 +1,5 @@
+import { form } from "./schema.js";
+
 const privacy = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
@@ -126,6 +128,19 @@ export default {
         case "/":
           return page(`<h1>iPhone tools</h1>
 <p><a href="/udid">Find your UDID</a></p>`);
+        case "/schema": {
+          const res = page(form);
+          res.headers.set(
+            "content-security-policy",
+            "default-src 'none'; " +
+            "style-src 'unsafe-inline'; " +
+            "script-src 'unsafe-inline'; " +
+            "base-uri 'none'; " +
+            "frame-ancestors 'none'; " +
+            "form-action 'none'",
+          );
+          return res;
+        }
         case "/udid":
           return page(`<h1>Find your UDID</h1>
 <p>Open this page in Safari on your iPhone.

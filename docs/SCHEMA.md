@@ -26,19 +26,23 @@ on a registered iPhone.
    and product must share a name.
 3. In the schema build, disable regular
    sync and call the helper at launch.
-   Use your container and all current
-   model types. For example,
+   Pass all current model types.
 
 ```swift
 #if CLOUDKIT_SCHEMA
 Task.detached(priority: .background) {
   try CloudKitSchema.upload(
-    container: "iCloud.org.example.notes",
     models: [Note.self, Folder.self]
   )
 }
 #endif
 ```
+
+Set `container` in the workflow below to
+the original app's iCloud container ID.
+The workflow embeds that ID in the Swift
+helper and requires an exact match in
+the signed app's list of containers.
 
 The workflow adds the Swift helper to
 the source folder before XcodeGen and
@@ -67,6 +71,7 @@ jobs:
     uses: Gastly92/ios-template/.github/workflows/app-schema.yml@v2.3.0
     with:
       bundle: org.example.notes.schema
+      container: iCloud.org.example.notes
       title: Notes Schema
     secrets:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

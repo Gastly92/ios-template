@@ -5,6 +5,9 @@ on:
       bundle:
         type: string
         required: true
+      container:
+        type: string
+        required: true
       title:
         type: string
         required: true
@@ -32,6 +35,7 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID:
         ${{ secrets.ASC_ISSUER_ID }}
+      CONTAINER: ${{ inputs.container }}
       BUNDLE: ${{ inputs.bundle }}
       NAME: ${{ inputs.title }}
       ENTITLEMENTS: build/schema.entitlements
@@ -111,8 +115,17 @@ jobs:
         src=.ci/.github/scripts
         dst="$PROJECT/CloudKitSchema.swift"
         test ! -e "$dst"
-        cp "$src/CloudKitSchema.swift.in" \
-          "$dst"
+        # Only ID characters may enter
+        # the generated Swift string.
+        pattern='^iCloud[.][A-Za-z0-9.-]+$'
+        if ! [[ "$CONTAINER" =~ $pattern ]]
+        then
+          echo "::error::Invalid container"
+          exit 1
+        fi
+        sed "s/@CONTAINER@/$CONTAINER/" \
+          "$src/CloudKitSchema.swift.in" \
+          > "$dst"
         xcodegen generate
 
     - name: Write API key

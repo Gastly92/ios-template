@@ -5,14 +5,18 @@ import plistlib
 import re
 
 
-def validate(info, signed, bundle):
+def validate(info, signed, bundle,
+             container):
     prefix = "com.apple.developer.icloud-"
     key = prefix + "container-environment"
     if signed.get(key) != "Development":
         raise ValueError("Need Development")
     ids = prefix + "container-identifiers"
-    if not signed.get(ids):
-        raise ValueError("Missing container")
+    allowed = signed.get(ids)
+    if (not isinstance(allowed, list)
+            or container not in allowed):
+        raise ValueError(
+            f"Missing container {container}")
     if not bundle.endswith(".schema") or (
         info["CFBundleIdentifier"] != bundle
     ):
@@ -34,5 +38,5 @@ if __name__ == "__main__":
             (app / "Info.plist").read_bytes()
         ),
         plistlib.loads(signed.read_bytes()),
-        env["BUNDLE"],
+        env["BUNDLE"], env["CONTAINER"],
     )

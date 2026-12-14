@@ -10,7 +10,6 @@ enum CloudKitSchema {
   }
 
   static func upload(
-    container: String,
     models: [any PersistentModel.Type]
   ) throws {
     let url = URL.temporaryDirectory
@@ -20,7 +19,7 @@ enum CloudKitSchema {
     )
     store.cloudKitContainerOptions =
       NSPersistentCloudKitContainerOptions(
-        containerIdentifier: container
+        containerIdentifier: "@CONTAINER@"
       )
     store.shouldAddStoreAsynchronously =
       false

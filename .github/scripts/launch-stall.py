@@ -11,9 +11,11 @@ other error. Two stalls count:
 
 - "does not have a process ID": XCTest
   waited for the app, which never started.
-  Only while no UI test has passed: once
-  the app has launched, a later launch
-  failure is the app's.
+  Only retry if each such test first
+  reported the stall before any UI test
+  passed. Later passes and repeated
+  errors in the summary don't disqualify
+  an earlier stall.
 - "Failed to terminate <app>:<pid>:
   Failed to terminate <app>:0", the whole
   message, in a UI test: closing the
@@ -31,7 +33,9 @@ retry's green run would hide it).
 import re
 import sys
 
-NOPID = "does not have a process ID"
+NOPID = re.compile(
+    r"Application '[^'\r\n]+' "
+    r"does not have a process ID")
 KILL = re.compile(
     r"Failed to terminate ([\w.-]+):\d+: "
     r"Failed to terminate \1:0")
@@ -44,31 +48,38 @@ ERROR = re.compile(
 def kind(test, why, ui):
     """ "nopid", "kill", or None for any
     other error."""
-    if NOPID in why:
+    if not test.startswith(ui + "."):
+        return None
+    if NOPID.fullmatch(why.strip()):
         return "nopid"
-    if (test.startswith(ui + ".")
-            and KILL.fullmatch(why.strip())):
+    if KILL.fullmatch(why.strip()):
         return "kill"
     return None
 
 
 def stalled(log, ui):
     failed = set(FAILED.findall(log))
-    errors = [(t, kind(t, why, ui))
-              for t, why
-              in ERROR.findall(log)]
-    nopid = {t for t, k in errors
-             if k == "nopid"}
-    kill = {t for t, k in errors
-            if k == "kill"}
-    other = [t for t, k in errors if not k]
     passed = re.search(
         rf"Test Case '-\[{re.escape(ui)}\."
         r"\S+ \S+\]' passed", log)
+    retryable = set()
+    nopid = {}
+    for error in ERROR.finditer(log):
+        test, why = error.groups()
+        reason = kind(test, why, ui)
+        if reason is None:
+            return False
+        retryable.add(test)
+        if reason == "nopid":
+            # XCTest repeats errors in its
+            # summary after later tests.
+            nopid.setdefault(
+                test, error.start())
     return (bool(failed)
-            and failed == nopid | kill
-            and not other
-            and not (nopid and passed))
+            and failed == retryable
+            and not (passed and any(
+                pos > passed.start()
+                for pos in nopid.values())))
 
 
 def main():

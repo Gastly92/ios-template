@@ -65,6 +65,49 @@ class Stalled(unittest.TestCase):
     def test_unit_failure_and_stall(self):
         self.check(UNIT_BAD + STALL, False)
 
+    def test_less_money_first_launch(self):
+        # Main run 49440901009: the overview
+        # did not launch; widgets passed.
+        # The failed case is echoed later.
+        first = STALL.replace(
+            "ListTests testOpens",
+            "OverviewTests "
+            "testSampleAccounts")
+        log = (
+            UNIT_OK + first + "".join(
+                "Test Case '-[SampleUITests."
+                f"WidgetTests {test}]"
+                "' passed "
+                "(17.2 seconds).\n"
+                for test in (
+                    "testOverviewOpensWidgetSettings",
+                    "testRetryKeepsReportingFailure",
+                    "testSamplePurchaseShowsInPreview",
+                )
+            )
+        )
+        self.check(log + first, True)
+
+    def test_two_distinct_stalls(self):
+        later = STALL.replace(
+            "testOpens", "testRefreshes")
+        self.check(
+            STALL + later + UI_OK, True)
+        self.check(
+            STALL + UI_OK + later, False)
+
+    def test_assertion_quoting_no_pid(self):
+        quoted = STALL.replace(
+            "Application ",
+            "XCTAssertTrue failed - "
+            "Application ")
+        self.check(quoted, False)
+
+    def test_no_pid_outside_ui(self):
+        unit = STALL.replace(
+            "SampleUITests", "SampleTests")
+        self.check(unit, False)
+
     def test_stall_after_a_ui_pass(self):
         self.check(UI_OK + STALL, False)
 

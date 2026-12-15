@@ -105,3 +105,38 @@ class Delivery(unittest.TestCase):
         self.assertEqual(
             calls[-1].args[1],
             calls[0].args[2])
+
+    def test_probe_cleanup(self):
+        store = Mock()
+        store.put.side_effect = ValueError()
+        with self.assertRaises(ValueError):
+            deliver.probe(store)
+        store.rollback.assert_called_once()
+
+    @patch('builtins.print')
+    def test_safe_failure(self, log):
+        failure = deliver.subprocess
+        error = failure.CalledProcessError(
+            1, ['hidden'],
+            stderr=b'AccessDenied hidden')
+        deliver.report(error)
+        calls = str(log.call_args_list)
+        self.assertIn('AccessDenied', calls)
+        self.assertNotIn('hidden', calls)
+
+    @patch('deliver.http.client.'
+           'HTTPSConnection')
+    def test_missing_auth(self, connect):
+        get = connect.return_value
+        for status in (400, 206):
+            get.getresponse.side_effect = [
+                Mock(status=400),
+                Mock(status=status)]
+            url = 'https://example/obj?sig=x'
+            if status == 400:
+                with self.assertRaises(
+                    ValueError
+                ):
+                    deliver.check(url)
+            else:
+                deliver.check(url)

@@ -47,7 +47,10 @@ def check(url):
     # unsigned case. Never follow redirects.
     parts = urlsplit(url)
     for query, expected in [
-        ('', {401, 403, 404}),
+        # Missing auth can be Bad Request.
+        # Require the same GET to succeed
+        # with its signature below.
+        ('', {400, 401, 403, 404}),
         ('?' + parts.query, {200, 206}),
     ]:
         conn = http.client.HTTPSConnection(
@@ -58,6 +61,9 @@ def check(url):
                 headers={'Range':'bytes=0-0'}
             )
             res = conn.getresponse()
+            mode = ('signed' if query
+                    else 'anonymous')
+            print(f'{mode} GET {res.status}')
             if res.status not in expected:
                 raise ValueError()
             if query and not res.read(1):
@@ -91,6 +97,7 @@ class Store:
     def cli(self, *args, body=None):
         # Capture even failures. A diagnostic
         # can contain a signed URL.
+        print('R2', args[0])
         return subprocess.run(
             ['aws', '--region', 'auto',
              '--endpoint-url', self.host,
@@ -117,6 +124,7 @@ class Store:
             base + key + '?'
         ):
             raise ValueError()
+        print("Checking access")
         check(url)
         return url
 
@@ -148,6 +156,41 @@ def upload(store, ipa, info, name, run):
     return f'install-{run}-'
 
 
+def probe(store):
+    # Test the bucket with harmless data
+    # before sending a signed application.
+    key = secrets.token_hex(16) + '/test'
+    try:
+        store.put(key, b'ok', 'text/plain')
+    finally:
+        store.rollback()
+
+
+def report(error):
+    # Never print exception messages, raw
+    # server responses, URLs or CLI output.
+    print(type(error).__name__)
+    failure = subprocess.CalledProcessError
+    if isinstance(error, failure):
+        print('CLI exit', error.returncode)
+        for code in (
+            'AccessDenied',
+            'InvalidAccessKeyId',
+            'SignatureDoesNotMatch',
+            'NoSuchBucket',
+            'InvalidArgument',
+            'InvalidRequest',
+            'NotImplemented',
+            'SSL validation failed',
+            'RequestTimeTooSkewed',
+        ):
+            if code.encode() in (
+                error.stderr or b''
+            ):
+                print('R2 error', code)
+                break
+
+
 def main():
     app = Path('build/ipa') / ENV['APP']
     info = plistlib.loads(
@@ -171,8 +214,12 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
-    except Exception:
+        if sys.argv[1:] == ['--probe']:
+            probe(Store())
+        else:
+            main()
+    except Exception as error:
+        report(error)
         sys.exit('Private delivery failed. '
                  'Check R2 settings and '
                  'remove partial uploads.')

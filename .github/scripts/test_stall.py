@@ -36,6 +36,20 @@ STALL = (
     "Test Case '-[SampleUITests.ListTests "
     "testOpens]' failed (150.8 seconds).\n")
 
+# Less Money #13, run 49632986784:
+# Xcode reports a launch timeout before
+# widget UI tests pass. App/path shortened.
+TIMEOUT = (
+    "/x/App.swift:28: error: "
+    "-[SampleUITests.ListTests testOpens] : "
+    "Failed to launch <XCUIApplicationImpl: "
+    "0x108646900 com.gastly92.sample at "
+    "/x/Debug-iphonesimulator/Sample.app> "
+    "via Xcode: Timed out while launching "
+    "application via Xcode.\n"
+    "Test Case '-[SampleUITests.ListTests "
+    "testOpens]' failed (231.626 seconds).\n")
+
 # Closing the previous test's app hung, as
 # a gastly92/one-very-last-story run logged
 # it (PR #14).
@@ -110,6 +124,36 @@ class Stalled(unittest.TestCase):
 
     def test_stall_after_a_ui_pass(self):
         self.check(UI_OK + STALL, False)
+
+    def test_timeout_before_first_ui_pass(self):
+        self.check(
+            UNIT_OK + TIMEOUT + UI_OK + TIMEOUT,
+            True)
+
+    def test_timeout_after_first_ui_pass(self):
+        self.check(UI_OK + TIMEOUT, False)
+
+    def test_timeout_with_unit_failure(self):
+        self.check(UNIT_BAD + TIMEOUT, False)
+
+    def test_timeout_outside_ui(self):
+        unit = TIMEOUT.replace(
+            "SampleUITests", "SampleTests")
+        self.check(unit, False)
+
+    def test_assertion_quoting_timeout(self):
+        quoted = TIMEOUT.replace(
+            "Failed to launch",
+            "XCTAssertTrue failed - "
+            "Failed to launch")
+        self.check(quoted, False)
+
+    def test_unrecognized_launch_failure(self):
+        other = TIMEOUT.replace(
+            "Timed out while launching "
+            "application via Xcode.",
+            "Debugger could not attach.")
+        self.check(other, False)
 
     def test_failed_without_the_stall(self):
         crash = (

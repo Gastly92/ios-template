@@ -7,10 +7,11 @@ it once more:
 
 Exits 0 only when every failed test failed
 with a launch stall and no test has any
-other error. Two stalls count:
+other error. The recognized stalls are:
 
-- "does not have a process ID": XCTest
-  waited for the app, which never started.
+- A missing process ID or Xcode's exact
+  XCUIApplicationImpl launch timeout:
+  XCTest waited for the app to launch.
   Only retry if each such test first
   reported the stall before any UI test
   passed. Later passes and repeated
@@ -36,6 +37,12 @@ import sys
 NOPID = re.compile(
     r"Application '[^'\r\n]+' "
     r"does not have a process ID")
+XCODE_TIMEOUT = re.compile(
+    r"Failed to launch <XCUIApplicationImpl: "
+    r"0x[0-9a-fA-F]+ [\w.-]+ at "
+    r"[^<>\r\n]+\.app> via Xcode: "
+    r"Timed out while launching "
+    r"application via Xcode\.")
 KILL = re.compile(
     r"Failed to terminate ([\w.-]+):\d+: "
     r"Failed to terminate \1:0")
@@ -46,13 +53,15 @@ ERROR = re.compile(
 
 
 def kind(test, why, ui):
-    """ "nopid", "kill", or None for any
+    """ "launch", "kill", or None for any
     other error."""
     if not test.startswith(ui + "."):
         return None
-    if NOPID.fullmatch(why.strip()):
-        return "nopid"
-    if KILL.fullmatch(why.strip()):
+    why = why.strip()
+    if NOPID.fullmatch(why) or \
+            XCODE_TIMEOUT.fullmatch(why):
+        return "launch"
+    if KILL.fullmatch(why):
         return "kill"
     return None
 
@@ -63,23 +72,23 @@ def stalled(log, ui):
         rf"Test Case '-\[{re.escape(ui)}\."
         r"\S+ \S+\]' passed", log)
     retryable = set()
-    nopid = {}
+    launches = {}
     for error in ERROR.finditer(log):
         test, why = error.groups()
         reason = kind(test, why, ui)
         if reason is None:
             return False
         retryable.add(test)
-        if reason == "nopid":
+        if reason == "launch":
             # XCTest repeats errors in its
             # summary after later tests.
-            nopid.setdefault(
+            launches.setdefault(
                 test, error.start())
     return (bool(failed)
             and failed == retryable
             and not (passed and any(
                 pos > passed.start()
-                for pos in nopid.values())))
+                for pos in launches.values())))
 
 
 def main():

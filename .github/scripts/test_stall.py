@@ -48,7 +48,8 @@ TIMEOUT = (
     "via Xcode: Timed out while launching "
     "application via Xcode.\n"
     "Test Case '-[SampleUITests.ListTests "
-    "testOpens]' failed (231.626 seconds).\n")
+    "testOpens]' failed "
+    "(231.626 seconds).\n")
 
 # Closing the previous test's app hung, as
 # a gastly92/one-very-last-story run logged
@@ -125,12 +126,13 @@ class Stalled(unittest.TestCase):
     def test_stall_after_a_ui_pass(self):
         self.check(UI_OK + STALL, False)
 
-    def test_timeout_before_first_ui_pass(self):
+    def test_timeout_before_ui_pass(self):
         self.check(
-            UNIT_OK + TIMEOUT + UI_OK + TIMEOUT,
+            UNIT_OK + TIMEOUT + UI_OK
+            + TIMEOUT,
             True)
 
-    def test_timeout_after_first_ui_pass(self):
+    def test_timeout_after_ui_pass(self):
         self.check(UI_OK + TIMEOUT, False)
 
     def test_timeout_with_unit_failure(self):
@@ -148,7 +150,7 @@ class Stalled(unittest.TestCase):
             "Failed to launch")
         self.check(quoted, False)
 
-    def test_unrecognized_launch_failure(self):
+    def test_other_launch_error(self):
         other = TIMEOUT.replace(
             "Timed out while launching "
             "application via Xcode.",

@@ -38,7 +38,8 @@ NOPID = re.compile(
     r"Application '[^'\r\n]+' "
     r"does not have a process ID")
 XCODE_TIMEOUT = re.compile(
-    r"Failed to launch <XCUIApplicationImpl: "
+    r"Failed to launch "
+    r"<XCUIApplicationImpl: "
     r"0x[0-9a-fA-F]+ [\w.-]+ at "
     r"[^<>\r\n]+\.app> via Xcode: "
     r"Timed out while launching "
@@ -72,7 +73,7 @@ def stalled(log, ui):
         rf"Test Case '-\[{re.escape(ui)}\."
         r"\S+ \S+\]' passed", log)
     retryable = set()
-    launches = {}
+    first = {}
     for error in ERROR.finditer(log):
         test, why = error.groups()
         reason = kind(test, why, ui)
@@ -82,13 +83,13 @@ def stalled(log, ui):
         if reason == "launch":
             # XCTest repeats errors in its
             # summary after later tests.
-            launches.setdefault(
+            first.setdefault(
                 test, error.start())
     return (bool(failed)
             and failed == retryable
             and not (passed and any(
                 pos > passed.start()
-                for pos in launches.values())))
+                for pos in first.values())))
 
 
 def main():

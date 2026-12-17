@@ -380,13 +380,14 @@ run
 # find a device"), before those tests run.
 # Or the shard's first app launch never
 # happens: XCTest waits about 150 s, then
-# says the app has no process ID, while
-# later launches in the same run work. Or
+# reports no process ID or an Xcode
+# launch timeout, while later launches
+# in the same run work. Or
 # closing the previous test's app before a
 # launch hangs for a minute ("Failed to
 # terminate", often pid 0). launch-stall.py
 # says when stalls were the shard's only
-# failures (a missing process ID only
+# failures (a launch failure only
 # before any UI test passed). Only then,
 # run the shard once more (on a freshly
 # picked, booted simulator if it dropped
@@ -405,9 +406,10 @@ if [ "$status" -ne 0 ]; then
   elif "$(dirname "$0")/launch-stall.py" \
     "$log" "$ui"; then
     echo "::warning::An app launch" \
-      "stalled (no process ID, or the" \
-      "last app wouldn't close) and" \
-      "nothing else failed; running the" \
+      "stalled (no process ID, Xcode" \
+      "launch timeout, or the last app" \
+      "wouldn't close) and nothing" \
+      "else failed; running the" \
       "$shard tests once more."
     echo "App launch stalled ($shard)" \
       >> "$summary"

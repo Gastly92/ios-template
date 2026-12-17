@@ -355,10 +355,11 @@ uploading) runs in CI.
   Likewise `run-tests.sh` runs a shard
   once more only when the UI test runner
   failed to start and no UI test ran,
-  the app never launched ("does not have
-  a process ID") before any UI test
-  passed, or closing the last test's app
-  hung ("Failed to terminate", pid 0),
+  the app never launched before any UI
+  test passed ("does not have a process
+  ID" or the exact Xcode app-launch
+  timeout), or closing the last test's
+  app hung ("Failed to terminate", pid 0),
   and nothing else failed
   (`launch-stall.py`), or the simulator
   dropped out

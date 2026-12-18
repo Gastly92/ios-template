@@ -33,6 +33,24 @@ if [ -e "$dest" ] || [ ! -f "$audit" ] ||
   echo "Check setup files before import." >&2
   exit 1
 fi
+slug=$(sed -E 's#^.*[/:]([^/]+/[^/]+)$#\1#' \
+  <<<"${origin%.git}")
+shift
+import=false
+if [ "${1:-}" = --import ]; then
+  import=true
+  shift
+  # HEAD is the unchanged import commit.
+  git rev-parse --verify HEAD^ >/dev/null
+fi
+for arg in "$@"; do
+  case "$arg" in
+    --pr*) echo "Preflight first"; exit 1 ;;
+  esac
+done
+# Stop before mutating the checkout so a
+# failed preflight can be rerun in place.
+python3 .github/bootstrap.py "$slug" "$@"
 lower=$(tr '[:upper:]' '[:lower:]' \
   <<<"$name")
 
@@ -112,8 +130,6 @@ An iPhone app. See AGENTS.md.
 MD
 
 # The pages link to this repo's issues.
-slug=$(sed -E 's#^.*[/:]([^/]+/[^/]+)$#\1#' \
-  <<<"${origin%.git}")
 sed -i "s#gastly92/ios-template#$slug#g" \
   site/*.html
 sed -i "s#OWNER/REPO#$slug#g" \
@@ -195,6 +211,41 @@ ln -sfn ../.ci/.github/scripts \
 # bump alone must not change the checks
 # required of existing apps.
 git mv "$audit" "$dest"
+commit=$(git -C .ci rev-parse HEAD)
+if $import; then
+  # Keep the app's notes verbatim, even
+  # when they mention Sample. Combine
+  # instructions at shared entry points.
+  while IFS= read -r -d '' path; do
+    case "$path" in
+      AGENTS.md|CLAUDE.md|README.md)
+        printf '\n' >> "$path"
+        git show "HEAD^:$path" >> "$path"
+        ;;
+      docs/NEW-APP.md|docs/SNAPSHOT-APP.md)
+        echo "Preserved $path in docs/prior"
+        mkdir -p docs/prior
+        prior="docs/prior/${path##*/}"
+        git show "HEAD^:$path" > "$prior"
+        ;;
+      *)
+        git restore --source=HEAD^ -- "$path"
+        ;;
+    esac
+  done < <(git ls-tree -rz --name-only \
+    HEAD^ | grep -zE '\.md$')
+fi
+cat >> README.md <<MD
+
+## Setup checkpoints
+Template CI pin: $tag
+$commit
+
+See docs/NEW-APP.md step 3 for preflight,
+current-head verification and the Pages
+check after merge. Green CI alone cannot
+establish repository readiness.
+MD
 git add -A
 
 # The template's lines fit a name of up to
@@ -211,16 +262,8 @@ if ! python3 "$lines"; then
     "were before the rewrap." >&2
 fi
 echo "Renamed to $name. Setup incomplete."
-commit=$(git -C .ci rev-parse HEAD)
 echo "CI pin: $tag $commit"
-echo "Read docs/NEW-APP.md step 3 now."
-echo "https://github.com/settings/installations"
-echo "https://github.com/$slug/settings/secrets/actions/new"
-# No secrets here. A first PR must run to
-# authenticate and register both checks.
-if ! python3 .github/repository.py "$slug"
-then
-  echo "Check settings before pushing."
-fi
-echo "After CI, protect main and rerun"
-echo "Repository setup before sign-off."
+echo "See docs/NEW-APP.md step 3."
+echo "After CI: python3" \
+  ".github/bootstrap.py $slug --pr NUMBER"
+echo "Verify Pages after merge."

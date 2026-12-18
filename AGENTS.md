@@ -112,7 +112,13 @@ uploading) runs in CI.
 ## Repository setup
 For a template copy or an import into
 an existing repo, follow docs/NEW-APP.md
-step 3 before push and after CI. Check
+step 3. Use setup-app.sh with --import
+immediately after an import commit.
+Stop before push on a failed preflight.
+Use .github/bootstrap.py for preview,
+approved apply, current-head --pr checks
+and --published after merge. Give the
+tag, SHA, run and both page links. Check
 the snapshot app separately from both
 secrets. Gastly92 already covers future
 repos. Check both merge settings, Pages

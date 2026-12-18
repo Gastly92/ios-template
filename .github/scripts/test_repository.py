@@ -9,6 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import repository as setup
+import bootstrap
 sys.path.pop(0)
 
 REPO = "Gastly92/quest"
@@ -141,20 +142,6 @@ class Setup(unittest.TestCase):
     self.check(env={**ENV,
                     "INSTALLATION": ""})
 
-  def test_only_explicit_flags(self):
-    flag = "--enable-merge-settings"
-    self.info["allow_auto_merge"] = False
-    with self.assertRaises(SystemExit):
-      self.check(flag, REPO)
-    with self.assertRaises(SystemExit):
-      self.check(flag, "x/y", env={})
-    self.assertFalse(self.writes)
-    # Local runs cannot attest app access.
-    self.check(flag, REPO, env={})
-    self.check(flag, REPO, env={})
-    self.assertEqual(self.writes, [
-      {"allow_auto_merge": True}])
-
   def test_partial_rules(self):
     self.rules[-1]["parameters"] = {}
     self.assertIn("UNVERIFIED", self.check())
@@ -170,3 +157,207 @@ class Setup(unittest.TestCase):
       run.return_value.returncode = 0
       run.return_value.stdout = "null"
       self.assertTrue(setup.api(REPO)[1])
+
+
+class Bootstrap(unittest.TestCase):
+  def setUp(self):
+    self.info = dict(
+      full_name=REPO, default_branch="main",
+      delete_branch_on_merge=True,
+      allow_auto_merge=True, has_pages=True)
+    self.mode = "workflow"
+    self.rules = []
+    self.writes = []
+    self.auth = "success"
+    self.head = "a" * 40
+    self.secrets = [
+      {"name": "SNAPSHOT_APP_ID"},
+      {"name": "SNAPSHOT_APP_KEY"}]
+    self.deny = ""
+    self.checks = True
+    self.args = bootstrap.argparse.Namespace(
+      repo=REPO, approve=None, pr=None,
+      confirm=["installation"])
+
+  def api(self, repo, path="", body=None,
+          method="GET"):
+    self.assertEqual(REPO, repo)
+    if body:
+      change = (method, path, body)
+      self.writes.append(change)
+      if not path:
+        self.info.update(body)
+      elif path == "/pages":
+        self.info["has_pages"] = True
+        self.mode = body["build_type"]
+      elif path == "/rulesets":
+        self.rules.extend(body["rules"])
+      else:
+        self.fail(path)
+      return {}, ""
+    if self.deny:
+      return {}, self.deny
+    if not path:
+      return self.info, ""
+    if path == "/pages":
+      return {"build_type": self.mode}, ""
+    if path.startswith("/actions/secrets"):
+      return dict(
+        total_count=len(self.secrets),
+        secrets=self.secrets), ""
+    if path.startswith("/rules/"):
+      return self.rules, ""
+    if path == "/pulls/1":
+      return dict(
+        state="open", base=dict(ref="main"),
+        head=dict(sha=self.head,
+                  repo=self.info)), ""
+    if "/check-runs?" in path:
+      url = (
+        "https://github.com/o/r/actions/runs/1/job/2")
+      return dict(check_runs=[
+        dict(name=n, head_sha=self.head,
+             app=dict(id=15368),
+             conclusion="success",
+             details_url=url)
+        for n in ["CI Gate",
+                  "Verify repository setup"]
+      ]), ""
+    if "/statuses?" in path:
+      bot = "github-actions[bot]"
+      return [
+        dict(state="success",
+             context="Snapshots",
+             creator=dict(login=bot))
+      ] if self.checks else [], ""
+    if path == "/actions/jobs/2":
+      name = "Authenticate snapshot app"
+      return dict(head_sha=self.head, steps=[
+        dict(name=name, conclusion=self.auth)
+      ]), ""
+    self.fail(path)
+
+  def run_phase(self, code=1):
+    out = io.StringIO()
+    with (
+      patch.object(setup, "api", self.api),
+      patch.object(sys, "stdout", out)
+    ):
+      got = bootstrap.checkpoint(self.args)
+    self.assertEqual(code, got,
+                     out.getvalue())
+    return out.getvalue()
+
+  def test_preflight(self):
+    self.assertIn("NOT READY",
+                  self.run_phase(0))
+    self.args.confirm = []
+    self.assertIn("installation",
+                  self.run_phase())
+    self.secrets.pop()
+    self.args.confirm = ["installation",
+                         "key"]
+    self.assertIn("MISSING",
+                  self.run_phase())
+    self.assertFalse(self.writes)
+
+  def test_inaccessible(self):
+    for reason in ("HTTP 403", "HTTP 404"):
+      self.deny = reason
+      self.assertIn(reason, self.run_phase())
+    self.args.confirm = list(
+      bootstrap.FIELDS.values())
+    self.assertIn("OWNER CONFIRMED",
+                  self.run_phase(0))
+    self.deny = ""
+    self.info["full_name"] = "other/app"
+    self.run_phase()
+    self.assertFalse(self.writes)
+
+  def test_preview_and_apply(self):
+    self.info.update(allow_auto_merge=False,
+                     has_pages=False)
+    plan = [
+      ("PATCH", "", dict(
+        allow_auto_merge=True)),
+      ("POST", "/pages", dict(
+        build_type="workflow"))]
+    with patch.object(sys, "stdout",
+                      io.StringIO()):
+      key = bootstrap.preview(REPO, "", plan)
+    self.assertIn(key, self.run_phase())
+    self.assertFalse(self.writes)
+    self.args.approve = key
+    self.run_phase(0)
+    self.args.approve = key
+    self.run_phase(0)
+    self.assertEqual(self.writes, plan)
+
+  def test_changed_plan(self):
+    self.mode = "legacy"
+    text = self.run_phase()
+    self.assertIn('"PUT"', text)
+    self.args.approve = text.split(
+      "--approve ")[1].split()[0]
+    self.info["allow_auto_merge"] = False
+    with self.assertRaises(SystemExit):
+      self.run_phase()
+    self.assertFalse(self.writes)
+
+  def test_ci_and_rules(self):
+    self.args.pr = 1
+    self.args.confirm = []
+    self.checks = False
+    self.assertNotIn("--approve",
+                     self.run_phase())
+    self.checks = True
+    self.rules.append(dict(type="creation"))
+    text = self.run_phase()
+    self.args.approve = text.split(
+      "--approve ")[1].split()[0]
+    self.run_phase(0)
+    self.run_phase(0)
+    self.assertEqual(self.rules[0],
+                     dict(type="creation"))
+    self.assertEqual(self.writes, [
+      ("POST", "/rulesets",
+       bootstrap.new_rules())])
+    for auth in ("skipped", "failure", ""):
+      self.auth = auth
+      self.assertIn("UNVERIFIED",
+                    self.run_phase())
+
+  def test_conflict(self):
+    self.args.pr = 1
+    self.rules = [dict(
+      type="pull_request", parameters=dict(
+        required_approving_review_count=2))]
+    self.assertNotIn("--approve",
+                     self.run_phase())
+    self.assertFalse(self.writes)
+
+  def test_publication(self):
+    run = dict(head_sha=self.head,
+               conclusion="success")
+    merge = dict(merged=True,
+                 base=dict(ref="main"),
+                 merge_commit_sha=self.head)
+    page = dict(content="YWJj")
+    responses = [
+      merge, dict(workflow_runs=[run]),
+      page, page]
+    for content in [b"abc", b"different"]:
+      with (
+        patch.object(setup, "api",
+          side_effect=[(r, "") for r
+                       in responses]),
+        patch.object(setup.subprocess,
+                     "run") as curl,
+        patch.object(sys, "stdout",
+                     io.StringIO())
+      ):
+        curl.return_value.returncode = 0
+        curl.return_value.stdout = content
+        status = bootstrap.published(REPO, 1)
+        expected = int(content != b"abc")
+        self.assertEqual(status, expected)

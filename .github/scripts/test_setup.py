@@ -1,0 +1,94 @@
+"""Run both setup paths offline."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = ".github/scripts/setup-app.sh"
+GUIDE = ".github/repository-setup.yml"
+
+
+def run(root, *cmd, **kw):
+  return subprocess.run(
+    cmd, cwd=root, check=True,
+    capture_output=True, text=True,
+    **kw).stdout
+
+
+def git(root, *args):
+  return run(root, "git", *args).strip()
+
+
+@unittest.skipUnless(
+  Path(GUIDE).is_file(), "template only")
+class SetupPaths(unittest.TestCase):
+  def test_paths(self):
+    with tempfile.TemporaryDirectory() as d:
+      root = Path(d)
+      for tool in ["gh", "convert"]:
+        file = root / tool
+        file.write_text(
+          "#!/bin/sh\n" + (
+            "exit 1" if tool == "gh"
+            else "exit 0"))
+        file.chmod(0o755)
+      release = root / "releases"
+      release.mkdir()
+      (release / "latest").write_text(
+        '{"tag_name":"v1.0.0"}')
+      for mode in ["copy", "import"]:
+        with self.subTest(mode=mode):
+          self.exercise(root, mode)
+
+  def exercise(self, root, mode):
+    app = root / mode
+    app.mkdir()
+    git(app, "init", "-q")
+    git(app, "config", "user.name", "test")
+    git(app, "config", "user.email", "a@b")
+    git(app, "remote", "add", "origin",
+        "https://github.com/O/quest.git")
+    args = [SCRIPT, "Quest"]
+    if mode == "import":
+      for file in ["AGENTS.md", "PLAN.md"]:
+        (app / file).write_text("Sample\n")
+      git(app, "add", ".")
+      git(app, "commit", "-qm", "notes")
+      args.append("--import")
+
+    # Only template files tracked in Git.
+    tar = app.parent / "files.tar"
+    git(".", "archive", "-o", str(tar),
+        "HEAD")
+    run(app, "tar", "xf", str(tar))
+    git(app, "add", ".")
+    git(app, "commit", "-qm", "import")
+    git(app, "tag", "v1.0.0")
+    sha = git(app, "rev-parse", "HEAD")
+    env = dict(
+      PATH=f"{root}:" + os.environ["PATH"],
+      HOME=str(root),
+      TEMPLATE_URL=app.as_uri(),
+      TEMPLATE_API=root.as_uri())
+    with self.assertRaises(
+        subprocess.CalledProcessError):
+      run(app, *args, env=env)
+    self.assertTrue((app / SCRIPT).exists())
+    for field in [
+        "repo", "main", "pages", "merge",
+        "delete", "installation", "id",
+        "key"]:
+      args.extend(["--confirm", field])
+    result = run(app, *args, env=env)
+    self.assertIn(sha, result)
+    self.assertIn(sha, (
+      app / "README.md").read_text())
+    workflow = (app / ".github/workflows"
+                / "repository-setup.yml")
+    self.assertTrue(workflow.is_file())
+    self.assertTrue((app / "Quest").is_dir())
+    if mode == "import":
+      for file in ["AGENTS.md", "PLAN.md"]:
+        self.assertIn("Sample\n", (
+          app / file).read_text())

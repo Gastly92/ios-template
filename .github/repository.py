@@ -14,27 +14,33 @@ FLAGS = {
 APPS = "https://github.com/settings/installations"
 
 
-def api(repo, path="", patch=None):
+def api(repo, path="", body=None,
+        method="GET"):
   cmd = [
     "gh", "api", "--hostname", "github.com",
     f"repos/{repo}{path}",
   ]
-  if patch:
-    cmd += ["-X", "PATCH", "--input", "-"]
+  if body is not None:
+    if os.getenv("GITHUB_ACTIONS"):
+      raise SystemExit("No writes in CI")
+    cmd += ["-X", method, "--input", "-"]
   try:
     result = subprocess.run(
       cmd, text=True, capture_output=True,
-      timeout=30, input=json.dumps(patch)
-      if patch else None)
+      timeout=30, input=json.dumps(body)
+      if body is not None else None)
     if result.returncode:
       code = re.search(
         r"HTTP (\d+)", result.stderr)
       # Including ambiguous private 404s.
       return {}, (code[0] if code
                   else "gh failed")
+    if body is not None:
+      return {}, ""
     data = json.loads(result.stdout)
-    kind = list if path.startswith(
-      "/rules/") else dict
+    array = (path.startswith("/rules/")
+             or "/statuses?" in path)
+    kind = list if array else dict
     if isinstance(data, kind):
       return data, ""
   except (ValueError, OSError,
@@ -110,25 +116,17 @@ def snapshot(repo, env, report):
          access, APPS, hint)
 
 
-def audit(repo, report, enable=False):
+def settings(repo, report):
   base = f"https://github.com/{repo}/settings"
   info, error = api(repo)
-  if enable:
-    # Only known-off switches, on the
-    # explicitly named repository.
-    if info.get("full_name", "").lower() \
-        != repo.lower():
-      raise SystemExit("Confirm repo name")
-    patch = {k: True for k in FLAGS
-             if info.get(k) is False}
-    if patch:
-      _, failure = api(repo, patch=patch)
-      if failure:
-        print("PATCH failed:", failure)
-      info, error = api(repo)
+  name = info.get("full_name")
+  match = (name.lower() == repo.lower()
+           if name else None)
+  report("Repository", match, base, error)
   for key, label in FLAGS.items():
     report(label, info.get(key), base, error)
   pages = base + "/pages"
+  mode = None
   if info.get("has_pages") is False:
     report("Pages via Actions", False, pages)
   else:
@@ -137,11 +135,17 @@ def audit(repo, report, enable=False):
     report("Pages via Actions",
            mode == "workflow" if mode
            else None, pages, why)
-  link = base + "/rules"
   branch = info.get("default_branch")
   report("Default branch main",
          branch == "main" if branch
          else None, base, error)
+  return info, mode
+
+
+def audit(repo, report):
+  settings(repo, report)
+  link = (
+    f"https://github.com/{repo}/settings/rules")
   rules, why = api(
     repo,
     "/rules/branches/main?per_page=100")
@@ -154,26 +158,18 @@ def audit(repo, report, enable=False):
             AttributeError):
       ok, note = None, "invalid rules"
   report("main rules", ok, link, note)
+  return rules, ok
 
 
 def main():
   parser = argparse.ArgumentParser()
   parser.add_argument("repo")
-  parser.add_argument(
-    "--enable-merge-settings",
-    metavar="OWNER/REPO")
   args = parser.parse_args()
   repo = args.repo
   if not re.fullmatch(
       r"[\w-]+/[\w.-]+", repo, re.ASCII
   ) or repo.split("/")[1] in (".", ".."):
     parser.error("Expected OWNER/REPO")
-  enable = args.enable_merge_settings
-  if enable is not None and (
-      enable != repo or
-      os.getenv("GITHUB_ACTIONS")):
-    parser.error("Repeat repo outside CI")
-
   lines = ["## Repository setup"]
   pending = []
 
@@ -195,7 +191,7 @@ def main():
           env.get("GITHUB_REPOSITORY")
           == repo)
   snapshot(repo, env if live else {}, report)
-  audit(repo, report, enable is not None)
+  audit(repo, report)
   if pending:
     lines.append("\n**Setup incomplete.**")
   body = "\n".join(lines)

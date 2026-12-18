@@ -36,6 +36,60 @@ Setup fills in the repo links below.
 When reading the template, substitute
 the new owner and repo in those URLs.
 
+### Before the first push
+Run setup-app.sh for both paths. Its
+first checkpoint reads GitHub via gh
+and stops before renaming on failure.
+Repeat it with the same app name and
+import option after each fix. To run
+just the checkpoint at any time:
+
+```
+python3 .github/bootstrap.py OWNER/REPO
+```
+
+Show the user every pending item and
+link in chat. A known miss must be
+fixed and checked again. For fields the
+agent cannot read, use the Safari steps
+below. Wait for the owner to verify each
+one. Pass only the corresponding printed
+`--confirm FIELD` options on the next
+run. Record owner evidence separately
+from API results. Never assume consent
+or mark a skipped step complete.
+The user's All repositories confirmation
+covers `--confirm installation` for
+Gastly92. No new selection needed.
+Only secret names are read. If hidden,
+ask whether each name appears in the
+repo, never for its value. CI tests the
+key and installation after the push.
+
+### Preview and apply
+Both phases default to read-only. From
+a trusted checkout, show the owner the
+repo, exact proposed changes and impact.
+Only on explicit approval, repeat the
+same command with the printed
+`--approve DIGEST`. It binds the repo,
+PR head if applicable and request list.
+The command recomputes the plan, applies
+it using existing gh access and rechecks.
+A changed plan needs new approval. After
+a partial failure inspect the links and
+remaining changes before proceeding.
+
+Before push this can enable both merge
+switches and create Pages or switch its
+source. Pages may publish content. After
+CI it can add a default-branch ruleset.
+It never edits existing rules. A conflict
+or stronger review policy needs owner
+review. Never weaken protection to get
+green. With insufficient permissions,
+use the direct links below.
+
 GitHub doesn't copy a template's settings,
 so each new repo needs these once. Do the
 first three before the setup PR is pushed:
@@ -122,6 +176,25 @@ Every change to `main` then goes through a
 PR, and a PR merges only when CI passes.
 
 ### Verify before sign-off
+Run this on the open PR (replace N).
+The first run can preview protection
+once both required checks pass. Apply
+as above or use Safari. After changes,
+rerun the workflow and this command.
+
+```
+python3 .github/bootstrap.py OWNER/REPO --pr N
+```
+
+Link the current head and setup run.
+A snapshot commit changes the head.
+Check again on every new SHA. Require
+the successful authentication step on
+that head as well as the audit. If gh
+lacks access, check the same evidence
+in the Actions UI and report any gaps.
+
+
 Open [Repository setup](https://github.com/OWNER/REPO/actions/workflows/repository-setup.yml)
 (or the PR check before merge) → run →
 Summary. Fix outstanding items. In
@@ -170,36 +243,33 @@ The App token test requests only the
 existing permissions for this repo.
 No admin token goes in Actions.
 
-An agent with an existing gh login can
-check settings outside CI. The App checks
-still need CI, so this exits nonzero.
+### After the maintainer merges
+Run the publication check for that PR.
 
 ```
-python3 .github/repository.py OWNER/REPO
+python3 .github/bootstrap.py OWNER/REPO --pr N --published
 ```
 
-Only with explicit maintainer permission,
-from a trusted checkout with existing
-Administration write access, enable the
-two merge switches. Repeat the target to
-confirm it. Hidden fields are left alone.
-The script reads back the result.
+It checks the Pages workflow at the
+merge SHA and compares both live pages
+to the files at that commit. Link the
+run and both URLs or report the blocker.
+For a custom domain or newer deployment,
+[open Pages runs](https://github.com/OWNER/REPO/actions/workflows/pages.yml)
+and verify the deployed commit and both
+pages manually. Keep Apple setup separate.
 
-```
-python3 .github/repository.py OWNER/REPO --enable-merge-settings OWNER/REPO
-```
-
-Pages setup needs Pages and admin writes
-and may publish content. Ruleset edits
-need admin write and may block merges.
-Keep these in Safari. Installation and
-secret changes stay with the maintainer.
-If the plan or policy blocks a setting,
-report it. Never add an admin PAT.
+### Access and adoption
+Admin writes are needed for settings and
+rules. Pages creation needs Pages and
+admin access. Never add admin credentials
+to Actions. Installation and key handling
+stay with the maintainer.
 
 Existing apps keep their current CI.
-To opt in, copy .github/repository.py
-and move a copy of the template's
+To opt in, copy .github/bootstrap.py
+and .github/repository.py. Then copy
+the template's
 .github/repository-setup.yml into
 .github/workflows/ in one PR. Copy this
 guide and the setup instructions from
@@ -355,7 +425,9 @@ hook says so):
    app is for.
 2. On a new branch, run
    `.github/scripts/setup-app.sh QuestLog`.
-   It renames the sample to the app,
+   Stop at the preflight in step 3
+   above. Resolve it before continuing.
+   The script then renames the app,
    removes what only the template needs,
    pins CI to the template's latest
    release (its shared workflows, and its
@@ -374,9 +446,9 @@ hook says so):
    auto-merge, Pages) in the chat, one at
    a time, waiting for each to be done.
    Listing them in the PR description is
-   not walking through them. If the user
-   would rather wait, say what skipping
-   each costs, and carry on.
+   not walking through them. Recheck
+   preflight before the first push. If
+   the owner defers, pause the push.
 5. Push and open a PR. CI records the
    starting snapshots in a bot commit
    (with the snapshot app, its push
@@ -386,9 +458,9 @@ hook says so):
 6. Once CI has run, walk the user through
    the main-branch ruleset. Repeat the
    verification in step 3 and report
-   its result before the user merges. If
-   Pages was on, check its publish
-   succeeded after the merge.
+   its result before the user merges.
+   Verify both pages after merge as
+   described in step 3.
 7. Ask whether to set up TestFlight now.
    If so, walk the user through steps 4–8
    above one at a time, waiting for each
@@ -414,8 +486,20 @@ an earlier idea) instead of coming from
    clone of `gastly92/ios-template`, and
    commit them unchanged, so the next
    commit's renaming reads on its own.
-2. Run `setup-app.sh` as above; it works
-   the same on a copied-in template.
+2. With that import still at HEAD, run:
+
+   ```
+   .github/scripts/setup-app.sh QuestLog --import
+   ```
+
+   Use the same checkpoints as a copy.
+   The rename restores earlier Markdown
+   from the import's parent. It appends
+   prior instructions and README text,
+   and keeps colliding setup guides in
+   docs/prior. Check the diff for other
+   conflicts before pushing. Report the
+   tag and SHA printed by the script.
 3. Every tracked `*.md` file must fit the
    45-character lines (CI's `Line
    length`), the repo's own notes

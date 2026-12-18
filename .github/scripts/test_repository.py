@@ -170,6 +170,10 @@ class Bootstrap(unittest.TestCase):
     self.writes = []
     self.auth = "success"
     self.head = "a" * 40
+    self.runs = [
+      self.run_info("ios-build", 1),
+      self.run_info("repository-setup", 2)]
+    self.fetches = []
     self.secrets = [
       {"name": "SNAPSHOT_APP_ID"},
       {"name": "SNAPSHOT_APP_KEY"}]
@@ -212,17 +216,22 @@ class Bootstrap(unittest.TestCase):
         state="open", base=dict(ref="main"),
         head=dict(sha=self.head,
                   repo=self.info)), ""
-    if "/check-runs?" in path:
-      url = (
-        "https://github.com/o/r/actions/runs/1/job/2")
-      return dict(check_runs=[
-        dict(name=n, head_sha=self.head,
-             app=dict(id=15368),
-             conclusion="success",
-             details_url=url)
-        for n in ["CI Gate",
-                  "Verify repository setup"]
-      ]), ""
+    if path.startswith("/actions/runs?"):
+      return dict(
+        total_count=len(self.runs),
+        workflow_runs=self.runs), ""
+    if path.startswith("/actions/runs/"):
+      number = int(path.split("/")[3])
+      self.fetches.append(number)
+      name = ("CI Gate" if number % 2
+              else "Verify repository setup")
+      step = "Authenticate snapshot app"
+      return dict(jobs=[dict(
+        name=name, run_id=number,
+        head_sha=self.head,
+        conclusion="success", steps=[
+          dict(name=step,
+               conclusion=self.auth)])]), ""
     if "/statuses?" in path:
       bot = "github-actions[bot]"
       return [
@@ -230,11 +239,6 @@ class Bootstrap(unittest.TestCase):
              context="Snapshots",
              creator=dict(login=bot))
       ] if self.checks else [], ""
-    if path == "/actions/jobs/2":
-      name = "Authenticate snapshot app"
-      return dict(head_sha=self.head, steps=[
-        dict(name=name, conclusion=self.auth)
-      ]), ""
     self.fail(path)
 
   def run_phase(self, code=1):
@@ -361,3 +365,74 @@ class Bootstrap(unittest.TestCase):
         status = bootstrap.published(REPO, 1)
         expected = int(content != b"abc")
         self.assertEqual(status, expected)
+
+  def run_info(self, workflow, number):
+    return dict(
+      id=number, run_number=number,
+      path=f".github/workflows/{workflow}.yml",
+      head_sha=self.head,
+      head_repository=dict(full_name=REPO),
+      event="pull_request",
+      status="completed",
+      conclusion="success")
+
+  def test_duplicate_runs(self):
+    self.args.pr = 1
+    self.rules = bootstrap.new_rules()[
+      "rules"]
+    self.runs.extend([
+      self.run_info("ios-build", 3),
+      self.run_info("repository-setup", 4),
+      self.run_info("irrelevant", 5),
+      dict(self.run_info("ios-build", 7),
+           head_sha="b" * 40)])
+    self.runs.reverse()
+    self.run_phase(0)
+    self.assertEqual(self.fetches, [3, 4])
+
+  def test_no_stale_success(self):
+    self.args.pr = 1
+    self.rules = bootstrap.new_rules()[
+      "rules"]
+    for workflow, number in [
+        ("ios-build", 3),
+        ("repository-setup", 4)]:
+      latest = self.run_info(
+        workflow, number)
+      self.runs.append(latest)
+      for status, outcome in [
+          ("queued", None),
+          ("in_progress", None),
+          ("completed", "failure")]:
+        latest.update(status=status,
+                      conclusion=outcome)
+        self.assertIn("UNVERIFIED",
+                      self.run_phase())
+      self.runs.pop()
+
+  def test_device_handoff(self):
+    cmd = ["bootstrap", REPO, "--pr", "1",
+           "--published"]
+    cases = [
+      ([], 2, "Offer TestFlight"),
+      (["--defer-testflight"], 0,
+       "deferred"),
+      (["--installed-build", "9"], 0,
+       "launch of build 9")]
+    for flags, code, message in cases:
+      out = io.StringIO()
+      with (
+        patch.dict(os.environ, {},
+                   clear=True),
+        patch.object(sys, "argv",
+                     cmd + flags),
+        patch.object(sys, "stdout", out),
+        patch.object(bootstrap, "published",
+                     return_value=0) as pages
+      ):
+        self.assertEqual(
+          bootstrap.main(), code)
+        self.assertIn(message,
+                      out.getvalue())
+        pages.return_value = 1
+        self.assertEqual(bootstrap.main(), 1)

@@ -104,28 +104,69 @@ def conflict(rules):
   return False
 
 
+def latest_job(repo, head, runs, file, name):
+  # Match the workflow before its job. A
+  # queued run may have no jobs yet. An
+  # older success must never stand in.
+  path = f".github/workflows/{file}.yml"
+  matches = [
+    r for r in runs
+    if r.get("head_sha") == head
+    and r.get("path") == path
+    and r.get("event") in (
+      "pull_request", "workflow_dispatch")
+    and (r.get("head_repository") or {})
+    .get("full_name", "").lower()
+    == repo.lower()]
+  run = max(matches, default={},
+            key=lambda r: r["run_number"])
+  link = run.get("html_url",
+                 f"https://github.com/{repo}/actions")
+  if (run.get("status") != "completed"
+      or run.get("conclusion") != "success"):
+    return {}, link
+  # Actions jobs are scoped to this run.
+  # Latest excludes old attempts.
+  data, _ = audit.api(
+    repo, f"/actions/runs/{run['id']}/jobs"
+    "?filter=latest&per_page=100")
+  jobs = [
+    j for j in data.get("jobs", [])
+    if j.get("name") == name
+    and j.get("head_sha") == head
+    and j.get("run_id") == run["id"]]
+  if len(jobs) != 1:
+    return {}, link
+  job = jobs[0]
+  if job.get("conclusion") != "success":
+    return {}, link
+  return job, link
+
+
 def evidence(repo, head, report):
   prefix = f"/commits/{head}"
   url = f"https://github.com/{repo}/commit/{head}/checks"
   data, why = audit.api(
-    repo,
-    prefix + "/check-runs?per_page=100")
-  checks = data.get("check_runs", [])
-
-  def passed(name):
-    matches = [
-      c for c in checks
-      if c.get("name") == name
-      and (c.get("app") or {}).get("id")
-      == audit.ACTIONS
-      and c.get("head_sha") == head]
-    if len(matches) == 1:
-      return matches[0]
-    return {}
-
-  gate = passed("CI Gate")
-  ready = gate.get("conclusion") == "success"
-  report("CI Gate", ready or None, url, why)
+    repo, "/actions/runs?per_page=100"
+    + f"&head_sha={head}")
+  runs = data.get("workflow_runs", [])
+  if data.get("total_count") != len(runs):
+    runs = []
+    why = why or "incomplete run list"
+  gate, link = latest_job(
+    repo, head, runs, "ios-build", "CI Gate")
+  ready = bool(gate)
+  report("CI Gate", ready or None, link, why)
+  job, link = latest_job(
+    repo, head, runs, "repository-setup",
+    "Verify repository setup")
+  verified = any(
+    step.get("name") ==
+    "Authenticate snapshot app"
+    and step.get("conclusion") == "success"
+    for step in job.get("steps", []))
+  report("Setup + App token",
+         verified or None, link, why)
   data, why = audit.api(
     repo, prefix + "/statuses?per_page=100")
   snap = next((
@@ -135,26 +176,6 @@ def evidence(repo, head, report):
         and (snap.get("creator") or {}).get(
           "login") == "github-actions[bot]")
   report("Snapshots", ok or None, url, why)
-  job = passed("Verify repository setup")
-  link = job.get("details_url", url)
-  verified = False
-  if job.get("conclusion") == "success":
-    match = re.search(
-      r"/actions/runs/(\d+)/job/(\d+)",
-      link)
-    if match:
-      path = "/actions/jobs/" + match[2]
-      run, _ = audit.api(repo, path)
-      verified = (
-        run.get("head_sha") == head and
-        any(step.get("name") ==
-            "Authenticate snapshot app"
-            and step.get("conclusion")
-            == "success"
-            for step in run.get(
-              "steps", [])))
-  report("Setup + App token",
-         verified or None, link)
   return ready and ok
 
 
@@ -292,6 +313,30 @@ def published(repo, pr):
   return 0
 
 
+def handoff(args):
+  print("Repository: Pages verified."
+        " Confirm prior checks separately.")
+  if args.defer_testflight:
+    print("Device testing: deferred by"
+          " the user. Still not ready.")
+    return 0
+  if args.installed_build:
+    print("Device testing: user confirmed"
+          " install and launch of build",
+          args.installed_build)
+    return 0
+  print("Device testing: pending.")
+  print("Offer TestFlight guidance now:"
+        " bundle ID, App Store Connect app,"
+        " API credentials, GitHub secrets,"
+        " first upload, internal testing and"
+        " iPhone installation.")
+  print("Wait for authorization or explicit"
+        " deferral before proposing work."
+        " See docs/NEW-APP.md, steps 4–8.")
+  return 2
+
+
 def main():
   if os.getenv("GITHUB_ACTIONS"):
     raise SystemExit("Local use only")
@@ -300,6 +345,13 @@ def main():
   parser.add_argument("repo")
   parser.add_argument("--pr", type=int)
   parser.add_argument("--approve")
+  device = (
+    parser.add_mutually_exclusive_group())
+  device.add_argument(
+    "--defer-testflight",
+    action="store_true")
+  device.add_argument(
+    "--installed-build", type=int)
   parser.add_argument(
     "--published", action="store_true")
   parser.add_argument(
@@ -315,10 +367,21 @@ def main():
     parser.error("Expected PR number")
   if args.pr and args.confirm:
     parser.error("Confirm only pre-push")
+  if args.installed_build is not None:
+    if args.installed_build < 1:
+      parser.error("Expected build number")
+  if (args.defer_testflight or
+      args.installed_build):
+    if not args.published:
+      parser.error("Verify Pages first")
   if args.published:
     if not args.pr or args.approve:
       parser.error("Use --pr N --published")
-    return published(args.repo, args.pr)
+    if published(args.repo, args.pr):
+      print("Repository: Pages unverified.")
+      print("Device testing: not assessed.")
+      return 1
+    return handoff(args)
   return checkpoint(args)
 
 

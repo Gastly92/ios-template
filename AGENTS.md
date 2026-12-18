@@ -132,6 +132,28 @@ skipped, failed or unverified means
 CI. After both required checks appear,
 verify protection and rerun setup.
 
+### Device testing checkpoint
+For copies and imports, after merge and
+Pages verification, offer TestFlight
+guidance in chat before suggesting any
+feature work. The user tests on iPhone
+only. Walk through bundle ID registration,
+App Store Connect app creation, API
+credentials, GitHub secrets, first upload,
+internal testing and installation. See
+docs/NEW-APP.md steps 4–8. Never register
+IDs, configure credentials or upload
+without explicit authorization. Keep
+secret values out of chat and logs.
+
+In the final handoff, report repository
+readiness and device testing readiness
+separately. Keep device testing pending
+until the user confirms installation
+and launch of the build or explicitly
+defers. Deferral leaves testing unavailable.
+Silence and green CI are not consent.
+
 ## This app
 - What it is: (fill in)
 - Bundle ID `com.gastly92.sample`.
@@ -652,8 +674,8 @@ verify protection and rerun setup.
   pastes it; put every name or value to
   copy in its own code block (a table
   cell can't be copied alone).
-- When asked to ship or test on the
-  phone, trigger it with
+- Only with explicit upload approval,
+  trigger TestFlight with
   `actions_run_trigger` (`run_workflow`,
   `workflow_id: testflight.yml`,
   `ref: main`). Verify the log shows

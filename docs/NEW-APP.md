@@ -28,8 +28,9 @@ you through the GitHub settings (step 3)
 one at a time, mostly before opening the
 setup PR, then opens it; the steps are
 here for reference.
-Steps 4–8 (TestFlight) can wait until you
-want the app on your phone.
+After merge and Pages verification,
+the agent must offer steps 4–8. You can
+explicitly defer device testing.
 
 ## 3. GitHub settings
 Setup fills in the repo links below.
@@ -187,6 +188,10 @@ python3 .github/bootstrap.py OWNER/REPO --pr N
 ```
 
 Link the current head and setup run.
+Check the newest run of each expected
+workflow for that SHA, including the
+latest attempt. A newer pending or
+failed run supersedes an earlier pass.
 A snapshot commit changes the head.
 Check again on every new SHA. Require
 the successful authentication step on
@@ -257,7 +262,58 @@ run and both URLs or report the blocker.
 For a custom domain or newer deployment,
 [open Pages runs](https://github.com/OWNER/REPO/actions/workflows/pages.yml)
 and verify the deployed commit and both
-pages manually. Keep Apple setup separate.
+pages manually. Then give the TestFlight
+handoff below, including on imports.
+
+### TestFlight handoff
+An iPhone-only developer needs an
+installed build to test features. Before
+suggesting feature work, ask in chat:
+
+> Would you like me to guide you through
+> TestFlight now, from registering the
+> bundle ID and creating the App Store
+> Connect app through API credentials,
+> GitHub secrets, the first upload,
+> internal testing and installation on
+> your iPhone? You can defer explicitly.
+
+Wait for the answer. If accepted, follow
+steps 4–8 one at a time. Authorization
+to guide is separate from permission to
+register identifiers, set credentials
+or upload. Never take those actions
+without explicit authorization. The
+owner enters secrets directly. An
+upload alone does not prove the user
+can test on the device.
+
+Always include both final statuses:
+
+- **Repository readiness** — report
+  verified only after all GitHub checks
+  and both pages pass. Include tag, SHA,
+  setup and Pages runs and both URLs.
+  Otherwise link the remaining blockers.
+- **Device testing readiness** — pending
+  with next step or blocker, explicitly
+  deferred by the user (unavailable),
+  or ready with the build number the
+  user installed and launched. Record
+  the decision in the handoff so the
+  next agent can resume.
+
+After successful publication the command
+returns 2 for a pending handoff. It
+returns 1 for unverified publication.
+Repeat the publication command with
+`--defer-testflight` only for explicit
+deferral or `--installed-build N` only
+after the user confirms that build
+opens. These record the reported outcome
+in the output and return 0. They cannot
+perform Apple actions. A deferred
+checkpoint does not mean device ready.
 
 ### Access and adoption
 Admin writes are needed for settings and
@@ -461,7 +517,9 @@ hook says so):
    its result before the user merges.
    Verify both pages after merge as
    described in step 3.
-7. Ask whether to set up TestFlight now.
+7. Give the TestFlight handoff in step 3
+   after merge and Pages verification.
+   Ask whether to set up TestFlight now.
    If so, walk the user through steps 4–8
    above one at a time, waiting for each
    to be done; never ask for the secrets'
@@ -471,11 +529,14 @@ hook says so):
    pastes it, and put every name or value
    they copy in its own code block (a
    table cell can't be copied on its
-   own). Then trigger the TestFlight
-   workflow, check the log for "Upload
+   own). Only with explicit upload
+   approval, trigger TestFlight. Check
+   the log for "Upload
    succeeded", and walk the user through
    the group and the invitation (step 8)
    once Apple has processed the build.
+   Confirm installation and launch.
+   Report both readiness statuses.
 
 ## Into an existing repo (for any agent)
 When the app's repo already exists (notes,

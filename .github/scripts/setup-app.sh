@@ -245,6 +245,14 @@ See docs/NEW-APP.md step 3 for preflight,
 current-head verification and the Pages
 check after merge. Green CI alone cannot
 establish repository readiness.
+
+## iPhone testing
+After merge and Pages verification,
+offer the TestFlight handoff in that
+guide before suggesting feature work.
+Report repository and device readiness
+separately. Only the user can defer or
+confirm the installed build.
 MD
 git add -A
 
@@ -267,3 +275,13 @@ echo "See docs/NEW-APP.md step 3."
 echo "After CI: python3" \
   ".github/bootstrap.py $slug --pr NUMBER"
 echo "Verify Pages after merge."
+echo "Repository readiness: pending."
+echo "Device testing: pending."
+echo "After Pages, offer TestFlight" \
+  "before feature work (steps 4–8)."
+echo "Guide bundle ID, App Store Connect," \
+  "API credentials, GitHub secrets," \
+  "first upload, internal testing and" \
+  "iPhone installation."
+echo "Get authorization before actions." \
+  "Only the user can defer."

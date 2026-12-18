@@ -82,6 +82,13 @@ class SetupPaths(unittest.TestCase):
       args.extend(["--confirm", field])
     result = run(app, *args, env=env)
     self.assertIn(sha, result)
+    self.assertIn("offer TestFlight", result)
+    self.assertIn("Device testing", result)
+    for file in ["AGENTS.md", "README.md",
+                 "docs/NEW-APP.md"]:
+      guide = (app / file).read_text()
+      self.assertIn("TestFlight", guide)
+      self.assertIn("defer", guide)
     self.assertIn(sha, (
       app / "README.md").read_text())
     workflow = (app / ".github/workflows"

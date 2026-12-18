@@ -20,7 +20,7 @@ Its bundle ID is `com.gastly92.questlog`
    or Private, and tap **Create
    repository**.
 
-## 2. Ask Claude
+## 2. Ask an agent
 Start a Claude Code session on the new repo
 and send: "Help me set this repo up using
 the template." Claude sets up the app, walks
@@ -32,6 +32,10 @@ Steps 4–8 (TestFlight) can wait until you
 want the app on your phone.
 
 ## 3. GitHub settings
+Setup fills in the repo links below.
+When reading the template, substitute
+the new owner and repo in those URLs.
+
 GitHub doesn't copy a template's settings,
 so each new repo needs these once. Do the
 first three before the setup PR is pushed:
@@ -44,16 +48,20 @@ after that.
 
 First, so snapshot images CI records start
 CI by themselves (no "Approve and run"):
-install the snapshot app on the repo and
-add its two secrets
+confirm installation access and set both
+repository secrets
 ([SNAPSHOT-APP.md](SNAPSHOT-APP.md)).
 Without it CI still works, but every
 recording holds a run behind "Approve and
 run" (it needs no approval).
 
+For Gastly92, **All repositories** covers
+new repos. Go straight to the key and
+[repository secrets](https://github.com/OWNER/REPO/settings/secrets/actions/new).
+
 Then have merged PRs' branches deleted and
 allow auto-merge:
-1. **Settings** → **General** → the **Pull
+1. [Settings → General](https://github.com/OWNER/REPO/settings) → the **Pull
    Requests** section (Find on page:
    "delete head").
 2. Tick **Automatically delete head
@@ -64,7 +72,7 @@ allow auto-merge:
 Then turn on the support pages (the App
 Store asks for a support and a privacy
 policy link):
-1. **Settings** → **Pages** → Source:
+1. [Settings → Pages](https://github.com/OWNER/REPO/settings/pages) → Source:
    **GitHub Actions**.
 2. Once the setup PR is merged, the pages
    are at `https://gastly92.github.io/quest-log/`
@@ -76,9 +84,16 @@ policy link):
    workflow**).
 
 Last, once the setup PR's CI has run,
-protect the main branch:
-1. Open the repo on github.com →
-   **Settings** → **Rules** → **Rulesets**
+protect the main branch. Wait for both
+**CI Gate** and **Snapshots** on the
+latest setup PR commit. The separate
+**Repository setup** run can be red
+until this step. For existing repos,
+inspect current rules first. Keep
+stronger policies and discuss differences
+with the maintainer before any changes.
+Confirm the default branch is main.
+1. [Settings → Rules → Rulesets](https://github.com/OWNER/REPO/settings/rules)
    → **New ruleset** → **New branch
    ruleset**.
 2. Name: `main`. Enforcement status:
@@ -105,6 +120,92 @@ protect the main branch:
 
 Every change to `main` then goes through a
 PR, and a PR merges only when CI passes.
+
+### Verify before sign-off
+Open [Repository setup](https://github.com/OWNER/REPO/actions/workflows/repository-setup.yml)
+(or the PR check before merge) → run →
+Summary. Fix outstanding items. In
+Safari use **Re-run all jobs** on this
+workflow after settings or secrets
+change. No new commit required.
+
+- **MISSING or incorrect** means fix the
+  linked setting. An absent secret in
+  this trusted run means unavailable to
+  the workflow. See SNAPSHOT-APP.md.
+- **UNVERIFIED** means no proof. A 403,
+  ambiguous 404, hidden field or missing
+  gh login needs a maintainer check or
+  a retry with working access. Never
+  infer success from CI Gate or the
+  snapshot fallback.
+- Require a passing setup run for the
+  current head. If GitHub hides settings,
+  record each maintainer-confirmed value
+  separately and keep the automated
+  result marked unverified. Report any
+  missing, skipped or unverified result
+  as **setup incomplete**. Link the run,
+  name each blocker and give its link.
+  Never require this workflow in the
+  ruleset. It runs only on changes to
+  its own workflow or validator (PR and
+  main), or manual dispatch after merge.
+  Fork and Dependabot PRs skip the job.
+  For a skipped path filter (large
+  import), touch the workflow in a small
+  follow-up PR or dispatch after merge.
+
+### Permissions and migration
+The workflow uses read-only contents,
+metadata and Pages. It checks effective
+main rules (including inherited rules),
+zero approvals, deletion and force-push
+blocks, and both exact contexts with
+GitHub Actions ID 15368. Check default
+branch targeting and bypass lists in the
+ruleset UI too. Other branch protection
+mechanisms are outside this check.
+The App token test requests only the
+existing permissions for this repo.
+No admin token goes in Actions.
+
+An agent with an existing gh login can
+check settings outside CI. The App checks
+still need CI, so this exits nonzero.
+
+```
+python3 .github/repository.py OWNER/REPO
+```
+
+Only with explicit maintainer permission,
+from a trusted checkout with existing
+Administration write access, enable the
+two merge switches. Repeat the target to
+confirm it. Hidden fields are left alone.
+The script reads back the result.
+
+```
+python3 .github/repository.py OWNER/REPO --enable-merge-settings OWNER/REPO
+```
+
+Pages setup needs Pages and admin writes
+and may publish content. Ruleset edits
+need admin write and may block merges.
+Keep these in Safari. Installation and
+secret changes stay with the maintainer.
+If the plan or policy blocks a setting,
+report it. Never add an admin PAT.
+
+Existing apps keep their current CI.
+To opt in, copy .github/repository.py
+and move a copy of the template's
+.github/repository-setup.yml into
+.github/workflows/ in one PR. Copy this
+guide and the setup instructions from
+AGENTS.md too. Review local changes on
+future upgrades. A pin bump alone does
+not install or update this workflow.
 
 Renaming the repo later: GitHub redirects
 the old name, but the support pages move
@@ -242,7 +343,7 @@ Then delete the key file from Files.
 Later builds: just step 8.1; the group
 gets each new build.
 
-## Setting up a new repo (for Claude)
+## Setting up a new repo (for any agent)
 When a repo made with "Use this template"
 still holds the sample (the session start
 hook says so):
@@ -281,10 +382,11 @@ hook says so):
    (with the snapshot app, its push
    starts CI; without it, the duplicate
    run held behind "Approve and run"
-   needs no approval). Get CI green.
+   needs no approval). Get CI Gate green.
 6. Once CI has run, walk the user through
-   the main-branch ruleset (the last part
-   of step 3), then the user merges. If
+   the main-branch ruleset. Repeat the
+   verification in step 3 and report
+   its result before the user merges. If
    Pages was on, check its publish
    succeeded after the merge.
 7. Ask whether to set up TestFlight now.
@@ -303,7 +405,7 @@ hook says so):
    the group and the invitation (step 8)
    once Apple has processed the build.
 
-## Into an existing repo (for Claude)
+## Into an existing repo (for any agent)
 When the app's repo already exists (notes,
 an earlier idea) instead of coming from
 "Use this template":
@@ -320,10 +422,14 @@ an earlier idea) instead of coming from
    included. Rewrap them first, words
    unchanged, ideally in a PR of their
    own before the setup PR.
-4. Then carry on from step 3 of "Setting
-   up a new repo" above.
+4. Follow steps 3–7 of "Setting up a new
+   repo" above, including pre-push
+   settings and post-CI verification.
+   Preserve existing instructions and
+   docs when resolving import conflicts.
+   Keep the setup section of AGENTS.md.
 
-## Replacing the sample (for Claude)
+## Replacing the sample (for any agent)
 The app's first real PR usually swaps the
 sample (items, reminders, settings) for
 the app's own first screen. Keep the

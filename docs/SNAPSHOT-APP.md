@@ -19,7 +19,14 @@ GitHub's held run shows "Approve and run":
 it needs no approval.
 
 One app serves every repo: create it once,
-then add each repo to it.
+then give each repo its own secrets.
+
+**Gastly92** already has
+[gastly92-snapshots](https://github.com/settings/apps/gastly92-snapshots)
+installed for **All repositories**.
+Future repos are covered too. Go straight
+to the key and secrets below. Access
+doesn't copy the secrets.
 
 ## Creating the app (once)
 1. Open https://github.com/settings/apps/new
@@ -37,30 +44,36 @@ then add each repo to it.
    this account**. Tap **Create GitHub
    App**.
 
-## Adding a repo
-1. Give the app access to the repo:
-   - The first time: on the app's page
-     (https://github.com/settings/apps →
-     the app), **Install App** →
-     **Install** → **Only select
-     repositories** → pick the repo →
-     **Install**.
-   - Once it's installed: open
-     https://github.com/settings/installations,
-     tap **Configure** next to the app,
-     and under **Repository access** →
-     **Select repositories**, add the repo,
-     then tap **Save**.
-2. Make the repo its own key: on the app's
+## Installation access
+For other accounts or troubleshooting,
+check [installations](https://github.com/settings/installations)
+→ the app → **Configure**.
+- **All repositories** covers this and
+  future repos. No selection needed.
+- **Only select repositories** and
+  already listed? Leave it alone.
+- Only if **Only select repositories**
+  omits this repo, use **Select
+  repositories** → the repo → **Save**.
+- No installation on the account? From
+  [your apps](https://github.com/settings/apps)
+  → the app → **Install App**, install
+  on that account with the intended
+  repository access.
+
+## Per-repo secrets
+1. Make the repo its own key: on the app's
    page (https://github.com/settings/apps
    → the app) → **Credentials** → **Key
    pairs** → **New key** (a `.pem` file
    downloads). In Files, rename it to end
    in `.txt`. Each repo gets its own key,
    so one can be deleted without touching
-   the others.
-3. Add two secrets at
-   `https://github.com/<owner>/<repo>/settings/secrets/actions/new`,
+   the others. Any key can act as the
+   app across its installations. Only
+   store one in a trusted repo.
+2. Add two secrets at
+   [New repository secret](https://github.com/OWNER/REPO/settings/secrets/actions/new),
    copying each value just before pasting
    it:
 
@@ -78,7 +91,22 @@ then add each repo to it.
    Value: all the text of the `.pem` file,
    including the `-----BEGIN` and
    `-----END` lines.
-4. Delete the `.pem` file from Files.
+3. Delete the `.pem` file from Files.
+
+## Verify on the setup PR
+Open **Repository setup** → Summary.
+Each secret has its own presence check.
+A successful repository-scoped token
+request proves authentication with both
+write permissions. The installation ID
+and app slug from that request confirm
+access (Gastly92 also checks the slug).
+No need to record an image to test this.
+If the request fails, check the key and
+App ID match, the installation above
+and any pending permission changes.
+Missing secrets leave access unverified.
+A fallback push cannot prove access.
 
 ## Adding a permission later
 On the app's page

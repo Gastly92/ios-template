@@ -26,6 +26,13 @@ then
   echo "This is the template itself." >&2
   exit 1
 fi
+audit=.github/repository-setup.yml
+dest=.github/workflows/repository-setup.yml
+if [ -e "$dest" ] || [ ! -f "$audit" ] ||
+  [ ! -f .github/repository.py ]; then
+  echo "Check setup files before import." >&2
+  exit 1
+fi
 lower=$(tr '[:upper:]' '[:lower:]' \
   <<<"$name")
 
@@ -109,6 +116,8 @@ slug=$(sed -E 's#^.*[/:]([^/]+/[^/]+)$#\1#' \
   <<<"${origin%.git}")
 sed -i "s#gastly92/ios-template#$slug#g" \
   site/*.html
+sed -i "s#OWNER/REPO#$slug#g" \
+  docs/NEW-APP.md docs/SNAPSHOT-APP.md
 
 # An icon to start with: the name's first
 # letter on the sample's colors (redraw
@@ -182,6 +191,10 @@ rm dependabot.tmp
 ln -sfn ../.ci/.github/scripts \
   .github/scripts
 
+# Keep the audit local to new apps. A pin
+# bump alone must not change the checks
+# required of existing apps.
+git mv "$audit" "$dest"
 git add -A
 
 # The template's lines fit a name of up to
@@ -197,4 +210,17 @@ if ! python3 "$lines"; then
     "committing: they're staged as they" \
     "were before the rewrap." >&2
 fi
-echo "Set up $name. Review, commit and push."
+echo "Renamed to $name. Setup incomplete."
+commit=$(git -C .ci rev-parse HEAD)
+echo "CI pin: $tag $commit"
+echo "Read docs/NEW-APP.md step 3 now."
+echo "https://github.com/settings/installations"
+echo "https://github.com/$slug/settings/secrets/actions/new"
+# No secrets here. A first PR must run to
+# authenticate and register both checks.
+if ! python3 .github/repository.py "$slug"
+then
+  echo "Check settings before pushing."
+fi
+echo "After CI, protect main and rerun"
+echo "Repository setup before sign-off."

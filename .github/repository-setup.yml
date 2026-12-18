@@ -1,0 +1,72 @@
+# setup-app.sh moves this into workflows.
+# Independent of CI Gate so both required
+# checks can register before protection.
+name: Repository setup
+on:
+  pull_request:
+    paths: &setup
+    - .github/workflows/repository-setup.yml
+    - .github/repository.py
+  push:
+    branches: [main]
+    paths: *setup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+jobs:
+  audit:
+    name: Verify repository setup
+    if: >-
+      github.actor != 'dependabot[bot]'
+      && (github.event_name !=
+      'pull_request' ||
+      (github.event.pull_request.user.login
+      != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo
+      .full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HAS_ID: >-
+        ${{ secrets.SNAPSHOT_APP_ID != '' }}
+      HAS_KEY: >-
+        ${{ secrets.SNAPSHOT_APP_KEY != '' }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # Same repository only. Request the two
+    # permissions used by snapshots and
+    # iOS updates. Never pass the key or
+    # installation token to repo scripts.
+    - name: Authenticate snapshot app
+      id: app
+      if: >-
+        env.HAS_ID == 'true' &&
+        env.HAS_KEY == 'true'
+      continue-on-error: true
+      uses: actions/create-github-app-token@v3
+      with:
+        app-id: >-
+          ${{ secrets.SNAPSHOT_APP_ID }}
+        private-key: >-
+          ${{ secrets.SNAPSHOT_APP_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    - name: Check settings and access
+      env:
+        GH_TOKEN: ${{ github.token }}
+        AUTH: ${{ steps.app.outcome }}
+        SLUG: >-
+          ${{ steps.app.outputs.app-slug }}
+        INSTALLATION: >-
+          ${{ steps.app.outputs
+          .installation-id }}
+      run: >-
+        python3 .github/repository.py
+        "$GITHUB_REPOSITORY"

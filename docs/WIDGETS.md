@@ -89,8 +89,9 @@ tests can't start. So:
   List each such file in
   `.github/untested.txt` by its path from
   the repo's root (e.g.
-  `SampleWidget/SampleWidget.swift`), with
-  why (`extension-coverage.py` fails on any
+  `SampleWidget/SampleWidget.swift`),
+  with a reason.
+  (`extension-coverage.py` fails on any
   other untested extension line, and on
   entries no longer needed).
 - The widget's strings go in the app's

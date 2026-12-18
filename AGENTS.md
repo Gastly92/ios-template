@@ -32,7 +32,7 @@ explains the layout.
 If this repo isn't gastly92/ios-template
 itself but a fresh copy, set it up first:
 follow "Setting up a new repo (for
-Claude)" in docs/NEW-APP.md (the steps
+any agent)" in docs/NEW-APP.md (the steps
 are the same for any agent), with the app
 name the user chose. Claude's session
 start hook says when that's needed.
@@ -108,6 +108,23 @@ with Claude Code and the GitHub app,
 never a desktop or Mac. Everything that
 needs a Mac (building, testing, signing,
 uploading) runs in CI.
+
+## Repository setup
+For a template copy or an import into
+an existing repo, follow docs/NEW-APP.md
+step 3 before push and after CI. Check
+the snapshot app separately from both
+secrets. Gastly92 already covers future
+repos. Check both merge settings, Pages
+and main protection. Give direct links
+in chat. Never change settings without
+explicit permission.
+Report the latest Repository setup run
+and each outstanding item. Missing,
+skipped, failed or unverified means
+**setup incomplete**, even with green
+CI. After both required checks appear,
+verify protection and rerun setup.
 
 ## This app
 - What it is: (fill in)

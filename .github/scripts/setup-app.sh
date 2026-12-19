@@ -26,6 +26,32 @@ then
   echo "This is the template itself." >&2
   exit 1
 fi
+audit=.github/repository-setup.yml
+dest=.github/workflows/repository-setup.yml
+if [ -e .github/setup-state.json ] ||
+  [ -e "$dest" ] || [ ! -f "$audit" ] ||
+  [ ! -f .github/repository.py ]; then
+  echo "Check setup files before import." >&2
+  exit 1
+fi
+slug=$(sed -E 's#^.*[/:]([^/]+/[^/]+)$#\1#' \
+  <<<"${origin%.git}")
+shift
+import=false
+if [ "${1:-}" = --import ]; then
+  import=true
+  shift
+  # HEAD is the unchanged import commit.
+  git rev-parse --verify HEAD^ >/dev/null
+fi
+for arg in "$@"; do
+  case "$arg" in
+    --pr*) echo "Preflight first"; exit 1 ;;
+  esac
+done
+# Stop before mutating the checkout so a
+# failed preflight can be rerun in place.
+python3 .github/bootstrap.py "$slug" "$@"
 lower=$(tr '[:upper:]' '[:lower:]' \
   <<<"$name")
 
@@ -105,10 +131,10 @@ An iPhone app. See AGENTS.md.
 MD
 
 # The pages link to this repo's issues.
-slug=$(sed -E 's#^.*[/:]([^/]+/[^/]+)$#\1#' \
-  <<<"${origin%.git}")
 sed -i "s#gastly92/ios-template#$slug#g" \
   site/*.html
+sed -i "s#OWNER/REPO#$slug#g" \
+  docs/NEW-APP.md docs/SNAPSHOT-APP.md
 
 # An icon to start with: the name's first
 # letter on the sample's colors (redraw
@@ -182,6 +208,106 @@ rm dependabot.tmp
 ln -sfn ../.ci/.github/scripts \
   .github/scripts
 
+# Keep the audit local to new apps. A pin
+# bump alone must not change the checks
+# required of existing apps.
+git mv "$audit" "$dest"
+# Only newly generated callers opt in.
+# CI Gate still checks every existing job.
+ios="$wf/ios-build.yml"
+grep -q '^  gate:$' "$ios"
+grep -q 'scripts/gate.sh$' "$ios"
+sed -i '/^  gate:$/,$ {
+  /- uses: actions\/checkout@/a\
+      with:\
+        fetch-depth: 0\
+        persist-credentials: false
+}' "$ios"
+cat >> "$ios" <<'YAML'
+
+    - name: Setup progress on main
+      if: >-
+        github.event_name == 'pull_request'
+        || github.event_name ==
+        'workflow_dispatch'
+      env:
+        BASE: origin/main
+        AUTHOR: >-
+          ${{ github.event.pull_request
+          .user.login }}
+        SOURCE: >-
+          ${{ github.event.pull_request
+          .head.repo.full_name }}
+      shell: bash
+      run: |
+        file=.github/setup_state.py
+        state=.github/setup-state.json
+        check=$(mktemp)
+        if git cat-file -e "$BASE:$file"
+        then
+          git show "$BASE:$file" > "$check"
+        else
+          # First import into a notes repo.
+          test -z "$(git log -1 \
+            --format=%H "$BASE" -- "$state")"
+          cp "$file" "$check"
+        fi
+        python3 -I "$check" gate
+YAML
+python3 .github/setup_state.py init
+
+commit=$(git -C .ci rev-parse HEAD)
+if $import; then
+  # Keep the app's notes verbatim, even
+  # when they mention Sample. Combine
+  # instructions at shared entry points.
+  while IFS= read -r -d '' path; do
+    case "$path" in
+      AGENTS.md|CLAUDE.md|README.md)
+        printf '\n' >> "$path"
+        git show "HEAD^:$path" >> "$path"
+        ;;
+      docs/NEW-APP.md|docs/SNAPSHOT-APP.md)
+        echo "Preserved $path in docs/prior"
+        mkdir -p docs/prior
+        prior="docs/prior/${path##*/}"
+        git show "HEAD^:$path" > "$prior"
+        ;;
+      *)
+        git restore --source=HEAD^ -- "$path"
+        ;;
+    esac
+  done < <(git ls-tree -rz --name-only \
+    HEAD^ | grep -zE '\.md$')
+fi
+cat >> README.md <<MD
+
+## Setup checkpoints
+Template CI pin: $tag
+$commit
+
+See docs/NEW-APP.md step 3 for preflight,
+current-head verification and the Pages
+check after merge. Green CI alone cannot
+establish repository readiness.
+If merge switches are hidden, only the
+owner may post the exact confirmation
+from the setup run after checking them.
+
+## iPhone testing
+After merge and Pages verification,
+offer the TestFlight handoff in that
+guide before suggesting feature work.
+Report repository and device readiness
+separately. Only the user can defer or
+confirm the installed build.
+
+Resume with:
+python3 .github/setup_state.py status
+
+Merge progress in a state-only PR.
+CI Gate reads main before feature work.
+MD
 git add -A
 
 # The template's lines fit a name of up to
@@ -197,4 +323,21 @@ if ! python3 "$lines"; then
     "committing: they're staged as they" \
     "were before the rewrap." >&2
 fi
-echo "Set up $name. Review, commit and push."
+echo "Renamed to $name. Setup incomplete."
+echo "CI pin: $tag $commit"
+echo "See docs/NEW-APP.md step 3."
+echo "After CI: python3" \
+  ".github/bootstrap.py $slug --pr NUMBER"
+echo "Verify Pages after merge."
+echo "Repository readiness: pending."
+echo "Device testing: pending."
+echo "Resume with python3" \
+  ".github/setup_state.py status"
+echo "After Pages, offer TestFlight" \
+  "before feature work (steps 4–8)."
+echo "Guide bundle ID, App Store Connect," \
+  "API credentials, GitHub secrets," \
+  "first upload, internal testing and" \
+  "iPhone installation."
+echo "Get authorization before actions." \
+  "Only the user can defer."

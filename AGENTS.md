@@ -32,7 +32,7 @@ explains the layout.
 If this repo isn't gastly92/ios-template
 itself but a fresh copy, set it up first:
 follow "Setting up a new repo (for
-Claude)" in docs/NEW-APP.md (the steps
+any agent)" in docs/NEW-APP.md (the steps
 are the same for any agent), with the app
 name the user chose. Claude's session
 start hook says when that's needed.
@@ -108,6 +108,93 @@ with Claude Code and the GitHub app,
 never a desktop or Mac. Everything that
 needs a Mac (building, testing, signing,
 uploading) runs in CI.
+
+## Repository setup
+At session start, if the app has
+.github/setup-state.json, run
+`python3 .github/setup_state.py status`.
+Check main and any open setup-progress
+PR. Resume the next missing step before
+suggesting features. If this app has
+the progress gate but no state, stop
+and investigate. Keep changes to the
+state in their own PR. Commit each
+confirmed milestone there before ending
+a session. See "Saving progress" in
+docs/NEW-APP.md. Wait for the maintainer
+to merge the decision before features.
+
+For a template copy or an import into
+an existing repo, follow docs/NEW-APP.md
+step 3. Use setup-app.sh with --import
+immediately after an import commit.
+Stop before push on a failed preflight.
+Use .github/bootstrap.py for preview,
+approved apply, current-head --pr checks
+and --published after merge. Give the
+tag, SHA, run and both page links. Check
+the snapshot app separately from both
+secrets. Gastly92 already covers future
+repos. Check both merge settings, Pages
+and main protection. Give direct links
+in chat. Never change settings without
+explicit permission.
+Report the latest Repository setup run
+and each outstanding item. Missing,
+skipped, failed or unverified means
+**setup incomplete**, even with green
+CI. After both required checks appear,
+verify protection and rerun setup.
+For hidden merge switches, guide the
+personal owner to check General and
+post the exact setup summary comment.
+Never post it for them. Check the PR,
+SHA, fields and owner comment ID before
+accepting manual evidence. A new head
+needs fresh confirmation.
+
+### Maintainer review required
+The PR supplies its own CI workflow.
+Require explicit maintainer review of
+every edit to CI Gate, setup checks,
+their callers and pins, setup scripts
+and policy, or setup-state evidence.
+Flag the affected files in the handoff.
+Never enable auto-merge on these PRs.
+Before merge, the maintainer must
+confirm the policy diff. Compare the
+saved run IDs and SHAs to GitHub. Code
+review by another agent is separate.
+See docs/NEW-APP.md, "Feature gate".
+
+With no local gh login, use the trusted
+main publication job and connector steps
+in docs/NEW-APP.md. Never replace the
+original head audit with a merge run.
+Check extra rules and the merge box
+separately from template checks.
+
+### Device testing checkpoint
+For copies and imports, after merge and
+Pages verification, offer TestFlight
+guidance in chat before suggesting any
+feature work. The user tests on iPhone
+only. Walk through bundle ID registration,
+App Store Connect app creation, API
+credentials, GitHub secrets, first upload,
+internal testing and installation. See
+docs/NEW-APP.md steps 4–8. Never register
+IDs, configure credentials or upload
+without explicit authorization. Keep
+secret values out of chat and logs.
+
+In the final handoff, report repository
+readiness and device testing readiness
+separately. Keep device testing pending
+until the user confirms installation
+and launch of the build or explicitly
+defers. Deferral leaves testing unavailable.
+Silence and green CI are not consent.
 
 ## This app
 - What it is: (fill in)
@@ -429,10 +516,12 @@ uploading) runs in CI.
   app's secrets (e.g. Dependabot PRs) it
   pushes with CI's own token and starts
   the run itself; GitHub then also holds a
-  duplicate behind "Approve and run"
-  (`action_required` in `actions_list`),
-  which needs no approval. Look at the
-  images, then push the next real change.
+  run behind "Approve and run". Inspect
+  held workflows, actor, diff and SHA.
+  Never auto-approve. The owner decides
+  whether a trusted run needs approval.
+  Recheck the latest CI Gate, Snapshots
+  and merge box on that head.
   Deleting images re-records them too.
   After an intended visual change, add
   the `record-snapshots` label to the PR
@@ -624,17 +713,27 @@ uploading) runs in CI.
   each, never only in a PR description.
   Ask for a one-time setting before the
   step that would trip over it. Give each
-  page's direct link; ask the user to
+  URL in its own plain-text code block
+  for pasting into Safari. Chat links
+  can open in the in-app browser. Use
+  the real repo, especially for .pem,
+  .p8 and secret entry. Ask the user to
   copy a value only in the step that
   pastes it; put every name or value to
   copy in its own code block (a table
   cell can't be copied alone).
-- When asked to ship or test on the
-  phone, trigger it with
+- Only with explicit upload approval,
+  trigger TestFlight with
   `actions_run_trigger` (`run_workflow`,
   `workflow_id: testflight.yml`,
-  `ref: main`). Verify the log shows
-  "Upload succeeded". The build shows in
+  `ref: main`, `upload: true`). If unable
+  to dispatch, send the workflow URL
+  from docs/NEW-APP.md step 8. Confirm
+  "Upload succeeded" and the build number.
+  Check automatic distribution or assign
+  each build to the group manually.
+  Confirm that build launches on iPhone.
+  The build shows in
   TestFlight about 5–15 min later.
 - Version scheme (`MARKETING_VERSION` in
   `project.yml`; Apple allows only three

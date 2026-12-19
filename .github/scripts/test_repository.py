@@ -12,6 +12,11 @@ import repository as setup
 import bootstrap
 sys.path.pop(0)
 
+PROOF = dict(
+  pr=1, audit=2, pages=3, head="a" * 40,
+  merged="b" * 40, deployed="b" * 40,
+  manual=None)
+
 REPO = "Gastly92/quest"
 ENV = dict(
   GITHUB_ACTIONS="true",
@@ -341,15 +346,20 @@ class Bootstrap(unittest.TestCase):
     self.assertFalse(self.writes)
 
   def test_publication(self):
-    run = dict(head_sha=self.head,
+    run = dict(head_sha=PROOF["merged"],
+               id=3,
                conclusion="success")
     merge = dict(merged=True,
-                 head=dict(sha=self.head),
+                 head=dict(sha=self.head,
+                           repo=self.info),
                  base=dict(ref="main"),
-                 merge_commit_sha=self.head)
+                 merge_commit_sha="b" * 40)
     page = dict(content="YWJj")
     responses = [
-      merge, dict(workflow_runs=[run]),
+      merge, [dict(status="added",
+                   filename=(
+                     bootstrap.progress.FILE))],
+      dict(workflow_runs=[run]),
       page, page, self.info,
       dict(build_type="workflow"),
       bootstrap.new_rules()["rules"],
@@ -357,11 +367,14 @@ class Bootstrap(unittest.TestCase):
       self.api(REPO, "/actions/runs/1/x")[0],
       self.api(REPO, "/actions/runs/2/x")[0],
       self.api(REPO, "/statuses?")[0]]
-    for content, verified in [
-        (b"abc", True), (b"different", True),
-        (b"abc", False)]:
-      if not verified:
-        responses[-1] = []
+    for content, auth in [
+        (b"abc", "success"),
+        (b"different", "success"),
+        (b"abc", "skipped"),
+        (b"abc", "failure")]:
+      self.auth = auth
+      responses[-2] = self.api(
+        REPO, "/actions/runs/2/x")[0]
       with (
         patch.object(setup, "api",
           side_effect=[(r, "") for r
@@ -374,9 +387,11 @@ class Bootstrap(unittest.TestCase):
         curl.return_value.returncode = 0
         curl.return_value.stdout = content
         status = bootstrap.published(REPO, 1)
-        expected = int(content != b"abc"
-                       or not verified)
-        self.assertEqual(status, expected)
+        if (content == b"abc" and
+            auth == "success"):
+          self.assertEqual(status, PROOF)
+        else:
+          self.assertIsNone(status)
 
   def run_info(self, workflow, number):
     return dict(
@@ -436,6 +451,8 @@ class Bootstrap(unittest.TestCase):
       start = dict(state.INITIAL)
       if "--installed-build" in flags:
         start.update(repository="verified",
+                     evidence=PROOF,
+                     internal_build=9,
                      build=9, completed=list(
                        state.STEPS[:-1]))
       out = io.StringIO()
@@ -449,12 +466,36 @@ class Bootstrap(unittest.TestCase):
                      return_value=start),
         patch.object(state, "save",
                      side_effect=state.summary),
-        patch.object(bootstrap, "published",
-                     return_value=0) as pages
+        patch.object(
+          bootstrap, "published",
+          return_value=PROOF) as pages
       ):
         self.assertEqual(
           bootstrap.main(), code)
         self.assertIn(message,
                       out.getvalue())
-        pages.return_value = 1
+        pages.return_value = None
         self.assertEqual(bootstrap.main(), 1)
+
+  def test_manual_pages(self):
+    run = dict(head_sha="c" * 40, id=3,
+               conclusion="success")
+    urls = ["https://example.org/",
+            "https://example.org/privacy"]
+    for status in [
+        "ahead", "diverged", None]:
+      with (
+        patch.object(setup, "api",
+          side_effect=[
+            (dict(workflow_runs=[run]), ""),
+            (dict(status=status), "")]),
+        patch.object(sys, "stdout",
+                     io.StringIO())
+      ):
+        data = bootstrap.deployment(
+          REPO, "b" * 40, ["3", *urls])
+        if status == "ahead":
+          self.assertEqual(data["manual"],
+                           urls)
+        else:
+          self.assertIsNone(data)

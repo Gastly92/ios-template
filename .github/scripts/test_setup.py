@@ -1,11 +1,15 @@
 """Run both setup paths offline."""
 import json
 import os
-import textwrap
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+
+PROOF = dict(
+  pr=1, audit=2, pages=3, head="a" * 40,
+  merged="b" * 40, deployed="b" * 40,
+  manual=None)
 
 SCRIPT = ".github/scripts/setup-app.sh"
 GUIDE = ".github/repository-setup.yml"
@@ -109,14 +113,38 @@ class SetupPaths(unittest.TestCase):
     # with the same shell options as CI.
     file = app / ".github/setup-state.json"
     code = ".github/setup_state.py"
-    caller = (app / ".github/workflows"
-              / "ios-build.yml").read_text()
-    self.assertIn("fetch-depth: 0", caller)
-    self.assertIn("BASE: origin/main",
-                  caller)
-    self.assertIn("scripts/gate.sh", caller)
-    script = textwrap.dedent(
-      caller.split("      run: |\n")[-1])
+    # Check the caller actually wires the
+    # step into the required job.
+    workflow = json.loads(run(
+      app, "ruby", "-ryaml", "-rjson", "-e",
+      """
+      puts JSON.generate(YAML.safe_load(
+        File.read(ARGV[0]), aliases: true))
+      """,
+      ".github/workflows/ios-build.yml"))
+    events = workflow.get("on",
+                          workflow.get("true"))
+    self.assertIn("pull_request", events)
+    job = workflow["jobs"]["gate"]
+    self.assertEqual(job["name"], "CI Gate")
+    self.assertIn("ios", job["needs"])
+    steps = job["steps"]
+    checkout = steps[0]["with"]
+    self.assertEqual(
+      checkout["fetch-depth"], 0)
+    self.assertIn("scripts/gate.sh",
+                  steps[-2]["run"])
+    step = steps[-1]
+    self.assertEqual(step["env"]["BASE"],
+                     "origin/main")
+    self.assertEqual(" ".join(
+      step["if"].split()),
+      "github.event_name == 'pull_request' "
+      "|| github.event_name == "
+      "'workflow_dispatch'")
+    self.assertNotIn(
+      "continue-on-error", step)
+    script = step["run"]
     self.assertIn("git show", script)
 
     def commit():
@@ -154,6 +182,19 @@ class SetupPaths(unittest.TestCase):
     (app / "site/index.html").write_text("x")
     commit()
     gate(True)
+    project = app / "project.yml"
+    signing = project.read_text().replace(
+      'DEVELOPMENT_TEAM: ""',
+      'DEVELOPMENT_TEAM: "ABCDE12345"')
+    project.write_text(signing)
+    commit()
+    gate(True)
+    project.write_text(signing.replace(
+      "      - Quest\n",
+      "      - Feature\n", 1))
+    commit()
+    gate(False)
+    project.write_text(signing)
     (app / "Feature.swift").write_text("x")
     commit()
     gate(False)
@@ -165,6 +206,7 @@ class SetupPaths(unittest.TestCase):
     # cannot open its own gate, even if a
     # PR changes the validator itself.
     write(repository="verified",
+          evidence=PROOF,
           testflight="deferred")
     (app / code).write_text("exit(0)")
     commit()
@@ -174,7 +216,8 @@ class SetupPaths(unittest.TestCase):
     commit()
     gate(False)
     git(app, "checkout", "-q", env["BASE"])
-    write(repository="verified")
+    write(repository="verified",
+          evidence=PROOF)
     verified = commit()
     gate(True)
     env["SOURCE"] = "fork/app"
@@ -209,7 +252,10 @@ class SetupPaths(unittest.TestCase):
     for key in ("api-key", "github-secrets"):
       step(key)
     step("upload", "--build", "9")
+    step("internal")
     step("upload", "--build", "10")
+    self.assertIn("step: internal",
+                  step("status"))
     step("internal")
     self.assertIn("installation",
                   step("status"))

@@ -39,6 +39,7 @@ def api(repo, path="", body=None,
       return {}, ""
     data = json.loads(result.stdout)
     array = (path.startswith("/rules/")
+             or "/files?" in path
              or "/statuses?" in path)
     kind = list if array else dict
     if isinstance(data, kind):

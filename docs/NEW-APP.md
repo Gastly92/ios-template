@@ -263,9 +263,37 @@ to the files at that commit. Link the
 run and both URLs or report the blocker.
 For a custom domain or newer deployment,
 [open Pages runs](https://github.com/OWNER/REPO/actions/workflows/pages.yml)
-and verify the deployed commit and both
-pages manually. Then give the TestFlight
-handoff below, including on imports.
+and inspect the latest main deployment.
+Have the maintainer open both pages,
+verify their content against that run,
+and explicitly confirm both public URLs
+and its numeric run ID. Then run:
+
+```
+python3 .github/bootstrap.py OWNER/REPO --pr N --published --confirmed-pages RUN_ID SUPPORT_URL PRIVACY_URL
+```
+
+Use full HTTPS URLs with paths and no
+query strings, credentials or fragments.
+Keep the same options when recording
+the TestFlight decision. This replaces
+only the byte comparison. The command
+checks the latest successful main run
+is the named run at the merge commit
+or a descendant. Missing or ambiguous
+evidence stops verification. Never
+confirm a page the owner did not check.
+
+The setup PR must have introduced the
+state file. Its original head must have
+passed both checks and the setup audit
+including App authentication. The state
+records the PR, head and merge SHAs,
+audit and Pages run IDs, deployment SHA
+and any manually confirmed URLs. Review
+this evidence in the progress PR. Then
+give the TestFlight handoff below,
+including on imports.
 
 ### TestFlight handoff
 An iPhone-only developer needs an
@@ -358,6 +386,10 @@ Use the publication command with
 `--installed-build N` after launch.
 An upload retry can record a newer
 successful build before installation.
+It resets internal testing. Confirm the
+new build is available to the group and
+record internal again before installing.
+The state ties group access to a build.
 To resume after deferral, continue with
 the next missing step. An explicit
 deferral keeps any completed steps.
@@ -389,19 +421,32 @@ or rerun its workflow.
 While pending the gate allows:
 - State-only updates from the app repo.
 - Dependabot PRs with no state changes.
-- Markdown, site files and setup fixes
-  limited to project.yml, bootstrap.py
-  and repository.py under .github, and
-  the Pages, TestFlight and Repository
-  setup workflows.
+- Markdown, static site HTML, CSS and
+  images, and setup repairs limited to
+  bootstrap.py and repository.py under
+  .github and the Pages, TestFlight and
+  Repository setup workflows.
+- In project.yml only replacements of
+  existing simple signing values for
+  DEVELOPMENT_TEAM, CODE_SIGN_STYLE or
+  PRODUCT_BUNDLE_IDENTIFIER. Targets,
+  sources and other changes stay blocked.
 
-Review changes to the gate workflow
-itself carefully. Like other PR checks,
-this guards against accidental skips.
-It cannot prevent a workflow author
-from removing a check. Existing tests,
-lint, localization and coverage still
-apply to allowed changes.
+**Maintainer review is required** for
+policy edits and setup evidence. The
+PR controls its workflow, including
+whether it calls the gate. The personal
+repo setup does not enforce this review
+in GitHub. No auto-merge for these PRs.
+Before merging, the maintainer must
+inspect the diff in Files changed and
+confirm it in the PR. Check CI Gate,
+conditions, pins, scripts, permissions
+and exceptions against main. Verify
+the state evidence and device decision.
+An agent must flag policy changes and
+get this confirmation before merge.
+Existing checks still run.
 
 ### Access and adoption
 Admin writes are needed for settings and

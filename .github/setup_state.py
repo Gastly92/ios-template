@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -15,12 +16,47 @@ STEPS = [
 INITIAL = dict(
   repository="pending",
   testflight="pending",
-  completed=[], build=None)
+  completed=[], build=None, evidence=None,
+  internal_build=None)
 
 
 def require(ok, message):
   if not ok:
     raise ValueError(message)
+
+
+def proof(data):
+  ids = {"pr", "audit", "pages"}
+  refs = {"head", "merged", "deployed"}
+  keys = ids | refs | {"manual"}
+  require(isinstance(data, dict)
+          and data.keys() == keys,
+          "Missing setup evidence")
+  for key in ids:
+    n = data[key]
+    require(type(n) is int and n > 0,
+            "Expected PR and run IDs")
+  for key in refs:
+    sha = data[key]
+    require(isinstance(sha, str)
+            and re.fullmatch(
+              "[0-9a-f]{40}", sha),
+            "Expected commit SHA")
+  urls = data["manual"]
+  if urls is None:
+    require(data["merged"] ==
+            data["deployed"],
+            "Check newer deployment")
+    return
+  require(isinstance(urls, list)
+          and len(urls) == 2
+          and urls[0] != urls[1],
+          "Confirm both live pages")
+  for url in urls:
+    require(isinstance(url, str) and
+            re.fullmatch(
+              r"https://[A-Za-z0-9.-]+/[A-Za-z0-9./_-]*",
+              url), "Expected HTTPS URL")
 
 
 def validate(state):
@@ -31,6 +67,7 @@ def validate(state):
     return
   require(state["repository"] == "verified",
           "Verify repository first")
+  proof(state["evidence"])
   done = state["completed"]
   require(isinstance(done, list)
           and done == STEPS[:len(done)],
@@ -41,6 +78,14 @@ def validate(state):
             "Record uploaded build number")
   else:
     require(build is None, "No upload yet")
+  internal = state["internal_build"]
+  if "internal" in done:
+    require(type(internal) is int and
+            internal == build,
+            "Verify group access for build")
+  else:
+    require(internal is None,
+            "Unexpected internal build")
   choices = (["installed"] if done == STEPS
              else ["pending", "deferred"])
   require(state["testflight"] in choices,
@@ -51,10 +96,16 @@ def transition(old, new):
   validate(old)
   validate(new)
   n = len(old["completed"])
+  if (old["build"] and new["build"]
+      and new["build"] > old["build"]):
+    n = STEPS.index("internal")
   require(new["completed"][:n]
-          == old["completed"],
+          == old["completed"][:n],
           "Lost setup milestones")
   if old["repository"] == "verified":
+    require(old["evidence"] ==
+            new["evidence"],
+            "Setup evidence changed")
     require(new["repository"] == "verified",
             "Lost repository verification")
   if old["build"] is not None:
@@ -106,14 +157,20 @@ def save(state):
   print("Save progress in a state-only PR.")
 
 
-def record(step, build=None):
+def record(step, build=None, receipt=None):
   state = load()
   done = state["completed"]
   if step == "repository":
+    proof(receipt)
     if state != INITIAL:
+      for key in ("pr", "head", "merged"):
+        require(state["evidence"][key]
+                == receipt[key],
+                "Different setup PR")
       summary(state)
       return
     state["repository"] = "verified"
+    state["evidence"] = receipt
   elif step == "defer":
     state["testflight"] = "deferred"
   elif step == "upload" and "upload" in done:
@@ -121,6 +178,8 @@ def record(step, build=None):
             and build > state["build"],
             "Expected newer upload")
     state["build"] = build
+    del done[STEPS.index("internal"):]
+    state["internal_build"] = None
     state["testflight"] = "pending"
   else:
     require(done != STEPS and
@@ -128,6 +187,9 @@ def record(step, build=None):
             "Check the next milestone")
     if step == "upload":
       state["build"] = build
+    if step == "internal":
+      state["internal_build"] = (
+        state["build"])
     if step == "installation":
       require(build == state["build"],
               "Confirm the uploaded build")
@@ -144,11 +206,39 @@ def git(*args):
       "utf-8", errors="surrogateescape")
 
 
-def setup_fix(path):
+def signing_only(base):
+  # Compare the entire project, ignoring
+  # only existing scalar signing values.
+  def project(ref):
+    text = git("show", ref + ":project.yml")
+    key = (r"^( +(?:DEVELOPMENT_TEAM|"
+           r"CODE_SIGN_STYLE|"
+           r"PRODUCT_BUNDLE_IDENTIFIER):"
+           r"(?: +|\n +))")
+    scalar = (r'(?:"[a-zA-Z0-9.-]*"|'
+              r'[a-zA-Z0-9.-]+)$')
+    return re.sub(key + scalar, r"\1VALUE",
+                  text, flags=re.MULTILINE)
+
+  path = "project.yml"
+  start = git("merge-base", base,
+              "HEAD").strip()
+  for ref in [start, "HEAD"]:
+    entry = git("ls-tree", ref, "--", path)
+    if not entry.startswith("100644 blob "):
+      return False
+  return project(start) == project("HEAD")
+
+
+def setup_fix(path, base):
+  if path == "project.yml":
+    return signing_only(base)
   return (path.endswith(".md")
-          or path.startswith("site/")
+          or (path.startswith("site/")
+              and path.endswith((
+                ".html", ".css", ".png",
+                ".svg", ".jpg", ".webp")))
           or path in {
-            "project.yml",
             ".github/bootstrap.py",
             ".github/repository.py",
             ".github/workflows/pages.yml",
@@ -189,7 +279,8 @@ def gate(base, bot):
             "Use a separate setup-state PR")
     transition(old, read("HEAD"))
     return
-  if bot or all(map(setup_fix, paths)):
+  if bot or all(setup_fix(p, base)
+                for p in paths):
     return
   require(old["repository"] == "verified"
           and old["testflight"] in (

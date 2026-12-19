@@ -144,7 +144,8 @@ def latest_job(repo, head, runs, file, name):
   return job, link
 
 
-def evidence(repo, head, report):
+def evidence(repo, head, report,
+             receipt=None):
   prefix = f"/commits/{head}"
   url = f"https://github.com/{repo}/commit/{head}/checks"
   data, why = audit.api(
@@ -166,6 +167,8 @@ def evidence(repo, head, report):
     "Authenticate snapshot app"
     and step.get("conclusion") == "success"
     for step in job.get("steps", []))
+  if verified and receipt is not None:
+    receipt["audit"] = job["run_id"]
   report("Setup + App token",
          verified or None, link, why)
   data, why = audit.api(
@@ -272,25 +275,54 @@ def checkpoint(args):
   return int(bool(pending))
 
 
-def published(repo, pr):
-  data, why = audit.api(repo, f"/pulls/{pr}")
-  sha = data.get("merge_commit_sha")
-  if not (data.get("merged") and sha
-          and data["base"]["ref"] == "main"):
-    print("Merge unverified", why)
-    return 1
+def introduced_state(repo, pr):
+  for page in range(1, 31):
+    files, why = audit.api(
+      repo, f"/pulls/{pr}/files?"
+      f"per_page=100&page={page}")
+    if why:
+      return False
+    if any(f.get("filename") == progress.FILE
+           and f.get("status") == "added"
+           for f in files):
+      return True
+    if len(files) < 100:
+      break
+  return False
+
+
+def deployment(repo, sha, manual):
   path = "/actions/workflows/pages.yml"
   print(f"https://github.com/{repo}{path}")
-  runs, why = audit.api(
-    repo, path + "/runs?branch=main"
-    + f"&head_sha={sha}")
+  query = path + "/runs?branch=main"
+  if not manual:
+    query += f"&head_sha={sha}"
+  runs, why = audit.api(repo, query)
   latest = next(iter(
     runs.get("workflow_runs", [])), {})
   print(latest.get("html_url", why))
-  if (latest.get("head_sha") != sha or
-      latest.get("conclusion") != "success"):
-    print("Pages publish unverified")
-    return 1
+  ref = latest.get("head_sha")
+  if not (ref and latest.get("id")
+          and latest.get("conclusion")
+          == "success"):
+    return None
+  if manual:
+    if str(latest["id"]) != manual[0]:
+      return None
+    if ref != sha:
+      result, _ = audit.api(
+        repo, f"/compare/{sha}...{ref}")
+      if result.get("status") != "ahead":
+        return None
+  elif ref != sha or not live(repo, sha):
+    return None
+  return dict(pages=latest["id"],
+              deployed=ref,
+              manual=manual[1:] if manual
+              else None)
+
+
+def live(repo, sha):
   owner, name = repo.split("/")
   site = (
     f"https://{owner.lower()}.github.io/{name}/")
@@ -303,19 +335,36 @@ def published(repo, pr):
     expected = source.get("content")
     if not expected:
       print("Cannot read published ref", why)
-      return 1
+      return False
     result = subprocess.run(
       ["curl", "-qfsS", "--max-time", "20",
        url], capture_output=True)
     if (result.returncode or result.stdout
         != base64.b64decode(expected)):
       print("Check page or custom domain")
-      return 1
-  # A successful deploy cannot establish
-  # the other repository prerequisites.
-  head = data.get("head", {}).get("sha")
-  if not head:
-    return 1
+      return False
+  return True
+
+
+def published(repo, pr, manual=None):
+  data, why = audit.api(repo, f"/pulls/{pr}")
+  sha = data.get("merge_commit_sha")
+  source = data.get("head", {})
+  head = source.get("sha")
+  if not (data.get("merged") and sha and head
+          and data["base"]["ref"] == "main"
+          and (source.get("repo") or {})
+          .get("full_name", "").lower()
+          == repo.lower()
+          and introduced_state(repo, pr)):
+    print("Setup merge unverified", why)
+    return None
+  receipt = deployment(repo, sha, manual)
+  if not receipt:
+    print("Pages publish unverified")
+    return None
+  receipt.update(pr=pr, head=head,
+                 merged=sha)
   outstanding = []
 
   def report(label, ok, url, note=""):
@@ -324,12 +373,13 @@ def published(repo, pr):
       print("Outstanding", label, url, note)
 
   audit.audit(repo, report)
-  evidence(repo, head, report)
-  return int(bool(outstanding))
+  evidence(repo, head, report, receipt)
+  return None if outstanding else receipt
 
 
-def handoff(args):
-  progress.record("repository")
+def handoff(args, receipt):
+  progress.record("repository",
+                  receipt=receipt)
   if args.defer_testflight:
     progress.record("defer")
     return 0
@@ -359,6 +409,9 @@ def main():
   parser.add_argument("repo")
   parser.add_argument("--pr", type=int)
   parser.add_argument("--approve")
+  parser.add_argument(
+    "--confirmed-pages", nargs=3,
+    metavar=("RUN", "SUPPORT", "PRIVACY"))
   device = (
     parser.add_mutually_exclusive_group())
   device.add_argument(
@@ -385,18 +438,22 @@ def main():
     if args.installed_build < 1:
       parser.error("Expected build number")
   if (args.defer_testflight or
-      args.installed_build):
+      args.installed_build or
+      args.confirmed_pages):
     if not args.published:
       parser.error("Verify Pages first")
   if args.published:
     if not args.pr or args.approve:
       parser.error("Use --pr N --published")
-    if published(args.repo, args.pr):
+    receipt = published(
+      args.repo, args.pr,
+      args.confirmed_pages)
+    if not receipt:
       print("Repository: unverified.")
       print("Device testing: not assessed.")
       return 1
     try:
-      return handoff(args)
+      return handoff(args, receipt)
     except (ValueError, OSError) as error:
       print("Cannot record progress", error)
       return 1

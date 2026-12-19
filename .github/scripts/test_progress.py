@@ -13,6 +13,12 @@ import setup_state as state
 sys.path.pop(0)
 
 
+PROOF = dict(
+  pr=1, audit=2, pages=3, head="a" * 40,
+  merged="b" * 40, deployed="b" * 40,
+  manual=None)
+
+
 class Progress(unittest.TestCase):
   def setUp(self):
     temp = tempfile.TemporaryDirectory()
@@ -42,7 +48,7 @@ class Progress(unittest.TestCase):
       state.load()
 
   def test_defer_resume_install(self):
-    state.record("repository")
+    state.record("repository", receipt=PROOF)
     state.record("bundle-id")
     state.record("defer")
     self.assertEqual(
@@ -62,3 +68,32 @@ class Progress(unittest.TestCase):
                      "installed")
     with self.assertRaises(ValueError):
       state.transition(installed, before)
+
+  def test_proof_required(self):
+    for bad in (None, {}, dict(PROOF,
+                              audit=None)):
+      with self.assertRaises(ValueError):
+        state.record("repository",
+                     receipt=bad)
+    self.assertEqual(state.load(),
+                     state.INITIAL)
+
+  def test_new_build_needs_group(self):
+    state.record("repository", receipt=PROOF)
+    for key in state.STEPS[:-1]:
+      state.record(key, 9)
+    old = state.load()
+    state.record("upload", 10)
+    new = state.load()
+    state.transition(old, new)
+    self.assertIsNone(new["internal_build"])
+    self.assertNotIn("internal",
+                     new["completed"])
+    with self.assertRaises(ValueError):
+      state.validate(dict(old, build=10))
+    with self.assertRaises(ValueError):
+      state.record("installation", 10)
+    state.record("internal")
+    state.record("installation", 10)
+    self.assertEqual(
+      state.load()["internal_build"], 10)

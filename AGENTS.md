@@ -146,6 +146,20 @@ skipped, failed or unverified means
 CI. After both required checks appear,
 verify protection and rerun setup.
 
+### Maintainer review required
+The PR supplies its own CI workflow.
+Require explicit maintainer review of
+every edit to CI Gate, setup checks,
+their callers and pins, setup scripts
+and policy, or setup-state evidence.
+Flag the affected files in the handoff.
+Never enable auto-merge on these PRs.
+Before merge, the maintainer must
+confirm the policy diff. Compare the
+saved run IDs and SHAs to GitHub. Code
+review by another agent is separate.
+See docs/NEW-APP.md, "Feature gate".
+
 ### Device testing checkpoint
 For copies and imports, after merge and
 Pages verification, offer TestFlight

@@ -16,20 +16,32 @@ PRs, which can't read them),
 `save-snapshots.sh` pushes with CI's own
 token and starts the run itself, and
 GitHub's held run shows "Approve and run":
-it needs no approval.
+check the head SHA, actor, workflows and
+diff. Never approve automatically. Only
+the owner should approve a trusted run
+if required. Recheck the latest CI Gate,
+Snapshots and the merge box.
 
 One app serves every repo: create it once,
 then give each repo its own secrets.
 
 **Gastly92** already has
-[gastly92-snapshots](https://github.com/settings/apps/gastly92-snapshots)
+`gastly92-snapshots`
 installed for **All repositories**.
 Future repos are covered too. Go straight
 to the key and secrets below. Access
 doesn't copy the secrets.
 
+```
+https://github.com/settings/apps/gastly92-snapshots
+```
+
 ## Creating the app (once)
-1. Open https://github.com/settings/apps/new
+1. Open the app creation page.
+
+   ```
+   https://github.com/settings/apps/new
+   ```
 2. Name: your username and what it does,
    e.g. `gastly92-snapshots` (names are
    unique across GitHub). Homepage URL:
@@ -46,8 +58,11 @@ doesn't copy the secrets.
 
 ## Installation access
 For other accounts or troubleshooting,
-check [installations](https://github.com/settings/installations)
-→ the app → **Configure**.
+open installations → app → **Configure**.
+
+```
+https://github.com/settings/installations
+```
 - **All repositories** covers this and
   future repos. No selection needed.
 - **Only select repositories** and
@@ -56,15 +71,22 @@ check [installations](https://github.com/settings/installations)
   omits this repo, use **Select
   repositories** → the repo → **Save**.
 - No installation on the account? From
-  [your apps](https://github.com/settings/apps)
+  your apps
   → the app → **Install App**, install
   on that account with the intended
   repository access.
 
+```
+https://github.com/settings/apps
+```
+
 ## Per-repo secrets
+On iPhone, give each URL in its own
+plain-text code block. Copy it into
+Safari for .pem downloads and secret
+entry. Never paste a key into chat.
 1. Make the repo its own key: on the app's
-   page (https://github.com/settings/apps
-   → the app) → **Credentials** → **Key
+   page select **Credentials** → **Key
    pairs** → **New key** (a `.pem` file
    downloads). In Files, rename it to end
    in `.txt`. Each repo gets its own key,
@@ -73,9 +95,12 @@ check [installations](https://github.com/settings/installations)
    app across its installations. Only
    store one in a trusted repo.
 2. Add two secrets at
-   [New repository secret](https://github.com/OWNER/REPO/settings/secrets/actions/new),
-   copying each value just before pasting
-   it:
+   **New repository secret**. Copy each
+   value just before pasting it.
+
+   ```
+   https://github.com/OWNER/REPO/settings/secrets/actions/new
+   ```
 
    Name:
    ```
@@ -110,11 +135,11 @@ A fallback push cannot prove access.
 
 ## Adding a permission later
 On the app's page
-(https://github.com/settings/apps → the
-app → **Permissions & events**),
+(your apps above → the app →
+**Permissions & events**),
 change the permission and tap **Save
 changes**. Then open
-https://github.com/settings/installations, tap
+installations above, tap
 **Configure** next to the app and accept
 the new permissions: until then, the app's
 tokens don't have them.

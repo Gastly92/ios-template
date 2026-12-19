@@ -292,7 +292,8 @@ def gate(base, bot):
 def main():
   parser = argparse.ArgumentParser()
   parser.add_argument("command", choices=[
-    "init", "status", "gate", *STEPS[:-1]])
+    "init", "status", "gate", "defer",
+    *STEPS])
   parser.add_argument("--build", type=int)
   args = parser.parse_args()
   cmd = args.command

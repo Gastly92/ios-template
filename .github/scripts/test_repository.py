@@ -1,5 +1,6 @@
 """Repository setup, without live writes."""
 import io
+import tempfile
 import os
 import sys
 import unittest
@@ -171,6 +172,7 @@ class Bootstrap(unittest.TestCase):
       delete_branch_on_merge=True,
       allow_auto_merge=True, has_pages=True)
     self.mode = "workflow"
+    self.merge_state = "clean"
     self.rules = []
     self.writes = []
     self.auth = "success"
@@ -219,6 +221,8 @@ class Bootstrap(unittest.TestCase):
     if path == "/pulls/1":
       return dict(
         state="open", base=dict(ref="main"),
+        mergeable=True,
+        mergeable_state=self.merge_state,
         head=dict(sha=self.head,
                   repo=self.info)), ""
     if path.startswith("/actions/runs?"):
@@ -499,3 +503,116 @@ class Bootstrap(unittest.TestCase):
                            urls)
         else:
           self.assertIsNone(data)
+
+  def test_merge_blockers(self):
+    self.args.pr = 1
+    self.rules = bootstrap.new_rules()[
+      "rules"]
+    self.rules.append(dict(
+      type="code_scanning",
+      parameters=dict(code_scanning_tools=[
+        dict(tool="CodeQL")])))
+    self.runs.append(dict(
+      self.run_info("other", 6),
+      conclusion="action_required",
+      actor=dict(login="bot")))
+    for status in ("blocked", "unknown",
+                   "dirty", None):
+      self.merge_state = status
+      out = self.run_phase()
+      for term in ("CodeQL", "code_scanning",
+                   "merge box", "Held run",
+                   "bot", self.head):
+        self.assertIn(term, out)
+      self.assertNotIn("PR checks verified",
+                       out)
+    self.assertFalse(self.writes)
+
+  def test_phone_publication(self):
+    # The local session has no gh login.
+    # Only the simulated runner reads GitHub.
+    self.rules = bootstrap.new_rules()[
+      "rules"]
+    state = bootstrap.progress
+    root = tempfile.TemporaryDirectory()
+    self.addCleanup(root.cleanup)
+    summary = Path(root.name) / "summary"
+    output = Path(root.name) / "state.json"
+    env = dict(
+      GITHUB_ACTIONS="true",
+      GITHUB_EVENT_NAME="workflow_dispatch",
+      GITHUB_REF="refs/heads/main",
+      GITHUB_REPOSITORY=REPO,
+      GITHUB_RUN_ID="55", SETUP_PR="1",
+      GITHUB_SHA=PROOF["merged"],
+      GITHUB_STEP_SUMMARY=str(summary))
+
+    def api(repo, path=""):
+      self.assertTrue(os.getenv("GH_TOKEN"))
+      if path == "/pulls/1":
+        data = self.api(repo, path)[0]
+        data.update(merged=True,
+          merge_commit_sha=PROOF["merged"])
+        return data, ""
+      if "/files?" in path:
+        return [dict(status="added",
+          filename=state.FILE)], ""
+      if "/workflows/pages.yml" in path:
+        return dict(workflow_runs=[dict(
+          id=3, head_sha=PROOF["merged"],
+          conclusion="success")]), ""
+      if "/contents/site/" in path:
+        return dict(content="YWJj"), ""
+      return self.api(repo, path)
+
+    def dispatch():
+      with (
+        patch.dict(os.environ, env,
+                   GH_TOKEN="runner",
+                   clear=True),
+        patch.object(sys, "argv", [
+          "bootstrap",
+          "--verify-publication"]),
+        patch.object(setup, "api", api),
+        patch.object(setup.subprocess, "run")
+        as curl
+      ):
+        curl.return_value.returncode = 0
+        curl.return_value.stdout = b"abc"
+        return bootstrap.main()
+
+    # A merge-SHA audit cannot replace the
+    # missing original setup head.
+    self.runs[1]["head_sha"] = (
+      PROOF["merged"])
+    with (
+      patch.object(sys, "stdout",
+                   io.StringIO()),
+      patch.dict(os.environ, {}, clear=True),
+      patch.object(state, "FILE",
+                   str(output))
+    ):
+      with self.assertRaises(SystemExit):
+        dispatch()
+      self.assertFalse(summary.exists())
+      retry = self.run_info(
+        "repository-setup", 4)
+      retry["event"] = "workflow_dispatch"
+      self.runs.append(retry)
+      self.assertEqual(dispatch(), 0)
+      # Copy the verified summary via the
+      # connector into a progress branch.
+      text = summary.read_text()
+      output.write_text(text.split(
+        "```json\n")[1].split("```")[0])
+      self.assertEqual(
+        state.load()["evidence"],
+        dict(PROOF, audit=4))
+      state.record("defer")
+      self.assertEqual(
+        state.load()["testflight"],
+        "deferred")
+      state.record("bundle-id")
+      self.assertEqual(
+        state.load()["completed"],
+        ["bundle-id"])

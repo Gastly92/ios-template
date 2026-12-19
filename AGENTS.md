@@ -160,6 +160,13 @@ saved run IDs and SHAs to GitHub. Code
 review by another agent is separate.
 See docs/NEW-APP.md, "Feature gate".
 
+With no local gh login, use the trusted
+main publication job and connector steps
+in docs/NEW-APP.md. Never replace the
+original head audit with a merge run.
+Check extra rules and the merge box
+separately from template checks.
+
 ### Device testing checkpoint
 For copies and imports, after merge and
 Pages verification, offer TestFlight
@@ -502,10 +509,12 @@ Silence and green CI are not consent.
   app's secrets (e.g. Dependabot PRs) it
   pushes with CI's own token and starts
   the run itself; GitHub then also holds a
-  duplicate behind "Approve and run"
-  (`action_required` in `actions_list`),
-  which needs no approval. Look at the
-  images, then push the next real change.
+  run behind "Approve and run". Inspect
+  held workflows, actor, diff and SHA.
+  Never auto-approve. The owner decides
+  whether a trusted run needs approval.
+  Recheck the latest CI Gate, Snapshots
+  and merge box on that head.
   Deleting images re-records them too.
   After an intended visual change, add
   the `record-snapshots` label to the PR
@@ -697,7 +706,11 @@ Silence and green CI are not consent.
   each, never only in a PR description.
   Ask for a one-time setting before the
   step that would trip over it. Give each
-  page's direct link; ask the user to
+  URL in its own plain-text code block
+  for pasting into Safari. Chat links
+  can open in the in-app browser. Use
+  the real repo, especially for .pem,
+  .p8 and secret entry. Ask the user to
   copy a value only in the step that
   pastes it; put every name or value to
   copy in its own code block (a table
@@ -706,8 +719,14 @@ Silence and green CI are not consent.
   trigger TestFlight with
   `actions_run_trigger` (`run_workflow`,
   `workflow_id: testflight.yml`,
-  `ref: main`). Verify the log shows
-  "Upload succeeded". The build shows in
+  `ref: main`, `upload: true`). If unable
+  to dispatch, send the workflow URL
+  from docs/NEW-APP.md step 8. Confirm
+  "Upload succeeded" and the build number.
+  Check automatic distribution or assign
+  each build to the group manually.
+  Confirm that build launches on iPhone.
+  The build shows in
   TestFlight about 5–15 min later.
 - Version scheme (`MARKETING_VERSION` in
   `project.yml`; Apple allows only three

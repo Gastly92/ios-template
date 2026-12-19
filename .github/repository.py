@@ -143,6 +143,36 @@ def settings(repo, report):
   return info, mode
 
 
+def extra_rules(rules):
+  # Additional policy can still block a PR
+  # that satisfies the template baseline.
+  for rule in rules:
+    kind = rule["type"]
+    params = rule.get("parameters", {})
+    if kind == "required_status_checks":
+      for check in params.get(
+          "required_status_checks", []):
+        if check["context"] not in (
+            "CI Gate", "Snapshots"):
+          yield check["context"]
+      if params.get(
+          "strict_required_status_checks_policy"):
+        yield "up-to-date branch"
+    elif kind == "pull_request":
+      for key, value in params.items():
+        if value is True or (
+            value and key.startswith(
+              "required_")):
+          yield key
+    elif kind not in (
+        "deletion", "non_fast_forward"):
+      yield kind
+      if kind == "code_scanning":
+        for tool in params.get(
+            "code_scanning_tools", []):
+          yield tool.get("tool", "scanner")
+
+
 def audit(repo, report):
   settings(repo, report)
   link = (
@@ -155,6 +185,10 @@ def audit(repo, report):
   else:
     try:
       ok, note = protection(rules)
+      extra = sorted(set(extra_rules(rules)))
+      if extra:
+        print("Additional requirements:",
+              ", ".join(extra), link)
     except (KeyError, TypeError,
             AttributeError):
       ok, note = None, "invalid rules"

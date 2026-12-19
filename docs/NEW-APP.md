@@ -2,7 +2,15 @@
 
 Everything here works on an iPhone: GitHub
 in Safari or the GitHub app, App Store
-Connect in Safari, and Claude Code.
+Connect in Safari, and a coding agent.
+
+For every setup step, give each real URL
+in its own plain-text code block. Copy
+and paste it into Safari. Tapping a link
+can open the in-app browser. Use Safari
+especially for .pem and .p8 downloads
+and secret entry. Never put secret values
+in chat.
 
 `QuestLog` stands for your app's name below:
 one word, starting with a capital letter.
@@ -11,7 +19,9 @@ Its bundle ID is `com.gastly92.questlog`
 
 ## 1. Make the repo from the template
 1. In Safari, open
+   ```
    https://github.com/gastly92/ios-template
+   ```
 2. Tap **Use this template** → **Create a
    new repository**. (If it's missing, the
    template's Settings → General →
@@ -106,19 +116,25 @@ CI by themselves (no "Approve and run"):
 confirm installation access and set both
 repository secrets
 ([SNAPSHOT-APP.md](SNAPSHOT-APP.md)).
-Without it CI still works, but every
-recording holds a run behind "Approve and
-run" (it needs no approval).
+Fallback pushes can leave held runs.
+Inspect them as described below.
 
 For Gastly92, **All repositories** covers
 new repos. Go straight to the key and
-[repository secrets](https://github.com/OWNER/REPO/settings/secrets/actions/new).
+repository secrets.
+
+```
+https://github.com/OWNER/REPO/settings/secrets/actions/new
+```
 
 Then have merged PRs' branches deleted and
 allow auto-merge:
-1. [Settings → General](https://github.com/OWNER/REPO/settings) → the **Pull
-   Requests** section (Find on page:
-   "delete head").
+1. Settings → General → Pull Requests.
+   Find on page "delete head".
+
+   ```
+   https://github.com/OWNER/REPO/settings
+   ```
 2. Tick **Automatically delete head
    branches** and **Allow auto-merge**
    (each saves at once). Auto-merge lets
@@ -127,13 +143,16 @@ allow auto-merge:
 Then turn on the support pages (the App
 Store asks for a support and a privacy
 policy link):
-1. [Settings → Pages](https://github.com/OWNER/REPO/settings/pages) → Source:
+1. Settings → Pages → Source →
    **GitHub Actions**.
+
+   ```
+   https://github.com/OWNER/REPO/settings/pages
+   ```
 2. Once the setup PR is merged, the pages
-   are at `https://gastly92.github.io/quest-log/`
-   and `.../privacy.html` (your repo's
-   name in place of `quest-log`). If
-   Pages was off when it merged, the
+   should be live at the URLs printed by
+   the publication check. If Pages was
+   off when it merged, the
    publish failed: run it once by hand
    (**Actions** → **Pages** → **Run
    workflow**).
@@ -148,9 +167,13 @@ inspect current rules first. Keep
 stronger policies and discuss differences
 with the maintainer before any changes.
 Confirm the default branch is main.
-1. [Settings → Rules → Rulesets](https://github.com/OWNER/REPO/settings/rules)
-   → **New ruleset** → **New branch
+1. Settings → Rules → Rulesets →
+   **New ruleset** → **New branch
    ruleset**.
+
+   ```
+   https://github.com/OWNER/REPO/settings/rules
+   ```
 2. Name: `main`. Enforcement status:
    **Active**.
 3. Target branches: **Add target** →
@@ -200,7 +223,11 @@ lacks access, check the same evidence
 in the Actions UI and report any gaps.
 
 
-Open [Repository setup](https://github.com/OWNER/REPO/actions/workflows/repository-setup.yml)
+```
+https://github.com/OWNER/REPO/actions/workflows/repository-setup.yml
+```
+
+Open Repository setup
 (or the PR check before merge) → run →
 Summary. Fix outstanding items. In
 Safari use **Re-run all jobs** on this
@@ -226,13 +253,45 @@ change. No new commit required.
   as **setup incomplete**. Link the run,
   name each blocker and give its link.
   Never require this workflow in the
-  ruleset. It runs only on changes to
-  its own workflow or validator (PR and
-  main), or manual dispatch after merge.
-  Fork and Dependabot PRs skip the job.
-  For a skipped path filter (large
-  import), touch the workflow in a small
-  follow-up PR or dispatch after merge.
+  ruleset. The workflow checks the PR
+  merge diff locally, including large
+  imports. Only workflow or validator
+  changes run the audit. Fork and
+  Dependabot PRs skip the job.
+
+### Held runs and other merge blockers
+Check the current head SHA, actor, diff
+and every held workflow. A fallback CI
+dispatch may pass while GitHub still
+shows **Approve and run**. Never approve
+automatically. If required, the owner
+may approve trusted runs after review.
+Recheck the newest CI Gate, Snapshots,
+audit and PR merge box on that SHA.
+
+Check the merge box even when all
+template rules pass. Report blocked or
+unknown status and extra requirements
+such as CodeQL separately. Preserve
+stronger rules. Never claim readiness
+while GitHub reports a blocker.
+
+### Missing audit on the setup head
+Before merge, rerun the original job
+or push a new setup commit to trigger
+all checks. Always verify the new head.
+After merge, if the audit is missing,
+use **Repository setup** → **Run
+workflow** on a trusted branch pointing
+at the exact original PR head. Leave
+both inputs empty. If the branch was
+deleted, get owner approval to restore
+it at that SHA. Review its code before
+giving it access to secrets. Confirm the
+run SHA and authentication step. A run
+on the merge SHA or another PR cannot
+substitute. If the original code cannot
+run the audit, report setup incomplete.
 
 ### Permissions and migration
 The workflow uses read-only contents,
@@ -262,7 +321,12 @@ merge SHA and compares both live pages
 to the files at that commit. Link the
 run and both URLs or report the blocker.
 For a custom domain or newer deployment,
-[open Pages runs](https://github.com/OWNER/REPO/actions/workflows/pages.yml)
+open Pages runs
+
+```
+https://github.com/OWNER/REPO/actions/workflows/pages.yml
+```
+
 and inspect the latest main deployment.
 Have the maintainer open both pages,
 verify their content against that run,
@@ -294,6 +358,58 @@ and any manually confirmed URLs. Review
 this evidence in the progress PR. Then
 give the TestFlight handoff below,
 including on imports.
+
+### No local gh login
+Use the same post-merge verification in
+Actions. In Safari open Repository setup.
+
+```
+https://github.com/OWNER/REPO/actions/workflows/repository-setup.yml
+```
+
+1. Choose **Run workflow** on **main**.
+   Enter the merged setup PR number.
+   Leave Pages blank unless using the
+   manual path above. In that case enter
+   the approved run ID and both URLs on
+   one line, separated by spaces.
+2. Verify the **Verify publication** job
+   passed. Use the authenticated GitHub
+   connector to check repo, workflow,
+   dispatch event, main SHA and run ID.
+   Read that job's log or summary. The
+   job uses read-only GitHub access and
+   runs the same publication checks.
+3. On a progress branch from main,
+   copy the **Verified setup state**
+   JSON from that successful run into
+   .github/setup-state.json only if the
+   file is still initial. Compare PR,
+   SHAs and run IDs with GitHub. Link
+   the trusted run in the progress PR.
+   Never overwrite existing milestones,
+   accept a pasted claim or proceed with
+   missing evidence. Resume an existing
+   verified state after matching its PR
+   and original head to that evidence.
+4. Offer the same TestFlight handoff.
+   Use the local milestone commands
+   below. After explicit owner deferral:
+
+   ```
+   python3 .github/setup_state.py defer
+   ```
+
+   Or after group access and the user's
+   confirmation of launch of build N:
+
+   ```
+   python3 .github/setup_state.py installation --build N
+   ```
+
+These commands record the decision on
+verified state without a local token.
+Never give an agent Apple or App keys.
 
 ### TestFlight handoff
 An iPhone-only developer needs an
@@ -485,7 +601,9 @@ through the old name.
 
 ## 4. Register the bundle ID
 1. Open
+   ```
    https://developer.apple.com/account/resources/identifiers/list
+   ```
 2. Tap **+** → **App IDs** → Continue →
    **App** → Continue.
 3. Description: `QuestLog`. Bundle ID:
@@ -495,8 +613,11 @@ through the old name.
 4. Tap Continue → **Register**.
 
 ## 5. Create the app in App Store Connect
-1. Open https://appstoreconnect.apple.com/apps
-   and tap **+** → **New App**.
+1. Open Apps and tap **+** → **New App**.
+
+   ```
+   https://appstoreconnect.apple.com/apps
+   ```
 2. Platform **iOS**; name it (if the name
    is taken, add a word; you can change it
    later); pick the bundle ID from step 4;
@@ -510,8 +631,11 @@ once, so each app gets its own key. (That
 also means one app's key can be revoked
 without touching the others.)
 1. Open
+   **Team Keys** → **+**.
+
+   ```
    https://appstoreconnect.apple.com/access/integrations/api
-   → **Team Keys** → **+**.
+   ```
 2. Name: the app's name. Access:
    **Admin**. Tap **Generate**.
 3. Tap **Download** next to the new key
@@ -525,7 +649,11 @@ this page open.
 
 ## 7. Add the four GitHub secrets
 Add each one at
-`https://github.com/<owner>/<repo>/settings/secrets/actions/new`
+
+```
+https://github.com/OWNER/REPO/settings/secrets/actions/new
+```
+
 (Settings → Secrets and variables →
 Actions → New repository secret): copy the
 name below, then the value from where it
@@ -537,7 +665,11 @@ Name:
 APPLE_TEAM_ID
 ```
 Value: the **Team ID**, from
-https://developer.apple.com/account →
+
+```
+https://developer.apple.com/account
+```
+
 **Membership details** (10 characters,
 like `AB12CD34EF`).
 
@@ -567,17 +699,28 @@ Value: all the text of the key file
 Then delete the key file from Files.
 
 ## 8. Build and install
-1. Ask Claude to ship to TestFlight (or in
-   the GitHub app: repo → **Actions** →
-   **TestFlight** → **Run workflow**).
-   About 5 minutes for the run.
+1. Only after explicit upload approval,
+   dispatch TestFlight. If the agent
+   cannot dispatch it, open in Safari:
+
+   ```
+   https://github.com/OWNER/REPO/actions/workflows/testflight.yml
+   ```
+
+   Tap **Run workflow**, select **main**
+   and keep **Upload to TestFlight**
+   enabled. Off only builds and signs.
+   Verify the log says **Upload succeeded**
+   and the summary says **Uploaded build
+   N**. Match N to the workflow run
+   number. Save the run URL and build.
 2. Wait for Apple to process the build
    (5–15 minutes). Apple may email when
    it's done, but not always: check the
    app's **TestFlight** tab in App Store
    Connect
-   (https://appstoreconnect.apple.com/apps)
-   instead. **Build Uploads** there
+   (Apps URL from step 5) instead.
+   **Build Uploads** there
    shows whether processing finished.
    Then the build's own status says
    whether it can be tested:
@@ -599,8 +742,11 @@ Then delete the key file from Files.
 3. On the app's **TestFlight** tab, tap
    **Create Group** (or **Internal
    Testing** → **+**), pick an internal
-   group, name it `Me`, add yourself, and
-   make sure the build is in the group.
+   group and name it `Me`. Select
+   **Enable automatic distribution**
+   when creating it, or use **Add Builds**
+   for each build. Invite yourself and
+   verify build N appears in that group.
 4. The first time, Apple emails you a
    TestFlight invitation: open its link on
    the iPhone to accept it (the build may
@@ -608,8 +754,11 @@ Then delete the key file from Files.
    you do). Then install it from the
    **TestFlight** app.
 
-Later builds: just step 8.1; the group
-gets each new build.
+   Confirm build N opens on the iPhone
+   before recording installation.
+
+For later uploads recheck distribution
+and assign each build manually if needed.
 
 ## Setting up a new repo (for any agent)
 When a repo made with "Use this template"
@@ -650,9 +799,9 @@ hook says so):
 5. Push and open a PR. CI records the
    starting snapshots in a bot commit
    (with the snapshot app, its push
-   starts CI; without it, the duplicate
-   run held behind "Approve and run"
-   needs no approval). Get CI Gate green.
+   starts CI). Inspect held runs and the
+   merge box as described in step 3.
+   Get the latest CI Gate green.
 6. Once CI has run, walk the user through
    the main-branch ruleset. Repeat the
    verification in step 3 and report
@@ -673,8 +822,8 @@ hook says so):
    table cell can't be copied on its
    own). Only with explicit upload
    approval, trigger TestFlight. Check
-   the log for "Upload
-   succeeded", and walk the user through
+   the log for "Upload succeeded" and
+   the build number. Guide the user on
    the group and the invitation (step 8)
    once Apple has processed the build.
    Confirm installation and launch.

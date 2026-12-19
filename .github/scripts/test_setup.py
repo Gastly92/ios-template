@@ -106,7 +106,71 @@ class SetupPaths(unittest.TestCase):
         self.assertIn("Sample\n", (
           app / file).read_text())
 
+    self.check_phone(app)
     self.exercise_gate(app, mode)
+
+  def check_phone(self, app):
+    docs = app / "docs"
+    guide = (docs / "NEW-APP.md").read_text()
+    snap = (docs / "SNAPSHOT-APP.md")
+    agents = (app / "AGENTS.md").read_text()
+    self.assertIn("Safari", agents)
+    self.assertIn("plain-text", agents)
+    for text in [guide, snap.read_text()]:
+      self.assertNotIn("OWNER/REPO", text)
+      self.assertNotIn("<owner>/<repo>",
+                       text)
+      self.assertNotIn("needs no approval",
+                       text)
+      lines = text.splitlines()
+      for i, line in enumerate(lines):
+        if "https://" in line:
+          self.assertTrue(line.strip()
+                          .startswith("https://"))
+          for offset in [-1, 1]:
+            self.assertEqual(
+              lines[i+offset].strip(), "```")
+      self.assertIn(
+        "https://github.com/O/quest/settings/secrets/actions/new",
+        text)
+    self.assertIn(
+      "https://github.com/O/quest/actions/workflows/testflight.yml",
+      guide)
+    self.assertIn(
+      "Enable automatic distribution", guide)
+    self.assertIn("Upload to TestFlight",
+                  guide)
+
+  def check_scope(self, app):
+    workflow = json.loads(run(
+      app, "ruby", "-ryaml", "-rjson", "-e",
+      """
+      puts JSON.generate(YAML.safe_load(
+        File.read(ARGV[0]), aliases: true))
+      """,
+      ".github/workflows/repository-setup.yml"))
+    events = workflow.get("on",
+                          workflow.get("true"))
+    self.assertIsNone(events["pull_request"])
+    jobs = workflow["jobs"]
+    job = jobs["publication"]
+    self.assertIn("refs/heads/main",
+                  job["if"])
+    self.assertEqual(
+      set(job["permissions"].values()),
+      {"read"})
+    self.assertIn("--verify-publication",
+                  job["steps"][-1]["run"])
+    step = jobs["scope"]["steps"][-1]
+    out = app.parent / (app.name + ".out")
+    env = dict(PATH=os.environ["PATH"],
+               GITHUB_OUTPUT=str(out))
+    run(app, "bash", "-eo", "pipefail",
+        "-c", step["run"], env=env)
+    self.assertEqual(out.read_text().strip(),
+                     "needed=true")
+
+
 
   def exercise_gate(self, app, mode):
     # Execute the generated workflow step
@@ -172,7 +236,11 @@ class SetupPaths(unittest.TestCase):
       state.update(changes)
       file.write_text(json.dumps(state))
 
+    if mode == "import":
+      for i in range(320):
+        (app / f"!{i}.md").write_text("x")
     commit()
+    self.check_scope(app)
     gate(True)
     env["BASE"] = git(app, "rev-parse",
                       "HEAD")

@@ -4,29 +4,99 @@
 name: Repository setup
 on:
   pull_request:
-    paths: &setup
-    - .github/workflows/repository-setup.yml
-    - .github/repository.py
-  push:
-    branches: [main]
-    paths: *setup
   workflow_dispatch:
+    inputs:
+      setup_pr:
+        description: Merged setup PR number
+        type: string
+        required: false
+      pages:
+        description: Confirmed RUN URL URL
+        type: string
+        required: false
 
 permissions:
   contents: read
-  pages: read
 
 jobs:
-  audit:
-    name: Verify repository setup
+  # Avoid server-side path limits on large
+  # imports. No secrets in this job.
+  scope:
     if: >-
-      github.actor != 'dependabot[bot]'
-      && (github.event_name !=
-      'pull_request' ||
-      (github.event.pull_request.user.login
+      github.event_name == 'pull_request' &&
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.user.login
       != 'dependabot[bot]' &&
       github.event.pull_request.head.repo
-      .full_name == github.repository))
+      .full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      needed: >-
+        ${{ steps.diff.outputs.needed }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+    - id: diff
+      shell: bash
+      run: |
+        files=(
+          .github/repository.py
+          .github/workflows/repository-setup.yml
+        )
+        git rev-parse --verify HEAD^1
+        if git diff --quiet HEAD^1 HEAD \
+          -- "${files[@]}"
+        then
+          exit 0
+        else
+          test "$?" = 1
+        fi
+        echo needed=true >> "$GITHUB_OUTPUT"
+
+  publication:
+    name: Verify publication
+    if: >-
+      github.event_name ==
+      'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.setup_pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pages: read
+      pull-requests: read
+      statuses: read
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Verify setup and Pages
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SETUP_PR: ${{ inputs.setup_pr }}
+        PAGES: ${{ inputs.pages }}
+      run: >-
+        python3 .github/bootstrap.py
+        --verify-publication
+
+  audit:
+    name: Verify repository setup
+    needs: scope
+    if: >-
+      !cancelled() &&
+      (needs.scope.outputs.needed == 'true'
+      || (github.event_name ==
+      'workflow_dispatch' &&
+      inputs.setup_pr == '' &&
+      inputs.pages == '' &&
+      github.actor != 'dependabot[bot]'))
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

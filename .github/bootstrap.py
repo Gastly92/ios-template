@@ -155,6 +155,16 @@ def evidence(repo, head, report,
   if data.get("total_count") != len(runs):
     runs = []
     why = why or "incomplete run list"
+  for run in runs:
+    if "action_required" in (
+        run.get("status"),
+        run.get("conclusion")):
+      actor = run.get("actor") or {}
+      print("Held run", head,
+            actor.get("login", "unknown"),
+            run.get("name"),
+            run.get("html_url", url))
+      print("Owner: check before approval.")
   gate, link = latest_job(
     repo, head, runs, "ios-build", "CI Gate")
   ready = bool(gate)
@@ -181,6 +191,20 @@ def evidence(repo, head, report,
           "login") == "github-actions[bot]")
   report("Snapshots", ok or None, url, why)
   return ready and ok
+
+
+def merge_status(repo, pr, data, report):
+  link = f"https://github.com/{repo}/pull/{pr}"
+  state = data.get("mergeable_state")
+  clear = (state == "clean"
+           and data.get("mergeable") is True
+           and not data.get("draft")
+           and data.get("state") == "open")
+  note = str(state or "unknown")
+  if not clear:
+    note += ". Inspect the merge box."
+  report("Merge readiness", clear or None,
+         link, note)
 
 
 def after_ci(repo, pr, report):
@@ -211,6 +235,7 @@ def after_ci(repo, pr, report):
   current = latest.get("head", {})
   if current.get("sha") != head:
     raise SystemExit("Recheck PR head")
+  merge_status(repo, pr, latest, report)
   return head, changes
 
 
@@ -401,8 +426,45 @@ def handoff(args, receipt):
   return 2
 
 
+def publication_job():
+  # A main-branch dispatch strictly for
+  # verification. No checkout edits.
+  env = os.environ
+  if (env.get("GITHUB_EVENT_NAME")
+      != "workflow_dispatch"
+      or env.get("GITHUB_REF")
+      != "refs/heads/main"):
+    raise SystemExit("Dispatch on main")
+  repo = env["GITHUB_REPOSITORY"]
+  pr = int(env["SETUP_PR"])
+  pages = env.get("PAGES", "").split()
+  if pr < 1 or len(pages) not in (0, 3):
+    raise SystemExit("Invalid inputs")
+  receipt = published(
+    repo, pr, pages or None)
+  if not receipt:
+    raise SystemExit("Pages or audit failed")
+  state = dict(progress.INITIAL,
+               repository="verified",
+               evidence=receipt)
+  progress.validate(state)
+  print("Verified", repo, env["GITHUB_SHA"],
+        env["GITHUB_RUN_ID"])
+  text = json.dumps(state, indent=2)
+  print("Verified setup state", text)
+  with open(env["GITHUB_STEP_SUMMARY"],
+            "a") as out:
+    print("### Verified setup state",
+          f"\n```json\n{text}\n```",
+          file=out)
+  return 0
+
+
 def main():
   if os.getenv("GITHUB_ACTIONS"):
+    if sys.argv[1:] == [
+        "--verify-publication"]:
+      return publication_job()
     raise SystemExit("Local use only")
   parser = argparse.ArgumentParser(
     allow_abbrev=False)

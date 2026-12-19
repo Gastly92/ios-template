@@ -28,7 +28,8 @@ then
 fi
 audit=.github/repository-setup.yml
 dest=.github/workflows/repository-setup.yml
-if [ -e "$dest" ] || [ ! -f "$audit" ] ||
+if [ -e .github/setup-state.json ] ||
+  [ -e "$dest" ] || [ ! -f "$audit" ] ||
   [ ! -f .github/repository.py ]; then
   echo "Check setup files before import." >&2
   exit 1
@@ -211,6 +212,50 @@ ln -sfn ../.ci/.github/scripts \
 # bump alone must not change the checks
 # required of existing apps.
 git mv "$audit" "$dest"
+# Only newly generated callers opt in.
+# CI Gate still checks every existing job.
+ios="$wf/ios-build.yml"
+grep -q '^  gate:$' "$ios"
+grep -q 'scripts/gate.sh$' "$ios"
+sed -i '/^  gate:$/,$ {
+  /- uses: actions\/checkout@/a\
+      with:\
+        fetch-depth: 0\
+        persist-credentials: false
+}' "$ios"
+cat >> "$ios" <<'YAML'
+
+    - name: Setup progress on main
+      if: >-
+        github.event_name == 'pull_request'
+        || github.event_name ==
+        'workflow_dispatch'
+      env:
+        BASE: origin/main
+        AUTHOR: >-
+          ${{ github.event.pull_request
+          .user.login }}
+        SOURCE: >-
+          ${{ github.event.pull_request
+          .head.repo.full_name }}
+      shell: bash
+      run: |
+        file=.github/setup_state.py
+        state=.github/setup-state.json
+        check=$(mktemp)
+        if git cat-file -e "$BASE:$file"
+        then
+          git show "$BASE:$file" > "$check"
+        else
+          # First import into a notes repo.
+          test -z "$(git log -1 \
+            --format=%H "$BASE" -- "$state")"
+          cp "$file" "$check"
+        fi
+        python3 -I "$check" gate
+YAML
+python3 .github/setup_state.py init
+
 commit=$(git -C .ci rev-parse HEAD)
 if $import; then
   # Keep the app's notes verbatim, even
@@ -253,6 +298,12 @@ guide before suggesting feature work.
 Report repository and device readiness
 separately. Only the user can defer or
 confirm the installed build.
+
+Resume with:
+python3 .github/setup_state.py status
+
+Merge progress in a state-only PR.
+CI Gate reads main before feature work.
 MD
 git add -A
 
@@ -277,6 +328,8 @@ echo "After CI: python3" \
 echo "Verify Pages after merge."
 echo "Repository readiness: pending."
 echo "Device testing: pending."
+echo "Resume with python3" \
+  ".github/setup_state.py status"
 echo "After Pages, offer TestFlight" \
   "before feature work (steps 4–8)."
 echo "Guide bundle ID, App Store Connect," \

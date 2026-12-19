@@ -9,6 +9,7 @@ import re
 import sys
 
 import repository as audit
+import setup_state as progress
 
 FIELDS = {
   "Repository": "repo",
@@ -310,22 +311,35 @@ def published(repo, pr):
         != base64.b64decode(expected)):
       print("Check page or custom domain")
       return 1
-  return 0
+  # A successful deploy cannot establish
+  # the other repository prerequisites.
+  head = data.get("head", {}).get("sha")
+  if not head:
+    return 1
+  outstanding = []
+
+  def report(label, ok, url, note=""):
+    if ok is not True:
+      outstanding.append(label)
+      print("Outstanding", label, url, note)
+
+  audit.audit(repo, report)
+  evidence(repo, head, report)
+  return int(bool(outstanding))
 
 
 def handoff(args):
-  print("Repository: Pages verified."
-        " Confirm prior checks separately.")
+  progress.record("repository")
   if args.defer_testflight:
-    print("Device testing: deferred by"
-          " the user. Still not ready.")
+    progress.record("defer")
     return 0
   if args.installed_build:
-    print("Device testing: user confirmed"
-          " install and launch of build",
-          args.installed_build)
+    progress.record("installation",
+                    args.installed_build)
     return 0
-  print("Device testing: pending.")
+  state = progress.load()
+  if state["testflight"] != "pending":
+    return 0
   print("Offer TestFlight guidance now:"
         " bundle ID, App Store Connect app,"
         " API credentials, GitHub secrets,"
@@ -378,10 +392,14 @@ def main():
     if not args.pr or args.approve:
       parser.error("Use --pr N --published")
     if published(args.repo, args.pr):
-      print("Repository: Pages unverified.")
+      print("Repository: unverified.")
       print("Device testing: not assessed.")
       return 1
-    return handoff(args)
+    try:
+      return handoff(args)
+    except (ValueError, OSError) as error:
+      print("Cannot record progress", error)
+      return 1
   return checkpoint(args)
 
 

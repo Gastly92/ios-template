@@ -1,5 +1,7 @@
 """Run both setup paths offline."""
+import json
 import os
+import textwrap
 from pathlib import Path
 import subprocess
 import tempfile
@@ -99,3 +101,127 @@ class SetupPaths(unittest.TestCase):
       for file in ["AGENTS.md", "PLAN.md"]:
         self.assertIn("Sample\n", (
           app / file).read_text())
+
+    self.exercise_gate(app, mode)
+
+  def exercise_gate(self, app, mode):
+    # Execute the generated workflow step
+    # with the same shell options as CI.
+    file = app / ".github/setup-state.json"
+    code = ".github/setup_state.py"
+    caller = (app / ".github/workflows"
+              / "ios-build.yml").read_text()
+    self.assertIn("fetch-depth: 0", caller)
+    self.assertIn("BASE: origin/main",
+                  caller)
+    self.assertIn("scripts/gate.sh", caller)
+    script = textwrap.dedent(
+      caller.split("      run: |\n")[-1])
+    self.assertIn("git show", script)
+
+    def commit():
+      git(app, "add", "-A")
+      git(app, "commit", "-qm", "test")
+      return git(app, "rev-parse", "HEAD")
+
+    base = "HEAD^" if mode == "import" else (
+      "HEAD")
+    env = dict(
+      BASE=git(app, "rev-parse", base),
+      PATH=os.environ["PATH"])
+
+    def gate(allowed):
+      result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c",
+         script], cwd=app, env=env,
+        capture_output=True, text=True)
+      self.assertEqual(
+        result.returncode == 0, allowed,
+        result.stdout + result.stderr)
+
+    def write(**changes):
+      state = json.loads(file.read_text())
+      state.update(changes)
+      file.write_text(json.dumps(state))
+
+    commit()
+    gate(True)
+    env["BASE"] = git(app, "rev-parse",
+                      "HEAD")
+    (app / "note.md").write_text("docs")
+    commit()
+    gate(True)
+    (app / "site/index.html").write_text("x")
+    commit()
+    gate(True)
+    (app / "Feature.swift").write_text("x")
+    commit()
+    gate(False)
+    env["AUTHOR"] = "dependabot[bot]"
+    gate(True)
+    del env["AUTHOR"]
+
+    # Completion mixed into feature work
+    # cannot open its own gate, even if a
+    # PR changes the validator itself.
+    write(repository="verified",
+          testflight="deferred")
+    (app / code).write_text("exit(0)")
+    commit()
+    gate(False)
+    git(app, "checkout", "-q", env["BASE"])
+    file.unlink()
+    commit()
+    gate(False)
+    git(app, "checkout", "-q", env["BASE"])
+    write(repository="verified")
+    verified = commit()
+    gate(True)
+    env["SOURCE"] = "fork/app"
+    gate(False)
+    del env["SOURCE"]
+    env["BASE"] = verified
+
+    def step(*args):
+      return run(app, "python3", code, *args)
+
+    for key in ("bundle-id", "connect-app"):
+      step(key)
+    latest = commit()
+    gate(True)
+    env["BASE"] = latest
+    self.assertIn("api-key", step("status"))
+    with self.assertRaises(
+        subprocess.CalledProcessError):
+      step("internal")
+    write(completed=[])
+    commit()
+    gate(False)
+    git(app, "checkout", "-q", latest)
+    write(testflight="deferred")
+    deferred = commit()
+    gate(True)
+    env["BASE"] = deferred
+    (app / "Feature.swift").write_text("x")
+    commit()
+    gate(True)
+    git(app, "checkout", "-q", deferred)
+    for key in ("api-key", "github-secrets"):
+      step(key)
+    step("upload", "--build", "9")
+    step("upload", "--build", "10")
+    step("internal")
+    self.assertIn("installation",
+                  step("status"))
+    write(testflight="installed")
+    commit()
+    gate(False)
+    state = json.loads(file.read_text())
+    state["completed"].append("installation")
+    file.write_text(json.dumps(state))
+    installed = commit()
+    gate(True)
+    env["BASE"] = installed
+    (app / "Feature.swift").write_text("x")
+    commit()
+    gate(True)

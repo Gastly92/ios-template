@@ -11,6 +11,10 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+if [ -f .github/setup-state.json ]; then
+  python3 .github/setup_state.py status
+fi
+
 # An app: git tracks no .github/scripts
 # (the template tracks its own).
 tracked=$(git ls-files .github/scripts)

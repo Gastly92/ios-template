@@ -344,13 +344,24 @@ class Bootstrap(unittest.TestCase):
     run = dict(head_sha=self.head,
                conclusion="success")
     merge = dict(merged=True,
+                 head=dict(sha=self.head),
                  base=dict(ref="main"),
                  merge_commit_sha=self.head)
     page = dict(content="YWJj")
     responses = [
       merge, dict(workflow_runs=[run]),
-      page, page]
-    for content in [b"abc", b"different"]:
+      page, page, self.info,
+      dict(build_type="workflow"),
+      bootstrap.new_rules()["rules"],
+      self.api(REPO, "/actions/runs?")[0],
+      self.api(REPO, "/actions/runs/1/x")[0],
+      self.api(REPO, "/actions/runs/2/x")[0],
+      self.api(REPO, "/statuses?")[0]]
+    for content, verified in [
+        (b"abc", True), (b"different", True),
+        (b"abc", False)]:
+      if not verified:
+        responses[-1] = []
       with (
         patch.object(setup, "api",
           side_effect=[(r, "") for r
@@ -363,7 +374,8 @@ class Bootstrap(unittest.TestCase):
         curl.return_value.returncode = 0
         curl.return_value.stdout = content
         status = bootstrap.published(REPO, 1)
-        expected = int(content != b"abc")
+        expected = int(content != b"abc"
+                       or not verified)
         self.assertEqual(status, expected)
 
   def run_info(self, workflow, number):
@@ -418,8 +430,14 @@ class Bootstrap(unittest.TestCase):
       (["--defer-testflight"], 0,
        "deferred"),
       (["--installed-build", "9"], 0,
-       "launch of build 9")]
+       "Build: 9")]
     for flags, code, message in cases:
+      state = bootstrap.progress
+      start = dict(state.INITIAL)
+      if "--installed-build" in flags:
+        start.update(repository="verified",
+                     build=9, completed=list(
+                       state.STEPS[:-1]))
       out = io.StringIO()
       with (
         patch.dict(os.environ, {},
@@ -427,6 +445,10 @@ class Bootstrap(unittest.TestCase):
         patch.object(sys, "argv",
                      cmd + flags),
         patch.object(sys, "stdout", out),
+        patch.object(state, "load",
+                     return_value=start),
+        patch.object(state, "save",
+                     side_effect=state.summary),
         patch.object(bootstrap, "published",
                      return_value=0) as pages
       ):

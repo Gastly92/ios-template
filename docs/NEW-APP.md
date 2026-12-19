@@ -249,7 +249,9 @@ existing permissions for this repo.
 No admin token goes in Actions.
 
 ### After the maintainer merges
-Run the publication check for that PR.
+On a new setup-progress branch from
+main, run this for the merged setup PR.
+Use the original PR number throughout.
 
 ```
 python3 .github/bootstrap.py OWNER/REPO --pr N --published
@@ -310,10 +312,96 @@ Repeat the publication command with
 `--defer-testflight` only for explicit
 deferral or `--installed-build N` only
 after the user confirms that build
-opens. These record the reported outcome
-in the output and return 0. They cannot
-perform Apple actions. A deferred
-checkpoint does not mean device ready.
+opens. These update the local state and
+return 0. They cannot perform Apple
+actions. Deferral leaves testing
+unavailable.
+
+### Saving progress
+Both setup paths create
+`.github/setup-state.json` with repository
+and TestFlight pending. After the Pages
+check, the agent checks settings and
+the merged PR's original head again.
+Only success records repository verified.
+If access fails, leave it pending and
+report the blocker. No credential values
+belong in the state or the PR.
+
+Run this at session start. The shared
+session setup prints it automatically
+when present. Other agents must read it
+as directed by AGENTS.md.
+
+```
+python3 .github/setup_state.py status
+```
+
+Check main and any open progress PR.
+Resume that progress before starting a
+new branch. Record each step only after
+the user or a successful run confirms it.
+Each command writes locally. Use these
+in order, replacing N with the actual
+TestFlight build number.
+
+```
+python3 .github/setup_state.py bundle-id
+python3 .github/setup_state.py connect-app
+python3 .github/setup_state.py api-key
+python3 .github/setup_state.py github-secrets
+python3 .github/setup_state.py upload --build N
+python3 .github/setup_state.py internal
+```
+
+Use the publication command with
+`--installed-build N` after launch.
+An upload retry can record a newer
+successful build before installation.
+To resume after deferral, continue with
+the next missing step. An explicit
+deferral keeps any completed steps.
+
+Save this file alone in a PR such as
+`codex/setup-progress`. Push progress
+before pausing so another session can
+continue. Record the owner's explicit
+decision in the PR. Give the PR link and
+the two statuses in the final handoff.
+The maintainer reviews and merges it.
+CI checks consistency and separation.
+Only the owner can attest to consent
+and a working installation.
+
+### Feature gate
+New apps add a step to CI Gate for PRs
+and manual runs, including the snapshot
+fallback. The first PR must initialize
+pending state. Thereafter CI reads the
+policy and state from origin/main.
+Feature work requires a verified repo
+and either installation or explicit
+deferral on main. A PR changing state
+and code together fails. After the
+decision merges, update the feature PR
+or rerun its workflow.
+
+While pending the gate allows:
+- State-only updates from the app repo.
+- Dependabot PRs with no state changes.
+- Markdown, site files and setup fixes
+  limited to project.yml, bootstrap.py
+  and repository.py under .github, and
+  the Pages, TestFlight and Repository
+  setup workflows.
+
+Review changes to the gate workflow
+itself carefully. Like other PR checks,
+this guards against accidental skips.
+It cannot prevent a workflow author
+from removing a check. Existing tests,
+lint, localization and coverage still
+apply to allowed changes.
 
 ### Access and adoption
 Admin writes are needed for settings and
@@ -323,13 +411,22 @@ to Actions. Installation and key handling
 stay with the maintainer.
 
 Existing apps keep their current CI.
-To opt in, copy .github/bootstrap.py
-and .github/repository.py. Then copy
+To opt in, copy .github/bootstrap.py,
+.github/repository.py and
+.github/setup_state.py. Then copy
 the template's
 .github/repository-setup.yml into
 .github/workflows/ in one PR. Copy this
 guide and the setup instructions from
-AGENTS.md too. Review local changes on
+AGENTS.md too. For progress enforcement
+also run `python3 .github/setup_state.py
+init` and port the CI Gate checkout
+options and Setup progress step from
+setup-app.sh into ios-build.yml. Include
+the status hook from .github/setup-ci.sh.
+Use a dedicated adoption PR and verify
+its Pages run before recording progress.
+Review local changes on
 future upgrades. A pin bump alone does
 not install or update this workflow.
 

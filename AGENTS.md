@@ -110,6 +110,20 @@ needs a Mac (building, testing, signing,
 uploading) runs in CI.
 
 ## Repository setup
+At session start, if the app has
+.github/setup-state.json, run
+`python3 .github/setup_state.py status`.
+Check main and any open setup-progress
+PR. Resume the next missing step before
+suggesting features. If this app has
+the progress gate but no state, stop
+and investigate. Keep changes to the
+state in their own PR. Commit each
+confirmed milestone there before ending
+a session. See "Saving progress" in
+docs/NEW-APP.md. Wait for the maintainer
+to merge the decision before features.
+
 For a template copy or an import into
 an existing repo, follow docs/NEW-APP.md
 step 3. Use setup-app.sh with --import

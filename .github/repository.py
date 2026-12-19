@@ -39,6 +39,7 @@ def api(repo, path="", body=None,
       return {}, ""
     data = json.loads(result.stdout)
     array = (path.startswith("/rules/")
+             or "/comments?" in path
              or "/files?" in path
              or "/statuses?" in path)
     kind = list if array else dict
@@ -117,15 +118,81 @@ def snapshot(repo, env, report):
          access, APPS, hint)
 
 
-def settings(repo, report):
+def owner_confirmation(repo, pr, head, keys):
+  # A public, non-secret attestation on
+  # this setup PR, scoped to this head.
+  if not (re.fullmatch("[1-9][0-9]*",
+                       str(pr))
+          and re.fullmatch("[0-9a-f]{40}",
+                           head or "")):
+    return None
+  prefix = f"Verified enabled {head} "
+  owner = repo.split("/")[0].lower()
+  for page in range(1, 31):
+    path = (f"/issues/{pr}/comments?"
+            f"per_page=100&page={page}")
+    comments, error = api(repo, path)
+    if error:
+      print("Cannot read comments", error)
+      return None
+    for item in comments:
+      user = item.get("user") or {}
+      if (user.get("type") != "User"
+          or user.get("login", "").lower()
+          != owner):
+        continue
+      body = (item.get("body") or "").strip()
+      if body != prefix + " ".join(keys):
+        continue
+      number = item.get("id")
+      if type(number) is int and number > 0:
+        return number
+    if len(comments) < 100:
+      break
+  else:
+    print("Comment limit exceeded")
+    return None
+  url = f"https://github.com/{repo}/pull/{pr}"
+  prompt = (
+    f"\nPersonal owner only: check General "
+    f"settings first. If enabled, post "
+    f"this exact comment on [the setup PR]"
+    f"({url}) and rerun all jobs.\n\n"
+    f"```\n{prefix}{' '.join(keys)}\n```")
+  print(prompt)
+  summary = os.getenv("GITHUB_STEP_SUMMARY")
+  if summary:
+    with open(summary, "a") as out:
+      print(prompt, file=out)
+  return None
+
+
+def settings(repo, report, pr=None,
+             head=None, receipt=None):
   base = f"https://github.com/{repo}/settings"
   info, error = api(repo)
   name = info.get("full_name")
   match = (name.lower() == repo.lower()
            if name else None)
   report("Repository", match, base, error)
+  hidden = [k for k in FLAGS
+            if k not in info]
+  comment = None
+  if match and not error and hidden and pr:
+    comment = owner_confirmation(
+      repo, pr, head, hidden)
+  if comment and receipt is not None:
+    receipt["owner_confirmation"] = dict(
+      comment=comment, fields=hidden)
   for key, label in FLAGS.items():
-    report(label, info.get(key), base, error)
+    if key in hidden and comment:
+      link = (
+        f"https://github.com/{repo}/pull/{pr}#issuecomment-{comment}")
+      report(label, True, link,
+             "Owner confirmed (API hidden)")
+    else:
+      report(label, info.get(key),
+             base, error)
   pages = base + "/pages"
   mode = None
   if info.get("has_pages") is False:
@@ -173,8 +240,9 @@ def extra_rules(rules):
           yield tool.get("tool", "scanner")
 
 
-def audit(repo, report):
-  settings(repo, report)
+def audit(repo, report, pr=None, head=None,
+          receipt=None):
+  settings(repo, report, pr, head, receipt)
   link = (
     f"https://github.com/{repo}/settings/rules")
   rules, why = api(
@@ -212,6 +280,8 @@ def main():
     state = "UNVERIFIED"
     if ok is True:
       state = "OK"
+      if note.startswith("Owner confirmed"):
+        state = "OWNER CONFIRMED"
     else:
       pending.append(label)
       if ok is False:
@@ -226,7 +296,8 @@ def main():
           env.get("GITHUB_REPOSITORY")
           == repo)
   snapshot(repo, env if live else {}, report)
-  audit(repo, report)
+  audit(repo, report, env.get("AUDIT_PR"),
+        env.get("AUDIT_HEAD"))
   if pending:
     lines.append("\n**Setup incomplete.**")
   body = "\n".join(lines)

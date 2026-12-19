@@ -27,6 +27,14 @@ ENV = dict(
   AUTH="success", INSTALLATION="42")
 
 
+def owner_comment():
+  return dict(
+    id=123, user=dict(type="User",
+                      login="gastly92"),
+    body="Verified enabled " + "a" * 40
+    + " " + " ".join(setup.FLAGS))
+
+
 class Setup(unittest.TestCase):
   def setUp(self):
     self.info = dict(
@@ -48,6 +56,7 @@ class Setup(unittest.TestCase):
              required_status_checks=(
                self.checks)))]
     self.site = dict(build_type="workflow")
+    self.comments = [], ""
     self.denied = ""
     self.writes = []
 
@@ -60,6 +69,8 @@ class Setup(unittest.TestCase):
       self.info.update(patch)
     if not path:
       return self.info, ""
+    if path.startswith("/issues/1/"):
+      return self.comments
     if path == "/pages":
       return self.site, ""
     self.assertTrue(path.startswith(
@@ -109,6 +120,53 @@ class Setup(unittest.TestCase):
     self.site.clear()
     self.assertEqual(self.check().count(
       "UNVERIFIED"), 2)
+
+  def test_owner_only_on_exact_head(self):
+    for key in setup.FLAGS:
+      del self.info[key]
+    env = dict(ENV, AUDIT_PR="1",
+               AUDIT_HEAD="a" * 40)
+    item = owner_comment()
+    self.assertIn(item["body"],
+                  self.check(env=env))
+    self.comments = [], "HTTP 403"
+    self.check(env=env)
+    self.comments = [item], ""
+    self.check(env=dict(env,
+      AUDIT_HEAD="b" * 40))
+    item["user"]["login"] = "other"
+    self.check(env=env)
+    item["user"]["login"] = "Gastly92"
+    text = self.check(env=env, code=0)
+    self.assertEqual(text.count(
+      "**OWNER CONFIRMED**"), 2)
+    self.assertIn("#issuecomment-123", text)
+    self.check(env=dict(env, AUTH="failure"))
+    self.site.clear()
+    self.check(env=env)
+
+  def test_only_omitted_fields(self):
+    env = dict(ENV, AUDIT_PR="1",
+               AUDIT_HEAD="a" * 40)
+    del self.info["allow_auto_merge"]
+    item = owner_comment()
+    self.comments = [item], ""
+    self.check(env=env)
+    item["body"] = item["body"].replace(
+      "delete_branch_on_merge ", "")
+    self.check(env=env, code=0)
+    for value in (False, None):
+      self.info["allow_auto_merge"] = value
+      text = self.check(env=env)
+      self.assertNotIn("OWNER CONFIRMED",
+                       text)
+
+  def test_invalid_owner_proof(self):
+    for fields in (["pages"], [], ["rules"]):
+      with self.assertRaises(ValueError):
+        bootstrap.progress.proof(dict(
+          PROOF, owner_confirmation=dict(
+            comment=123, fields=fields)))
 
   def test_pages_source(self):
     self.site["build_type"] = "legacy"
@@ -547,8 +605,14 @@ class Bootstrap(unittest.TestCase):
       GITHUB_SHA=PROOF["merged"],
       GITHUB_STEP_SUMMARY=str(summary))
 
+    for key in setup.FLAGS:
+      del self.info[key]
+    comments = []
+
     def api(repo, path=""):
       self.assertTrue(os.getenv("GH_TOKEN"))
+      if path.startswith("/issues/1/"):
+        return comments, ""
       if path == "/pulls/1":
         data = self.api(repo, path)[0]
         data.update(merged=True,
@@ -594,11 +658,21 @@ class Bootstrap(unittest.TestCase):
     ):
       with self.assertRaises(SystemExit):
         dispatch()
-      self.assertFalse(summary.exists())
+      self.assertNotIn("```json",
+                       summary.read_text())
       retry = self.run_info(
         "repository-setup", 4)
       retry["event"] = "workflow_dispatch"
       self.runs.append(retry)
+      with self.assertRaises(SystemExit):
+        dispatch()
+      self.assertNotIn("```json",
+                       summary.read_text())
+      comments.append(owner_comment())
+      self.auth = "failure"
+      with self.assertRaises(SystemExit):
+        dispatch()
+      self.auth = "success"
       self.assertEqual(dispatch(), 0)
       # Copy the verified summary via the
       # connector into a progress branch.
@@ -607,7 +681,10 @@ class Bootstrap(unittest.TestCase):
         "```json\n")[1].split("```")[0])
       self.assertEqual(
         state.load()["evidence"],
-        dict(PROOF, audit=4))
+        dict(PROOF, audit=4,
+          owner_confirmation=dict(
+            comment=123,
+            fields=list(setup.FLAGS))))
       state.record("defer")
       self.assertEqual(
         state.load()["testflight"],

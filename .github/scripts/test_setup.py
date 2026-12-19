@@ -153,6 +153,15 @@ class SetupPaths(unittest.TestCase):
                           workflow.get("true"))
     self.assertIsNone(events["pull_request"])
     jobs = workflow["jobs"]
+    audit = jobs["audit"]
+    self.assertEqual(audit["permissions"], {
+      "contents": "read", "pages": "read",
+      "pull-requests": "read"})
+    env = audit["steps"][-1]["env"]
+    self.assertIn("head.sha",
+                  env["AUDIT_HEAD"])
+    self.assertIn("inputs.audit_pr",
+                  env["AUDIT_PR"])
     job = jobs["publication"]
     self.assertIn("refs/heads/main",
                   job["if"])

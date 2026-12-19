@@ -245,10 +245,8 @@ change. No new commit required.
   infer success from CI Gate or the
   snapshot fallback.
 - Require a passing setup run for the
-  current head. If GitHub hides settings,
-  record each maintainer-confirmed value
-  separately and keep the automated
-  result marked unverified. Report any
+  current head. Only the two switches
+  below accept owner evidence. Report any
   missing, skipped or unverified result
   as **setup incomplete**. Link the run,
   name each blocker and give its link.
@@ -258,6 +256,47 @@ change. No new commit required.
   imports. Only workflow or validator
   changes run the audit. Fork and
   Dependabot PRs skip the job.
+
+### Hidden merge switches on iPhone
+The read-only runner may see neither
+switch or only one. On personal repos,
+if the summary asks for confirmation,
+the owner can verify the hidden values.
+
+1. Open Settings → General in Safari.
+   Check **Automatically delete head
+   branches** and **Allow auto-merge**.
+   Enable missing switches with approval.
+
+```
+https://github.com/OWNER/REPO/settings
+```
+
+2. Once enabled, copy the exact line
+   starting with **Verified enabled**
+   from the run summary. Post it alone
+   as a conversation comment on the
+   linked setup PR. The owner must do
+   this personally. Agents must never
+   post it, even with the same login.
+3. Re-run all jobs. Check for **OWNER
+   CONFIRMED** and follow the comment
+   link. Keep it through publication.
+   Repeat for a new PR head or changed
+   set of hidden fields. Delete stale
+   confirmation if settings change.
+
+This is manual evidence at that time.
+The receipt saves the comment ID and
+fields with the original PR and SHA.
+GitHub cannot distinguish an agent
+using the owner's login. Review the
+evidence personally. A disabled switch,
+failed API read, missing App proof or
+missing Pages evidence still blocks.
+Organization owners need an account
+that can read both fields. If the audit
+cannot verify them, setup stays pending.
 
 ### Held runs and other merge blockers
 Check the current head SHA, actor, diff
@@ -283,8 +322,10 @@ all checks. Always verify the new head.
 After merge, if the audit is missing,
 use **Repository setup** → **Run
 workflow** on a trusted branch pointing
-at the exact original PR head. Leave
-both inputs empty. If the branch was
+at the exact original PR head. Enter
+the original PR number in audit_pr for
+owner evidence. Leave setup_pr and
+pages empty. If the branch was
 deleted, get owner approval to restore
 it at that SHA. Review its code before
 giving it access to secrets. Confirm the
@@ -295,7 +336,7 @@ run the audit, report setup incomplete.
 
 ### Permissions and migration
 The workflow uses read-only contents,
-metadata and Pages. It checks effective
+metadata, PRs and Pages. It checks effective
 main rules (including inherited rules),
 zero approvals, deletion and force-push
 blocks, and both exact contexts with
@@ -368,7 +409,8 @@ https://github.com/OWNER/REPO/actions/workflows/repository-setup.yml
 ```
 
 1. Choose **Run workflow** on **main**.
-   Enter the merged setup PR number.
+   Enter the merged PR in setup_pr.
+   Leave audit_pr empty.
    Leave Pages blank unless using the
    manual path above. In that case enter
    the approved run ID and both URLs on

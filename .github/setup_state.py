@@ -29,6 +29,23 @@ def proof(data):
   ids = {"pr", "audit", "pages"}
   refs = {"head", "merged", "deployed"}
   keys = ids | refs | {"manual"}
+  if (isinstance(data, dict)
+      and "owner_confirmation" in data):
+    keys.add("owner_confirmation")
+    item = data["owner_confirmation"]
+    require(isinstance(item, dict) and
+            item.keys() == {
+              "comment", "fields"},
+            "Invalid owner evidence")
+    number = item["comment"]
+    allowed = ["delete_branch_on_merge",
+               "allow_auto_merge"]
+    require(type(number) is int
+            and number > 0
+            and item["fields"] in (
+              allowed, allowed[:1],
+              allowed[1:]),
+            "Invalid merge confirmation")
   require(isinstance(data, dict)
           and data.keys() == keys,
           "Missing setup evidence")

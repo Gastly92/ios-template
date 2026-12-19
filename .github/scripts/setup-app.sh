@@ -290,6 +290,9 @@ See docs/NEW-APP.md step 3 for preflight,
 current-head verification and the Pages
 check after merge. Green CI alone cannot
 establish repository readiness.
+If merge switches are hidden, only the
+owner may post the exact confirmation
+from the setup run after checking them.
 
 ## iPhone testing
 After merge and Pages verification,

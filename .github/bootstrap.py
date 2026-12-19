@@ -223,7 +223,8 @@ def after_ci(repo, pr, report):
       "Need same-repo PR to main " + why)
   print("Setup PR head", head)
   ready = evidence(repo, head, report)
-  rules, ok = audit.audit(repo, report)
+  rules, ok = audit.audit(
+    repo, report, pr, head)
   changes = []
   if ok is False and ready:
     if conflict(rules):
@@ -260,6 +261,8 @@ def checkpoint(args):
       if ok is not True:
         unsafe.append(label)
     state = "OK"
+    if note.startswith("Owner confirmed"):
+      state = "OWNER CONFIRMED"
     if ok is None and key in args.confirm:
       state = "OWNER CONFIRMED"
     elif ok is not True:
@@ -397,7 +400,8 @@ def published(repo, pr, manual=None):
       outstanding.append(label)
       print("Outstanding", label, url, note)
 
-  audit.audit(repo, report)
+  audit.audit(repo, report, pr, head,
+              receipt)
   evidence(repo, head, report, receipt)
   return None if outstanding else receipt
 

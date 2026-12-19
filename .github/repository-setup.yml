@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      audit_pr:
+        description: Retry audit PR number
+        type: string
+        required: false
       setup_pr:
         description: Merged setup PR number
         type: string
@@ -61,7 +65,8 @@ jobs:
       github.event_name ==
       'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
-      inputs.setup_pr != ''
+      inputs.setup_pr != '' &&
+      inputs.audit_pr == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -97,6 +102,7 @@ jobs:
     permissions:
       contents: read
       pages: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -131,6 +137,12 @@ jobs:
     - name: Check settings and access
       env:
         GH_TOKEN: ${{ github.token }}
+        AUDIT_PR: >-
+          ${{ github.event.pull_request
+          .number || inputs.audit_pr }}
+        AUDIT_HEAD: >-
+          ${{ github.event.pull_request
+          .head.sha || github.sha }}
         AUTH: ${{ steps.app.outcome }}
         SLUG: >-
           ${{ steps.app.outputs.app-slug }}

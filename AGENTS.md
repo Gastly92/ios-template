@@ -145,6 +145,13 @@ skipped, failed or unverified means
 **setup incomplete**, even with green
 CI. After both required checks appear,
 verify protection and rerun setup.
+For hidden merge switches, guide the
+personal owner to check General and
+post the exact setup summary comment.
+Never post it for them. Check the PR,
+SHA, fields and owner comment ID before
+accepting manual evidence. A new head
+needs fresh confirmation.
 
 ### Maintainer review required
 The PR supplies its own CI workflow.

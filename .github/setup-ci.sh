@@ -11,10 +11,6 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-if [ -f .github/setup-state.json ]; then
-  python3 .github/setup_state.py status
-fi
-
 # An app: git tracks no .github/scripts
 # (the template tracks its own).
 tracked=$(git ls-files .github/scripts)
@@ -57,3 +53,14 @@ if [ -z "$tracked" ]; then
     .github/scripts
 fi
 bash .github/scripts/setup-dev.sh
+
+# Status is advisory here. CI still
+# rejects invalid setup evidence.
+state=.github/setup-state.json
+if [ -f "$state" ]; then
+  if ! python3 .github/setup_state.py status
+  then
+    echo "Warning: check $state." >&2
+    echo "Setup remains unverified." >&2
+  fi
+fi

@@ -330,7 +330,13 @@ jobs:
     # Also runs ShellCheck on each `run:`
     # block.
     - name: actionlint
-      run: actionlint
+      run: |
+        actionlint
+        # Moved into workflows by setup.
+        staged=.github/repository-setup.yml
+        if [ -f "$staged" ]; then
+          actionlint "$staged"
+        fi
 
     # Labels actionlint has learned since
     # they were listed in actionlint.yaml.

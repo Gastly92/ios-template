@@ -29,6 +29,47 @@ def git(root, *args):
 @unittest.skipUnless(
   Path(GUIDE).is_file(), "template only")
 class SetupPaths(unittest.TestCase):
+  def test_session_status(self):
+    with tempfile.TemporaryDirectory() as d:
+      app = Path(d)
+      git(app, "init", "-q")
+      scripts = app / ".github/scripts"
+      scripts.mkdir(parents=True)
+      dev = scripts / "setup-dev.sh"
+      dev.write_text("echo installed\n")
+      git(app, "add", ".")
+      hook = ".github/setup-ci.sh"
+      tool = ".github/setup_state.py"
+      for name in (hook, tool):
+        (app / name).write_bytes(
+          Path(name).read_bytes())
+
+      def session():
+        return subprocess.run(
+          ["bash", hook], cwd=app, text=True,
+          stdout=subprocess.PIPE,
+          stderr=subprocess.STDOUT,
+          check=True).stdout
+
+      self.assertEqual(session(),
+                       "installed\n")
+      run(app, "python3", tool, "init")
+      self.assertTrue(session().startswith(
+        "installed\nRepository: pending"))
+      state = ".github/setup-state.json"
+      (app / state).write_text(
+        '{"repository":"pending"}')
+      output = session()
+      self.assertTrue(output.startswith(
+        "installed\n"))
+      self.assertIn("Warning:", output)
+      self.assertIn(state, output)
+      self.assertIn("unverified", output)
+      dev.write_text("exit 1\n")
+      with self.assertRaises(
+          subprocess.CalledProcessError):
+        session()
+
   def test_paths(self):
     with tempfile.TemporaryDirectory() as d:
       root = Path(d)

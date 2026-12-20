@@ -263,15 +263,20 @@ Silence and green CI are not consent.
   Release and Coverage). A green run
   that skipped them is no proof: the
   search goes on to the run that tested.
-  Docs here are only root `*.md`,
-  `docs/` and `site/`; a `.md` in the
-  app, tests, a package or `.github`
-  is a build input, like workflows,
-  `project.yml`, packages, fixtures and
-  snapshots. Anything missing, failed,
-  pending or different runs the suite,
-  as do a recording, a manual run and
-  Re-run all jobs (which forces it).
+  Docs, here and for a docs-only PR, are
+  only root `*.md`, `docs/` and `site/`;
+  a `.md` in the app, tests, a package
+  or `.github` is a build input, like
+  workflows, `project.yml`, packages,
+  fixtures and snapshots. Anything
+  missing, pending or different runs
+  the suite, as do a recording, a manual
+  run and Re-run all jobs (which forces
+  it, on `main` too). So does a newer
+  run that failed the suite on the same
+  inputs, whatever passed before it; a
+  cancelled run tested nothing and is
+  passed over.
   Evidence lasts 14 days. The quick
   checks, `CI Gate` and `Snapshots`
   still report on the new commit, and
@@ -283,9 +288,10 @@ Silence and green CI are not consent.
   main's base and files. The CI summary
   shows how long building and each shard
   took. Docs-only
-  PRs (`*.md`, `docs/`, `site/`) skip the
-  macOS jobs. `CI Gate` is the single
-  pass/fail check for a PR; the repo's
+  PRs (root `*.md`, `docs/`, `site/`)
+  skip the macOS jobs. `CI Gate` is the
+  single pass/fail check for a PR; the
+  repo's
   `main` ruleset requires it and
   `Snapshots` (a recording's hold, see
   below; `docs/NEW-APP.md`), so keep

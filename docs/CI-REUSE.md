@@ -42,11 +42,22 @@ never proof, nor is `CI Gate`. The search
 goes past it, so several docs pushes in a
 row all reuse the run that tested.
 
+A newer run that failed the suite on the
+same evidence ends the search: no older
+green run counts after it. Runs of every
+state are read for this. A cancelled or
+unfinished run tested nothing and is
+passed over, like one whose quick checks
+failed.
+
 Docs here are root `*.md`, `docs/` and
 `site/`. A `.md` inside the app, its
 tests, a package or `.github` is a build
 input, as are workflows, `project.yml`,
-packages, fixtures and snapshots.
+packages, fixtures and snapshots. The
+whole-PR filter uses the same rule, so a
+PR that changes only such a `.md` runs
+the suite.
 
 The full suite runs when evidence is
 missing, unreadable, older than 14 days
@@ -55,7 +66,7 @@ failed, was cancelled or is still
 running, and when a lookup fails. It
 also runs for a recording, a manual run
 and Re-run all jobs, which is how to
-force it.
+force it, on a PR and on `main`.
 
 The quick checks, `CI Gate` and
 `Snapshots` report on every commit. The
@@ -89,6 +100,18 @@ each case in the one-Mac flow and with
   build input runs it (Swift, a workflow,
   `project.yml`, a package, a snapshot, a
   fixture, a `.md` in the app);
+- a newer run that failed the suite on
+  the same inputs stops reuse of an
+  older green one, in every way a job
+  can fail; a cancelled or unfinished
+  one doesn't;
+- a PR changing only a `.md` in the app
+  or tests runs the suite, and a root,
+  `docs/` or `site/` PR stays cheap (the
+  filter's patterns, read from
+  `app-ci.yml`, against `is_doc`);
+- Re-run all jobs runs the suite on a PR
+  and on `main`;
 - docs pushes in a row point back to the
   run that tested, and run the suite once
   that run's evidence is gone;

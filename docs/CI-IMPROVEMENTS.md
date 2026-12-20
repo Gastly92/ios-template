@@ -3,10 +3,11 @@
 A review of the iOS CI that every app made
 from this template runs, done on Dec 20, 2026
 from the runs themselves, not only the YAML.
-It ranks 11 changes to the template by what
+It ranks 10 changes to the template by what
 they save, within the limit of one Mac per
-run. Nothing here is built yet: this doc is
-for agreeing the order.
+run, plus one guideline for agents that ships
+alongside them. Nothing here is built yet:
+this doc is for agreeing the order.
 
 Reviewers: argue the order. Each item says
 why it sits where it does; propose a
@@ -44,11 +45,34 @@ wait.
 
 Numbers are counts from those runs. "Mac
 minutes" is the time from a Mac job's first
-step to its end.
+step to its end, put in a bucket by how the
+job ended. The table's buckets add up to its
+total.
+
+Cutoff: runs created up to Dec 20, 2026 at
+17:00 UTC. The newest run read was novarena's
+at 16:42, program-flies's at 16:56;
+ios-template's newest then was at 08:02 and
+one-hundo's on Dec 18.
+
+Representative runs, to compare the same
+buckets later:
+
+- **Cancelled by a newer push:** novarena
+  50580334278, hold-the-exif 50536192705,
+  program-flies 50616641316,
+  one-very-last-story 50510951473.
+- **Queue cancellation:** one-hundo
+  49309113246 and 48582616324, ios-template
+  49311478769, less-money 50084571745.
+- **Black poster failure:** ios-template
+  50407890287, less-money 50421222469.
+- **GitHub unreachable during checkout:**
+  less-money 50602724160.
 
 ## What the runs show
 
-| Repo | Since | Mac min | Passed | Failed | Cancelled by a newer push |
+| Repo | Since | Mac min | Passed (min) | Failed (min) | Cancelled by a newer push (min) |
 |---|---|---|---|---|---|
 | novarena | Dec 19 | 919 | 584 | 153 | 182 |
 | hold-the-exif | Dec 19 | 809 | 396 | 180 | 234 |
@@ -58,10 +82,11 @@ step to its end.
 | ios-template | Dec 11 | 630 | 471 | 51 | 108 |
 
 - **Re-pushes cost the most.** In the four
-  repos active since Dec 19, 22% of Mac time
-  (about 790 minutes in 36 hours) went to
+  repos active since Dec 19, 24% of Mac time
+  (793 of 3,327 minutes in 36 hours) went to
   runs that a newer push to the same PR
-  cancelled 10 to 25 minutes in.
+  cancelled 10 to 25 minutes in. That is time
+  spent, not all of it avoidable.
 - **The queue is mostly fine.** The median
   wait for a Mac was under 10 seconds in
   every repo. Five jobs were cancelled in the
@@ -83,7 +108,44 @@ step to its end.
 
 ## Ranked changes
 
-### 1. Unit tests first, then UI tests
+### 1. Docs-only PRs skip `main`'s run
+
+- **Change:** `reuse.py main` looks for the
+  PR run that tested the files. A docs-only
+  PR never ran the suite, so `main` runs all
+  of it. Add: when the merge commit's
+  fingerprint (files but docs) equals its
+  first parent's, reuse the run that last
+  passed the full suite on `main` for those
+  inputs.
+- **Evidence rule:** reuse only a run that
+  really ran the whole suite (`Build & Test`,
+  or each parallel job) and passed, on the
+  same fingerprint, workflow, template
+  revision and CI settings. A newer run that
+  failed on the same inputs wins over any
+  older pass. A green run that itself skipped
+  the suite (a docs-only gate or an earlier
+  reuse) proves nothing on its own: follow it
+  back to the run that tested, as `reuse.py`
+  does for PRs. Re-run all jobs still forces
+  the full suite on `main`.
+- **Evidence:** 6 of less-money's 13 merges
+  since Dec 16 were docs-only PRs, each
+  followed by a full 15 to 25 minute run on
+  `main` (about 120 Mac minutes; e.g. runs
+  50599168951 and 50507315039); 2 in
+  ios-template.
+- **Effort:** low: `reuse.py` and its tests,
+  extending the reuse from #57.
+- **Risk:** low with the rule above. Prove it
+  in one app (less-money merges the most
+  docs-only PRs) before moving every pin.
+- **Why first:** it saves a whole Mac job,
+  not part of one, for little code, and
+  builds on reuse that already shipped.
+
+### 2. Unit tests first, then UI tests
 
 - **Change:** in `Build & Test`, run the unit
   test target (with `SnapshotTests` and
@@ -107,48 +169,38 @@ step to its end.
   app through XCUITest, so it adds no
   launch-stall exposure.
 - **Why here:** the largest saving that is
-  fully in CI's hands, and failing runs
-  report 10+ minutes sooner.
+  fully in CI's hands, and it cuts the wait
+  for a failed run's result right away. It
+  stays ahead of screen jumps, which need
+  changes in each app.
 
-### 2. Agents push once per round of fixes
+### 3. Screen jumps, piloted in one app
 
-- **Change:** a rule in `AGENTS.md`: each
-  push starts a 15 to 25 minute Mac run and
-  cancels the one in progress, so finish a
-  round, run the local checks
-  (`swiftlint.sh`, `check-lines.py`,
-  ShellCheck), then push once.
-- **Evidence:** about 790 Mac minutes in 36
-  hours went to cancelled runs, the biggest
-  single bucket.
-- **Effort:** trivial.
-- **Risk:** depends on every agent following
-  it; no CI risk.
-- **Why here:** the biggest bucket, but the
-  saving depends on behaviour rather than
-  code. Put it first if you trust the agents
-  to follow it.
-
-### 3. Docs-only PRs skip `main`'s run
-
-- **Change:** `reuse.py main` looks for the
-  PR run that tested the files. A docs-only
-  PR never ran the suite, so `main` runs all
-  of it. Add: when the merge commit's
-  fingerprint (files but docs) equals its
-  first parent's, and the parent's `main` run
-  passed or reused a pass, skip the Mac jobs.
-- **Evidence:** 6 of less-money's 13 merges
-  since Dec 16 were docs-only PRs, each
-  followed by a full 15 to 25 minute run on
-  `main` (about 120 Mac minutes); 2 in
-  ios-template.
-- **Effort:** low: `reuse.py` and its tests.
-- **Risk:** low; the same evidence rules as
-  the PR-side reuse.
-- **Why here:** a clear saving for little
-  work. It only pays in repos that merge
-  docs-only PRs often.
+- **Change:** one-hundo and novarena open
+  screens inside one running app
+  (`-screenJumps`, `App.show`,
+  `AppLaunch.reset`). The template, and so
+  hold-the-exif, program-flies, less-money
+  and one-very-last-story, launch the app
+  once per screen in `LocalizationCheck` and
+  in most UI tests. Move the pieces into
+  `Sample/` and the docs; each app then
+  adopts them.
+- **Evidence:** one-hundo checks 18 screens
+  in 172 s with jumps; hold-the-exif takes
+  338 s for 9 without. Most launch stalls
+  (item 7) are in the localization shard.
+- **Effort:** medium: template code plus one
+  PR per app.
+- **Risk:** state carried between jumps;
+  one-hundo resets per jump and launches
+  afresh when a jump fails.
+- **Why here:** 3 to 5 Mac minutes a run in
+  four apps and fewer stalls. Start with a
+  pilot in one app (hold-the-exif, whose
+  localization check is the slowest per
+  screen) before the template change reaches
+  the others.
 
 ### 4. Posters drawn with Core Graphics
 
@@ -171,33 +223,7 @@ step to its end.
   fails whole runs, and it replaces an
   existing retry.
 
-### 5. Screen jumps in the template
-
-- **Change:** one-hundo and novarena open
-  screens inside one running app
-  (`-screenJumps`, `App.show`,
-  `AppLaunch.reset`). The template, and so
-  hold-the-exif, program-flies, less-money
-  and one-very-last-story, launch the app
-  once per screen in `LocalizationCheck` and
-  in most UI tests. Move the pieces into
-  `Sample/` and the docs; each app then
-  adopts them.
-- **Evidence:** one-hundo checks 18 screens
-  in 172 s with jumps; hold-the-exif takes
-  338 s for 9 without. Most launch stalls
-  (item 8) are in the localization shard.
-- **Effort:** medium: template code plus one
-  PR per app.
-- **Risk:** state carried between jumps;
-  one-hundo resets per jump and launches
-  afresh when a jump fails.
-- **Why here:** 3 to 5 Mac minutes a run in
-  four apps and fewer stalls, but each app
-  has to adopt it, so it pays later than 1 to
-  4.
-
-### 6. One Linux check job, one fetch
+### 5. One Linux check job, one fetch
 
 - **Change:** fold `Line length`, `String
   catalog`, `Workflows & scripts`,
@@ -223,7 +249,7 @@ step to its end.
   most GitHub download failures, at a small
   cost in time on every run.
 
-### 7. New snapshots: no second run
+### 6. New snapshots: no second run
 
 - **Change:** when a run's only failures are
   "No reference was found" for images it just
@@ -245,7 +271,7 @@ step to its end.
   screens, but touches the most intricate
   scripts.
 
-### 8. Find the launch-stall cause
+### 7. Find the launch-stall cause
 
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
@@ -264,10 +290,10 @@ step to its end.
   depends on what it shows.
 - **Risk:** none for the logging.
 - **Why here:** the first step is diagnosis;
-  items 5 and 9 already cut the number of
+  items 3 and 8 already cut the number of
   launches.
 
-### 9. `ui` classes in the main session
+### 8. `ui` classes in the main session
 
 - **Change:** the `ui` shard only balances
   `parallel` mode. With one Mac, run those
@@ -280,7 +306,7 @@ step to its end.
   `ui` time.
 - **Why here:** small, safe gain.
 
-### 10. Cache key without the version
+### 9. Cache key without the version
 
 - **Change:** the key hashes all of
   `project.yml`, and feature PRs bump the
@@ -302,7 +328,7 @@ step to its end.
   worth its queue slot (two of the five queue
   cancellations were that job).
 
-### 11. One Mac per push while recording
+### 10. One Mac per push while recording
 
 - **Change:** with the label on, each push
   starts the `iOS` run and the recording at
@@ -318,14 +344,36 @@ step to its end.
 - **Why here:** real but occasional gain, for
   the riskiest change.
 
+### Alongside: push once per round
+
+- **Change:** a rule in `AGENTS.md`: each
+  push starts a 15 to 25 minute Mac run and
+  cancels the one in progress, so finish a
+  round, run the local checks
+  (`swiftlint.sh`, `check-lines.py`,
+  ShellCheck), then push once.
+- **Evidence:** 793 Mac minutes in 36 hours
+  went to runs a newer push cancelled, the
+  biggest single bucket. That is gross time
+  spent on cancelled work, not a forecast:
+  some later pushes follow useful CI feedback
+  or were needed anyway.
+- **Effort:** trivial.
+- **Risk:** depends on every agent following
+  it; no CI risk.
+- **Why alongside:** it needs no CI change
+  and blocks nothing, so it can ship now in
+  parallel with the ranked items rather than
+  as a step before them.
+
 ## The queue cancellation
 
 No workflow setting makes GitHub wait longer
 for a Mac, and automatic re-runs are ruled
 out. What cuts exposure is fewer and shorter
-Mac jobs: items 1 to 3, 5 to 7, 9 and 11. The
-five cancellations fell on weekday afternoons
-UTC.
+Mac jobs: items 1 to 3, 5, 6, 8 and 10, and
+pushing once per round. The five
+cancellations fell on weekday afternoons UTC.
 
 ## Smaller notes
 

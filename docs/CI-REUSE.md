@@ -105,9 +105,18 @@ each case in the one-Mac flow and with
 `reuse.py` was also run by hand against
 this repo's real API for PR #56.
 
-On GitHub Actions, in PR #57 (the one-Mac
-flow): see the PR description for the
-runs.
+On GitHub Actions, in PR #57 (the PR
+description links each run):
+
+- run 199, the code push, was cancelled
+  by a docs push while it was pending;
+  run 200, on that docs push, ran the
+  suite and passed;
+- run 201, the next docs-only push,
+  reused run 200: no macOS job, every
+  quick check, `CI Gate` and `Snapshots`
+  green on the new commit, and the
+  summary links run 200.
 
 Not verified on GitHub Actions: the path
 on `main`, which needs a merge.

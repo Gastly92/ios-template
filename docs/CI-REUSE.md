@@ -83,6 +83,48 @@ looks the tested run up itself and
 checks its evidence against main's base
 commit, template, settings and files.
 
+## After a docs-only merge
+
+A push to `main` that changes only docs since
+main's previous commit (a docs-only PR, or a
+direct push) skips the macOS jobs too, the
+cache-warming build included, when that
+commit's run on `main` passed the suite. Its
+non-doc files are the same, so the suite
+would test the same thing again.
+
+`reuse.py` reuses that run only when all of
+this holds:
+
+- every file but docs is the same as at
+  main's previous commit (the same hash as
+  the evidence uses);
+- that commit's newest run of this workflow
+  on `main` is green, and the run used the
+  same template `.github` (from the workflows
+  it called);
+- its own suite jobs ran once and passed. A
+  failed one ends the search, so a newer
+  failure on the same files wins over an
+  older pass.
+
+When that run skipped the suite itself (an
+earlier tested merge, or another docs-only
+commit), `reuse.py` makes the same decision
+for that commit and follows it back to the
+run that tested, up to 10 docs-only commits
+in a row. A cancelled, failed or unfinished
+run on main's previous commit runs the suite,
+as do Re-run all jobs and a manual run.
+
+The `Detect changes` summary says which run
+was reused and why ("Only docs changed since
+main's previous commit ..."), and the run
+shows an "iOS suite reused" notice. That is
+how to count these runs; nothing about the
+quick checks, `CI Gate` or `Snapshots`
+changes.
+
 ## What was verified
 
 Locally (`test_reuse.py`, a stand-in for
@@ -121,9 +163,20 @@ each case in the one-Mac flow and with
   run behind a docs follow-up, and runs
   the suite for an unrelated push, other
   files, a moved base or lost evidence;
+- after a docs-only merge or push, `main`
+  reuses its previous commit's tested run,
+  also through docs-only commits in a row (up
+  to the limit), and runs the suite when more
+  than docs changed (a `.md` in the app too),
+  when that run failed, was cancelled, is
+  pending, isn't main's, used another
+  template or had a failed job, after a newer
+  failure on the same files, and on Re-run
+  all jobs;
 - which jobs run in each case: no macOS
-  job on a reused push, every quick
-  check still.
+  job on a reused push or after a
+  docs-only merge, every quick check
+  still.
 
 `reuse.py` was also run by hand against
 this repo's real API for PR #56.
@@ -164,3 +217,12 @@ description links each run):
 
 Not verified on GitHub Actions: the path
 on `main`, which needs a merge.
+
+The docs-only merge path was replayed against
+GitHub's API for the last 26 docs-only merges
+on `main` across the template and its apps
+(Dec 5 to 20): it would have reused a tested
+run for 25 of them; the one left had a
+cancelled run on main's previous commit. Its
+first real runs come with the first app to
+pin it.

@@ -148,6 +148,7 @@ class Hub:
             "conclusion": ends,
             "html_url":
                 f"https://x/{number}",
+            "ci": self.ci,
         }
         if ends == "pending":
             run.update(status="in_progress",
@@ -177,6 +178,49 @@ class Hub:
                 json.dumps(saved))
         self.runs.append(run)
 
+    def main_run(self, commit, found=None,
+                 ends="success"):
+        """main's run of `commit`: the suite
+        ending as `ends`, or skipped when
+        `found` names a run to reuse."""
+        head = self.head
+        self.head = commit
+        self.add(found or reuse.result(),
+                 ends)
+        self.head = head
+        run = self.runs[-1]
+        run.update(event="push",
+                   head_branch="main")
+        return run
+
+    def docs_pr(self, change, base):
+        """A PR changing only docs on main's
+        commit `base`: its run skips the
+        suite and saves no evidence."""
+        files = dict(self.trees[
+            self.commits[base]["commit"]
+            ["tree"]["sha"]])
+        files.update(change)
+        self.files = files
+        self.base = base
+        self.head = self.commit(
+            files, [base])
+        self.add(reuse.result(), "success")
+        run = self.runs[-1]
+        for job in self.jobs[run["id"]]:
+            quick = ("CI Gate", "Checks / "
+                     "Detect changes")
+            if job["name"] not in quick:
+                job["conclusion"] = "skipped"
+        return run
+
+    def land(self, **more):
+        """Merge the open PR onto its base:
+        the new main commit and main's
+        decision."""
+        found = self.merge(**more)
+        return self.last, found
+
     def merge(self, base=None, pull=True,
               **more):
         """Squash the PR onto main (or push
@@ -184,6 +228,7 @@ class Hub:
         decides."""
         commit = self.commit(
             self.files, [base or self.base])
+        self.last = commit
         self.pulls[commit] = [{
             "number": self.pr,
             "merged_at": "now",
@@ -211,6 +256,7 @@ class Hub:
              self.listed),
             (r"/runs/(\d+)/artifacts",
              self.artifacts),
+            (r"/runs/(\d+)", self.run),
             (r"/runs", self.listing),
         )
         for pattern, route in routes:
@@ -242,6 +288,18 @@ class Hub:
             in self.trees[name].items()]
         return {"tree": tree,
                 "truncated": False}
+
+    def run(self, number):
+        found = next(
+            r for r in self.runs
+            if r["id"] == int(number))
+        me = ("Gastly92/ios-template/.github"
+              "/workflows/app-ci.yml@v1")
+        called = {"path": me,
+                  "sha": found["ci"]}
+        return dict(
+            found,
+            referenced_workflows=[called])
 
     def listed(self, run, **_):
         jobs = self.jobs[int(run)]
@@ -626,6 +684,154 @@ different base commit""")
             hub.push(DOC)
             hub.ci = "c2"
             self.runs(hub.merge())
+
+
+class MainDocs(Case):
+    """A push to main that changes only
+    docs since main's previous commit."""
+
+    def hubs(self, ends="success"):
+        """A hub for each flow, main's
+        commit run on main as `ends`."""
+        for parallel in (False, True):
+            hub = Hub(parallel)
+            with self.subTest(hub=parallel):
+                yield hub, hub.main_run(
+                    hub.base, ends=ends)
+
+    def test_docs_pr(self):
+        for hub, tested in self.hubs():
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.reuses(found,
+                        tested["run_number"])
+            self.assertTrue(found["docs"])
+            self.assertIn(
+                "Only docs changed since",
+                found["why"])
+
+    def test_direct_push(self):
+        for hub, tested in self.hubs():
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land(pull=False)
+            self.reuses(found,
+                        tested["run_number"])
+
+    def test_docs_in_a_row(self):
+        """Back to the run that tested."""
+        for hub, tested in self.hubs():
+            for change in (DOC, MORE):
+                hub.docs_pr(change, hub.base)
+                commit, found = hub.land()
+                number = tested["run_number"]
+                self.reuses(found, number)
+                hub.main_run(commit, found)
+                hub.base = commit
+
+    def test_code_pr(self):
+        for hub, _ in self.hubs():
+            hub.docs_pr(CODE, hub.base)
+            _, found = hub.land()
+            self.runs(found, "More than")
+            self.assertFalse(found["docs"])
+
+    def test_nested_markdown(self):
+        """A .md in the app is a build
+        input."""
+        for hub, _ in self.hubs():
+            hub.docs_pr({"App/Help.md": "2"},
+                        hub.base)
+            _, found = hub.land()
+            self.runs(found, "More than")
+
+    def test_failed_main_run(self):
+        for hub, _ in self.hubs("failure"):
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.runs(found, "no green run")
+
+    def test_pending_main_run(self):
+        for hub, _ in self.hubs("pending"):
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.runs(found, "no green run")
+
+    def test_cancelled_main_run(self):
+        for hub, _ in self.hubs("cancelled"):
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.runs(found, "no green run")
+
+    def test_red_job_in_green_run(self):
+        for hub, tested in self.hubs():
+            hub.jobs[tested["id"]][1][
+                "conclusion"] = "failure"
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.runs(found, "Main's run of")
+
+    def test_newer_failure(self):
+        """A failed run after the pass, on
+        the same files, wins."""
+        for hub, tested in self.hubs():
+            hub.docs_pr(DOC, hub.base)
+            commit, found = hub.land()
+            self.reuses(found,
+                        tested["run_number"])
+            hub.main_run(commit, None,
+                         "failure")
+            hub.docs_pr(MORE, commit)
+            _, found = hub.land()
+            self.runs(found, "no green run")
+
+    def test_other_template(self):
+        for hub, _ in self.hubs():
+            hub.docs_pr(DOC, hub.base)
+            hub.ci = "c2"
+            _, found = hub.land()
+            self.runs(found,
+                      "another template")
+
+    def test_same_template_files(self):
+        """A new release whose .github is
+        the same counts as the same."""
+        for hub, tested in self.hubs():
+            hub.github["c3"] = "t1"
+            hub.docs_pr(DOC, hub.base)
+            hub.ci = "c3"
+            _, found = hub.land()
+            self.reuses(found,
+                        tested["run_number"])
+
+    def test_rerun(self):
+        for hub, _ in self.hubs():
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land(**AGAIN)
+            self.runs(found, reuse.RERUN)
+
+    def test_too_many_in_a_row(self):
+        for hub, tested in self.hubs():
+            for _ in range(reuse.DEPTH + 1):
+                hub.docs_pr(
+                    {"README.md": f"{_}9"},
+                    hub.base)
+                commit, found = hub.land()
+                number = tested["run_number"]
+                self.reuses(found, number)
+                hub.main_run(commit, found)
+                hub.base = commit
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.runs(found, "Too many")
+
+    def test_no_main_branch_run(self):
+        """A run of the same commit on
+        another branch isn't main's."""
+        for hub, tested in self.hubs():
+            tested["head_branch"] = "topic"
+            hub.docs_pr(DOC, hub.base)
+            _, found = hub.land()
+            self.runs(found, "no green run")
 
 
 class Docs(unittest.TestCase):

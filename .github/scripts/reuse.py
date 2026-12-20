@@ -21,7 +21,13 @@ search goes on to the run that tested.
 On main, a merged PR's files skip the
 suite when the PR's last run passed it,
 or, if that run reused another, when that
-other run's evidence matches main's.
+other run's evidence matches main's. A
+push that changes only docs since main's
+previous commit skips it too, when that
+commit's run on main passed the suite on
+the same template, or skipped it for one
+of these reasons, followed back to the
+run that tested.
 
 Anything missing, unreadable, failed or
 different means the full suite. So does a
@@ -49,6 +55,8 @@ FILE = "evidence.json"
 TEMPLATE = "Gastly92/ios-template"
 # Runs looked at, newest first.
 LIMIT = 30
+# Docs-only commits on main followed back.
+DEPTH = 10
 # How a job that ran and didn't pass ends
 # (not cancelled or skipped: those tested
 # nothing).
@@ -330,10 +338,10 @@ def rerun(env):
 
 
 def result(run=None, why="", notes=(),
-           saved=None):
+           saved=None, docs=False):
     return {"run": run, "why": why,
             "notes": list(notes),
-            "evidence": saved}
+            "evidence": saved, "docs": docs}
 
 
 def pull_request(api, env):
@@ -402,20 +410,42 @@ def ran(api, repo, run):
 
 
 def push(api, env):
-    """A push to main: the PR run that
-    passed the suite on these files."""
+    """A push to main: the run that passed
+    the suite on these files."""
     if rerun(env):
         return result(why=RERUN)
+    return tested(api, env,
+                  env["GITHUB_SHA"], 0)
+
+
+def tested(api, env, sha, depth):
+    """The run that passed the suite on
+    main's files at `sha`: its merged PR's,
+    or, for a docs-only commit, the one
+    behind main's previous commit."""
+    found = merged(api, env, sha)
+    if found["run"]:
+        return found
+    docs = docs_only(api, env, sha, depth)
+    if docs["run"]:
+        return docs
+    return result(
+        notes=found["notes"] + docs["notes"],
+        why=f"{found['why']} {docs['why']}")
+
+
+def merged(api, env, sha):
+    """The PR run that passed the suite on
+    the files of the PR merged at `sha`."""
     repo = env["GITHUB_REPOSITORY"]
-    sha = env["GITHUB_SHA"]
     pulls = api.get(
         f"repos/{repo}/commits/{sha}/pulls")
-    merged = [p for p in pulls
-              if p.get("merged_at")]
-    if not merged:
+    done = [p for p in pulls
+            if p.get("merged_at")]
+    if not done:
         return result(
             why="Not a PR's merge.")
-    pull = merged[0]
+    pull = done[0]
     head = pull["head"]["sha"]
     commit = api.get(
         f"repos/{repo}/commits/{sha}")
@@ -468,6 +498,113 @@ PR #{number}'s last push changed only docs \
 since that run passed the build, tests, \
 Release build and coverage on main's base, \
 template and build inputs: none here.""")
+
+
+def main_run(api, env, sha):
+    """This workflow's newest run on main
+    for `sha`, or None."""
+    repo = env["GITHUB_REPOSITORY"]
+    path = workflow(env)
+    branch = env.get(
+        "GITHUB_REF_NAME") or "main"
+    data = api.get(
+        f"repos/{repo}/actions/runs",
+        head_sha=sha, event="push",
+        per_page=100)
+    runs = [r for r in data["workflow_runs"]
+            if r["path"] == path
+            and r["event"] == "push"
+            and r["head_branch"] == branch]
+    return max(
+        runs, default=None,
+        key=lambda r: r["run_number"])
+
+
+def run_template(api, repo, run):
+    """The template's .github that a run
+    used, from the workflows it called."""
+    data = api.get(
+        f"repos/{repo}/actions/runs/{run}")
+    me = (f"{TEMPLATE}/.github/workflows"
+          "/app-ci.yml@")
+    shas = [
+        w["sha"] for w
+        in data.get("referenced_workflows")
+        or []
+        if w["path"].startswith(me)]
+    if not shas:
+        raise Skip("no template revision")
+    return template(api, shas[0])
+
+
+def docs_only(api, env, sha, depth):
+    """For a commit that changes only docs
+    since main's previous one: that
+    commit's main run, if it passed the
+    suite on the same template, or the run
+    its own decision followed back to."""
+    repo = env["GITHUB_REPOSITORY"]
+    commit = api.get(
+        f"repos/{repo}/commits/{sha}")
+    parents = commit["parents"]
+    if not parents:
+        return result(why="No base commit.")
+    parent = parents[0]["sha"]
+    before = api.get(
+        f"repos/{repo}/commits/{parent}")
+    tree = commit["commit"]["tree"]["sha"]
+    if fingerprint(api, repo, tree) \
+            != fingerprint(
+                api, repo,
+                before["commit"]["tree"]["sha"]):
+        return result(why="""\
+More than docs changed since main's \
+previous commit.""")
+    short = f"`{parent[:7]}`"
+    run = main_run(api, env, parent)
+    if not run or not green(run):
+        return result(why=f"""\
+Main's previous commit {short} has no \
+green run.""")
+    if run_template(api, repo, run["id"]) \
+            != template(api, env["CI"]):
+        return result(why=f"""\
+Main's previous commit {short} ran on \
+another template revision.""")
+    try:
+        passed(api, repo, run["id"],
+               settings(env))
+    except Failed as failed:
+        return result(why=f"""\
+Main's run of {short}: {failed}.""")
+    except Skip:
+        # It skipped the suite too: follow
+        # its proof back.
+        if depth >= DEPTH:
+            return result(why="""\
+Too many docs-only commits in a row.""")
+        found = tested(api, env, parent,
+                       depth + 1)
+        if not found["run"]:
+            return result(
+                notes=found["notes"],
+                why=f"""\
+Main's previous commit {short} skipped \
+the suite, and its proof doesn't hold: \
+{found['why']}""")
+        return result(
+            found["run"],
+            notes=found["notes"],
+            docs=True, why=f"""\
+Only docs changed since main's previous \
+commit {short}, which reused that run: \
+{found['why']}""")
+    return result(run, docs=True, why=f"""\
+Only docs changed since main's previous \
+commit {short}, whose run on main passed \
+the build, tests, Release build and \
+coverage on the same template: none \
+here.""")
 
 
 def decide(mode, api, env):
@@ -533,6 +670,8 @@ def main():
           f"::Passed in {url}")
     out = (f"run={run['id']}\nurl={url}\n"
            "tested=true\n")
+    if found["docs"]:
+        out += "docs=true\n"
     with open(env["GITHUB_OUTPUT"], "a",
               encoding="utf-8") as file:
         file.write(out)

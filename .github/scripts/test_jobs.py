@@ -326,6 +326,8 @@ CODE = {"filter": {"code": "true"}}
 DOCS = {"filter": {"code": "false"}}
 REUSE = dict(CODE, reuse={"run": "100"})
 TESTED = {"tested": {"tested": "true"}}
+DOCS_MAIN = {"tested": {"tested": "true",
+                        "docs": "true"}}
 MAIN = dict(event="push",
             ref="refs/heads/main")
 RECORD = dict(record=True, hold=True)
@@ -490,6 +492,16 @@ class Jobs(unittest.TestCase):
             self.assertEqual(
                 found,
                 QUICK | SWIFT | {"build"})
+
+    def test_main_docs_only(self):
+        """No Mac job at all: the previous
+        commit warmed the cache."""
+        for parallel in self.modes():
+            found = simulate(
+                parallel=parallel,
+                steps=DOCS_MAIN, **MAIN)
+            self.assertEqual(
+                found, QUICK | SWIFT)
 
     def test_reuse_only_in_a_pr(self):
         """A branch's push is no PR: its

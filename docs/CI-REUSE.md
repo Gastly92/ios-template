@@ -1,0 +1,113 @@
+# Reusing a PR's iOS run
+
+A push that changes only docs in a code
+PR doesn't run the macOS jobs again when
+an earlier run of the same PR passed them
+on the same build inputs. `reuse.py`
+decides, in `Detect changes`.
+
+## The rule
+
+Each PR run of `iOS` saves a
+`ci-evidence` artifact saying what it
+tests:
+
+- the base commit and the PR's last
+  commit (the two parents of the merge
+  commit the jobs check out);
+- the template's `.github` (workflows and
+  scripts) at the revision the run uses;
+- the settings: `parallel`, `ui-tests`,
+  `compiled-strings`;
+- a hash of every file of the merge
+  commit but docs;
+- the PR and the run.
+
+A later run skips the macOS jobs only
+when all of this holds for an earlier
+run:
+
+- the same workflow, on the same PR;
+- completed and green;
+- the same evidence, saved by that run
+  for the commit it ran on;
+- its own suite jobs ran once and
+  passed: `Build & Test`, or with
+  `parallel` `Build for testing`, each
+  `Test (...)` shard, `Release build`
+  and `Coverage`.
+
+A green run that skipped those jobs is
+never proof, nor is `CI Gate`. The search
+goes past it, so several docs pushes in a
+row all reuse the run that tested.
+
+Docs here are root `*.md`, `docs/` and
+`site/`. A `.md` inside the app, its
+tests, a package or `.github` is a build
+input, as are workflows, `project.yml`,
+packages, fixtures and snapshots.
+
+The full suite runs when evidence is
+missing, unreadable, older than 14 days
+or different, when the earlier run
+failed, was cancelled or is still
+running, and when a lookup fails. It
+also runs for a recording, a manual run
+and Re-run all jobs, which is how to
+force it.
+
+The quick checks, `CI Gate` and
+`Snapshots` report on every commit. The
+run summary names the run reused, with a
+link, or says why each newer run wasn't.
+
+## After the merge
+
+`main` skips the suite, as before, when
+its files are those of a merged PR's last
+commit and that commit's run passed it.
+When that run reused another, `main`
+looks the tested run up itself and
+checks its evidence against main's base
+commit, template, settings and files.
+
+## What was verified
+
+Locally (`test_reuse.py`, a stand-in for
+GitHub's API; `test_jobs.py`, which works
+out each job's `if` from `app-ci.yml`),
+each case in the one-Mac flow and with
+`parallel`:
+
+- a docs-only follow-up reuses a green
+  run;
+- a code push then docs while the code
+  run is pending, failed or cancelled
+  runs the suite;
+- a changed base, template, setting or
+  build input runs it (Swift, a workflow,
+  `project.yml`, a package, a snapshot, a
+  fixture, a `.md` in the app);
+- docs pushes in a row point back to the
+  run that tested, and run the suite once
+  that run's evidence is gone;
+- a recording and a manual run always
+  run;
+- after a merge, `main` reuses the tested
+  run behind a docs follow-up, and runs
+  the suite for an unrelated push, other
+  files, a moved base or lost evidence;
+- which jobs run in each case: no macOS
+  job on a reused push, every quick
+  check still.
+
+`reuse.py` was also run by hand against
+this repo's real API for PR #56.
+
+On GitHub Actions, in PR #57 (the one-Mac
+flow): see the PR description for the
+runs.
+
+Not verified on GitHub Actions: the path
+on `main`, which needs a merge.

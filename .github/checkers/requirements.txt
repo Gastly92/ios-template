@@ -4,5 +4,5 @@
 # (session-start.sh) both install these.
 # Dependabot bumps them (a requirements
 # file, so its pip updater reads it).
-shellcheck-py==0.11.0.1
+shellcheck-py==0.12.0.1
 actionlint-py==1.7.12.25

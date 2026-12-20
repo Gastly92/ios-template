@@ -12,6 +12,8 @@ import re
 import subprocess
 import unittest
 
+import reuse
+
 HERE = pathlib.Path(__file__).parent
 WORKFLOW = HERE.parent / "workflows" \
     / "app-ci.yml"
@@ -281,6 +283,45 @@ def simulate(event="pull_request",
             and runs(name)}
 
 
+def pattern(glob):
+    """A glob of the filter's, as a regex:
+    * stays in a folder, ** doesn't."""
+    parts = re.split(r"(\*\*|\*)", glob)
+    return "".join(
+        {"**": ".*", "*": "[^/]*"}.get(
+            part, re.escape(part))
+        for part in parts) + "$"
+
+
+def changed(*paths):
+    """The filter step's output for a PR
+    changing these files: code if any file
+    passes every pattern (`every`)."""
+    step = next(
+        step for step
+        in JOBS["changes"]["steps"]
+        if step.get("id") == "filter")
+    options = step["with"]
+    assert options[
+        "predicate-quantifier"] == "every"
+    globs = re.findall(
+        r"- '(.*)'", options["filters"])
+
+    def passes(path, glob):
+        if glob.startswith("!"):
+            return not re.match(
+                pattern(glob[1:]), path)
+        return bool(
+            re.match(pattern(glob), path))
+
+    code = any(
+        all(passes(path, glob)
+            for glob in globs)
+        for path in paths)
+    return {"filter": {
+        "code": str(code).lower()}}
+
+
 CODE = {"filter": {"code": "true"}}
 DOCS = {"filter": {"code": "false"}}
 REUSE = dict(CODE, reuse={"run": "100"})
@@ -343,6 +384,54 @@ class Jobs(unittest.TestCase):
                 QUICK)
         self.assertEqual(
             simulate(steps=DOCS), QUICK)
+
+    def test_filter_is_reuse_docs(self):
+        """The PR filter and reuse.py agree
+        on what a doc is."""
+        for path in (
+            "README.md", "ITERATION.md",
+            "docs/NEW-APP.md",
+            "docs/appstore/header.png",
+            "site/index.html",
+            "App/Help.md",
+            "AppTests/Fixtures/case.md",
+            "Packages/T/README.md",
+            ".github/NOTES.md",
+            "tools/README.md",
+            "App/docs/a.md", "docs",
+            "project.yml", "App/Home.swift",
+        ):
+            code = changed(path) == CODE
+            self.assertEqual(
+                code, not reuse.is_doc(path),
+                path)
+
+    def test_nested_markdown_only_pr(self):
+        """A Markdown fixture or resource
+        is a build input: the suite runs,
+        with no earlier run needed."""
+        for parallel in self.modes():
+            for path in (
+                    "App/Help.md",
+                    "AppTests/Fixtures/a.md"):
+                steps = changed(
+                    path, "README.md")
+                self.assertEqual(
+                    simulate(parallel=parallel,
+                             steps=steps),
+                    QUICK | SWIFT
+                    | self.suite(parallel))
+
+    def test_root_docs_only_pr(self):
+        """Still cheap."""
+        for parallel in self.modes():
+            steps = changed(
+                "README.md", "docs/a/b.md",
+                "site/style.css")
+            self.assertEqual(
+                simulate(parallel=parallel,
+                         steps=steps),
+                QUICK)
 
     def test_recording(self):
         """Never reused, even on docs."""

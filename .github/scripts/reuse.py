@@ -25,7 +25,10 @@ other run's evidence matches main's.
 
 Anything missing, unreadable, failed or
 different means the full suite. So does a
-recording, and Re-run all jobs.
+newer run that failed the suite on the
+same evidence, whatever passed before it,
+a recording, and Re-run all jobs (on main
+too).
 
 Needs GH_TOKEN, CI (the template's commit)
 and PARALLEL, UI_TESTS, COMPILED_STRINGS
@@ -45,7 +48,13 @@ ARTIFACT = "ci-evidence"
 FILE = "evidence.json"
 TEMPLATE = "Gastly92/ios-template"
 # Runs looked at, newest first.
-LIMIT = 20
+LIMIT = 30
+# How a job that ran and didn't pass ends
+# (not cancelled or skipped: those tested
+# nothing).
+BROKEN = ("failure", "timed_out",
+          "startup_failure",
+          "action_required")
 # What a reused run must share with this
 # one, and how the summary names it.
 CHECKS = (
@@ -62,6 +71,11 @@ CHECKS = (
 
 class Skip(Exception):
     """Why a run can't be reused."""
+
+
+class Failed(Exception):
+    """A run failed the suite on these very
+    inputs: no older run counts either."""
 
 
 class Api:
@@ -178,24 +192,35 @@ def required(mode):
 
 def passed(api, repo, run, mode):
     """Raises unless each suite job of the
-    run ran once and passed."""
+    run ran once and passed: Failed if one
+    failed (or can't be told apart), Skip
+    if it only didn't run or finish."""
     data = api.get(
         f"repos/{repo}/actions/runs/{run}/jobs",
         filter="latest", per_page=100)
     jobs = data["jobs"]
     if data["total_count"] != len(jobs):
-        raise Skip("its job list is cut")
+        raise Failed("its job list is cut")
+    unfinished = None
     for name in required(mode):
         found = [
             j["conclusion"] for j in jobs
             if j["name"].split(" / ")[-1]
             == name]
-        if not found:
-            raise Skip(f"{name} didn't run")
         if len(found) > 1:
-            raise Skip(f"{name} ran twice")
-        if found[0] != "success":
-            raise Skip(f"{name}: {found[0]}")
+            raise Failed(f"{name} ran twice")
+        end = found[0] if found else None
+        if end in BROKEN:
+            raise Failed(f"{name}: {end}")
+        if end == "success":
+            continue
+        end = end or "unfinished"
+        note = f"{name}: {end}"
+        if not found:
+            note = f"{name} didn't run"
+        unfinished = unfinished or Skip(note)
+    if unfinished:
+        raise unfinished
 
 
 def evidence(api, repo, run):
@@ -248,7 +273,10 @@ def find(api, mine, branch, notes):
     """The newest green PR run of this
     workflow that tested what `mine` says
     and passed the suite; `notes` gets why
-    each newer one didn't."""
+    each newer one didn't. None too when
+    a newer run failed the suite on the
+    same inputs, green runs before it or
+    not: runs of every state are read."""
     repo = mine["repo"]
     path = mine["workflow"]
     name = path.rsplit("/", 1)[-1]
@@ -256,13 +284,11 @@ def find(api, mine, branch, notes):
         f"repos/{repo}/actions/workflows"
         f"/{name}/runs",
         branch=branch, event="pull_request",
-        status="success", per_page=100)
+        per_page=100)
     runs = [
         r for r in data["workflow_runs"]
         if r["path"] == path
         and r["event"] == "pull_request"
-        and r["status"] == "completed"
-        and r["conclusion"] == "success"
         and r["id"] != mine.get("run")]
     runs.sort(key=lambda r: r["run_number"],
               reverse=True)
@@ -275,11 +301,32 @@ def find(api, mine, branch, notes):
                 raise Skip(why)
             passed(api, repo, run["id"],
                    mine["settings"])
+            if not green(run):
+                raise Skip("it isn't green")
         except Skip as skip:
             notes.append((run, str(skip)))
             continue
+        except Failed as failed:
+            notes.append((run, f"""\
+{failed}, on the same inputs: older runs \
+don't count"""))
+            return None
         return run
     return None
+
+
+def green(run):
+    return (run["status"], run["conclusion"]
+            ) == ("completed", "success")
+
+
+RERUN = """\
+Re-run all jobs runs the suite again."""
+
+
+def rerun(env):
+    attempt = env.get("GITHUB_RUN_ATTEMPT")
+    return int(attempt or 1) > 1
 
 
 def result(run=None, why="", notes=(),
@@ -315,10 +362,8 @@ this run's commit isn't the PR's merge""")
         run=int(env["GITHUB_RUN_ID"]),
         head=env["HEAD"], base=parents[0],
         merge=sha, source=None)
-    attempt = env.get("GITHUB_RUN_ATTEMPT")
-    if int(attempt or 1) > 1:
-        return result(saved=mine, why="""\
-Re-run all jobs runs the suite again.""")
+    if rerun(env):
+        return result(saved=mine, why=RERUN)
     notes = []
     run = find(api, mine, env["BRANCH"],
                notes)
@@ -359,6 +404,8 @@ def ran(api, repo, run):
 def push(api, env):
     """A push to main: the PR run that
     passed the suite on these files."""
+    if rerun(env):
+        return result(why=RERUN)
     repo = env["GITHUB_REPOSITORY"]
     sha = env["GITHUB_SHA"]
     pulls = api.get(

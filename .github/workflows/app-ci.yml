@@ -159,8 +159,13 @@ jobs:
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
     # Anything but docs counts, so new code
-    # paths never need adding here. Not for
-    # a recording, which builds anyway.
+    # paths never need adding here. Docs
+    # are what reuse.py's is_doc says
+    # (test_jobs.py compares them): a .md
+    # only at the root, as one in the app
+    # or its tests may be a resource or a
+    # fixture. Not for a recording, which
+    # builds anyway.
     - uses: dorny/paths-filter@v4
       id: filter
       if: >-
@@ -171,7 +176,7 @@ jobs:
         filters: |
           code:
             - '**'
-            - '!**/*.md'
+            - '!*.md'
             - '!docs/**'
             - '!site/**'
 

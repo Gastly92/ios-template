@@ -36,6 +36,7 @@ FILES = {
 DOC = {"README.md": "2"}
 MORE = {"README.md": "3"}
 CODE = {SWIFT: "2"}
+AGAIN = {"GITHUB_RUN_ATTEMPT": "2"}
 SERIAL = ["Build & Test"]
 PARALLEL = [
     "Build for testing", "Test (main)",
@@ -83,7 +84,6 @@ class Hub:
         self.head = self.base
         self.pr = 7
         self.down = False
-        self.filtered = True
 
     def commit(self, files, parents):
         tree = sha(files)
@@ -177,7 +177,8 @@ class Hub:
                 json.dumps(saved))
         self.runs.append(run)
 
-    def merge(self, base=None, pull=True):
+    def merge(self, base=None, pull=True,
+              **more):
         """Squash the PR onto main (or push
         its files there); main's run
         decides."""
@@ -192,7 +193,7 @@ class Hub:
         return reuse.decide(
             "main", self,
             self.env(commit, PR="", HEAD="",
-                     BRANCH=""))
+                     BRANCH="", **more))
 
     # GitHub's API.
 
@@ -254,17 +255,12 @@ class Hub:
              "name": reuse.ARTIFACT,
              "expired": False}] * found}
 
-    def listing(self, status=None,
-                head_sha=None, **_):
+    def listing(self, head_sha=None, **_):
         runs = self.runs
         if head_sha:
             runs = [
                 r for r in runs
                 if r["head_sha"] == head_sha]
-        if status and self.filtered:
-            runs = [
-                r for r in runs
-                if r["conclusion"] == status]
         return {"workflow_runs": runs}
 
 
@@ -330,21 +326,12 @@ class PullRequest(Case):
                 found = hub.push(DOC)
                 self.runs(found)
 
-    def test_unfiltered_listing(self):
-        """The run's own state counts, not
-        the listing's filter."""
-        for hub in self.modes():
-            hub.filtered = False
-            hub.push({SWIFT: "3"}, "failure")
-            self.runs(hub.push(DOC))
-
     def test_red_run_with_green_suite(self):
         """Only a whole green run counts."""
         for state in (
                 dict(conclusion="failure"),
                 dict(status="in_progress")):
             for hub in self.modes():
-                hub.filtered = False
                 hub.runs[0].update(state)
                 self.runs(hub.push(DOC))
 
@@ -354,6 +341,57 @@ class PullRequest(Case):
             hub.runs[0]["head_sha"] = "other"
             self.runs(hub.push(DOC), """\
 evidence of another run""")
+
+    def test_newer_red_run(self):
+        """Green, then the suite fails on
+        the same files (a full re-run of a
+        docs push): the next docs push
+        doesn't reuse the older green
+        run."""
+        for hub in self.modes():
+            red = hub.push(DOC, "failure",
+                           **AGAIN)
+            self.runs(red)
+            self.runs(hub.push(MORE), """\
+on the same inputs: older runs don't \
+count""")
+
+    def test_newer_red_shard(self):
+        """One job failed, the rest never
+        ran."""
+        for end in reuse.BROKEN:
+            for hub in self.modes():
+                hub.push(DOC, "cancelled",
+                         **AGAIN)
+                job = hub.jobs[101][1]
+                job["conclusion"] = end
+                self.runs(hub.push(MORE))
+
+    def test_newer_unfinished_run(self):
+        """Cancelled or still running, the
+        suite failed nothing: the run that
+        passed still counts."""
+        for ends in ("cancelled", "pending"):
+            for hub in self.modes():
+                hub.push(DOC, ends, **AGAIN)
+                found = hub.push(MORE)
+                self.reuses(found, 1)
+
+    def test_newer_red_other_files(self):
+        for hub in self.modes():
+            hub.push({SWIFT: "3"}, "failure")
+            back = dict(CODE, **DOC)
+            self.reuses(hub.push(back), 1)
+
+    def test_green_again(self):
+        """A later green suite counts, and
+        reuse runs after it are skipped."""
+        for hub in self.modes():
+            hub.push(DOC, "failure", **AGAIN)
+            again = hub.push(MORE, **AGAIN)
+            self.runs(again)
+            self.reuses(hub.push(DOC), 3)
+            self.reuses(hub.push(MORE), 3)
 
     def test_failed_job_in_green_run(self):
         for hub in self.modes():
@@ -468,9 +506,7 @@ different build inputs""")
 
     def test_rerun(self):
         for hub in self.modes():
-            found = hub.push(
-                DOC,
-                GITHUB_RUN_ATTEMPT="2")
+            found = hub.push(DOC, **AGAIN)
             self.runs(found)
             self.assertIsNone(
                 found["evidence"]["source"])
@@ -529,6 +565,15 @@ class Main(Case):
             hub.push(DOC)
             hub.push(MORE)
             self.reuses(hub.merge(), 1)
+
+    def test_rerun(self):
+        """Re-run all jobs, on main too."""
+        for hub in self.modes():
+            hub.push(DOC)
+            found = hub.merge(**AGAIN)
+            self.runs(found, reuse.RERUN)
+        for hub in self.modes():
+            self.runs(hub.merge(**AGAIN))
 
     def test_merged_tested_commit(self):
         for hub in self.modes():

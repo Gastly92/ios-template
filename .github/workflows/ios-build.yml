@@ -42,7 +42,6 @@ jobs:
     # Use the default single Mac. Keep
     # record-snapshots.yml in sync.
     with:
-      parallel: true
       ui-tests: SettingsTests
       compiled-strings: true
     secrets:

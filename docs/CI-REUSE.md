@@ -124,7 +124,20 @@ description links each run):
 - run 203, with `parallel` set in a
   commit made only to test it (a changed
   workflow), ran the whole suite on
-  separate Macs and passed.
+  separate Macs and passed;
+- run 204, a docs-only push after it,
+  reused run 203 (the parallel jobs);
+- run 205, back to the one-Mac files,
+  reused run 200, not the newer runs
+  (`different template revision`);
+- a recording (`Record snapshots` run
+  125, by the label) ran `Build & Test`
+  with `Snapshots` pending, then
+  released the merge. It redrew one
+  image (noise in the toolbar's glass);
+- run 206, on that image's commit, chose
+  the full suite (`different build
+  inputs`). The image was then put back.
 
 Not verified on GitHub Actions: the path
 on `main`, which needs a merge.

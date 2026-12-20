@@ -40,6 +40,7 @@ from app setup and template releases.
 | `REVIEWING.md` | How agents review pull requests (copy of `Gastly92/agent-city`) |
 | `docs/NEW-APP.md` | Starting a new app, GitHub settings and TestFlight setup |
 | `docs/CI-REUSE.md` | When a docs-only push reuses a PR's earlier iOS run |
+| `docs/CI-IMPROVEMENTS.md` | CI review across the apps: ranked changes to cut Mac minutes and flakes |
 | `docs/ICLOUD.md` | Adding iCloud sync, without a Mac |
 | `docs/SCHEMA.md` | Check CloudKit signing and test a private iPhone install |
 | `docs/WIDGETS.md` | Adding a Home Screen widget, without a Mac |

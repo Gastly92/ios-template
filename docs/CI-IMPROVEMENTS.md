@@ -1,0 +1,397 @@
+# CI improvements: findings and priorities
+
+A review of the iOS CI that every app made
+from this template runs, done on Dec 20, 2026
+from the runs themselves, not only the YAML.
+It ranks 10 changes to the template by what
+they save, within the limit of one Mac per
+run, plus one guideline for agents that ships
+alongside them. Nothing here is built yet:
+this doc is for agreeing the order.
+
+Reviewers: argue the order. Each item says
+why it sits where it does; propose a
+different priority where you see it
+differently, with the reason.
+
+## The constraint
+
+The account is a free open-source one: GitHub
+runs at most 5 Macs at once across all its
+repos, so each app uses one Mac per run.
+Under heavy traffic a Mac job can wait in the
+queue and be cancelled after about 15
+minutes. Every change below either uses fewer
+Mac minutes, starts fewer Mac jobs, or
+removes a failure. None adds a retry or a
+wait.
+
+## What was read
+
+- The workflows and scripts of this template
+  (v2.6.0, `main` at 9283a08) and of the six
+  apps that use it, all pinned to v2.4.2:
+  one-hundo, novarena, less-money,
+  one-very-last-story, hold-the-exif and
+  program-flies.
+- Every `iOS` and `Record snapshots` run and
+  job (the API's timings, steps and logs) of
+  the template from Dec 11, one-hundo from
+  Dec 7, less-money from Dec 16, and the
+  other four from Dec 19 (about 36 hours of
+  heavy agent work).
+- Logs of every failed Mac job, and of
+  passing ones for retries that fired.
+
+Numbers are counts from those runs. "Mac
+minutes" is the time from a Mac job's first
+step to its end, put in a bucket by how the
+job ended. The table's buckets add up to its
+total.
+
+Cutoff: runs created up to Dec 20, 2026 at
+17:00 UTC. The newest run read was novarena's
+at 16:42, program-flies's at 16:56;
+ios-template's newest then was at 08:02 and
+one-hundo's on Dec 18.
+
+Representative runs, to compare the same
+buckets later:
+
+- **Cancelled by a newer push:** novarena
+  50580334278, hold-the-exif 50536192705,
+  program-flies 50616641316,
+  one-very-last-story 50510951473.
+- **Queue cancellation:** one-hundo
+  49309113246 and 48582616324, ios-template
+  49311478769, less-money 50084571745.
+- **Black poster failure:** ios-template
+  50407890287, less-money 50421222469.
+- **GitHub unreachable during checkout:**
+  less-money 50602724160.
+
+## What the runs show
+
+| Repo | Since | Mac min | Passed (min) | Failed (min) | Cancelled by a newer push (min) |
+|---|---|---|---|---|---|
+| novarena | Dec 19 | 919 | 584 | 153 | 182 |
+| hold-the-exif | Dec 19 | 809 | 396 | 180 | 234 |
+| program-flies | Dec 19 | 772 | 331 | 197 | 244 |
+| one-very-last-story | Dec 19 | 827 | 586 | 108 | 133 |
+| less-money | Dec 16 | 864 | 589 | 160 | 115 |
+| ios-template | Dec 11 | 630 | 471 | 51 | 108 |
+
+- **Re-pushes cost the most.** In the four
+  repos active since Dec 19, 24% of Mac time
+  (793 of 3,327 minutes in 36 hours) went to
+  runs that a newer push to the same PR
+  cancelled 10 to 25 minutes in. That is time
+  spent, not all of it avoidable.
+- **The queue is mostly fine.** The median
+  wait for a Mac was under 10 seconds in
+  every repo. Five jobs were cancelled in the
+  queue, each after 15 minutes or more with
+  no runner and no step run: one-hundo on Dec
+  10 and Dec 14, ios-template on Dec 14 (the
+  same hour), less-money on Dec 17. None
+  since. Two of the five were the
+  cache-warming build on `main`.
+- **UI tests are 85 to 95% of test time.**
+  `LocalizationTests` alone takes 2 to 6
+  minutes (hold-the-exif 338 s for 9 screens,
+  program-flies 368 s for 15). Unit and
+  snapshot tests together take 20 to 50 s.
+- **Most failures are real:** compile errors,
+  unit tests, coverage and the screen list
+  gate. The infrastructure ones are below,
+  with the item that removes each.
+
+## Ranked changes
+
+### 1. Docs-only PRs skip `main`'s run
+
+- **Change:** `reuse.py main` looks for the
+  PR run that tested the files. A docs-only
+  PR never ran the suite, so `main` runs all
+  of it. Add: when the merge commit's
+  fingerprint (files but docs) equals its
+  first parent's, reuse the run that last
+  passed the full suite on `main` for those
+  inputs.
+- **Evidence rule:** reuse only a run that
+  really ran the whole suite (`Build & Test`,
+  or each parallel job) and passed, on the
+  same fingerprint, workflow, template
+  revision and CI settings. A newer run that
+  failed on the same inputs wins over any
+  older pass. A green run that itself skipped
+  the suite (a docs-only gate or an earlier
+  reuse) proves nothing on its own: follow it
+  back to the run that tested, as `reuse.py`
+  does for PRs. Re-run all jobs still forces
+  the full suite on `main`.
+- **Evidence:** 6 of less-money's 13 merges
+  since Dec 16 were docs-only PRs, each
+  followed by a full 15 to 25 minute run on
+  `main` (about 120 Mac minutes; e.g. runs
+  50599168951 and 50507315039); 2 in
+  ios-template.
+- **Effort:** low: `reuse.py` and its tests,
+  extending the reuse from #57.
+- **Risk:** low with the rule above. Prove it
+  in one app (less-money merges the most
+  docs-only PRs) before moving every pin.
+- **Why first:** it saves a whole Mac job,
+  not part of one, for little code, and
+  builds on reuse that already shipped.
+
+### 2. Unit tests first, then UI tests
+
+- **Change:** in `Build & Test`, run the unit
+  test target (with `SnapshotTests` and
+  `AppStoreTests`) as its own first
+  `test-without-building` session. When it
+  fails, skip the UI sessions and go to
+  saving snapshot images.
+- **Evidence:** a unit failure still runs 10
+  to 15 minutes of UI tests. In 36 hours, 14
+  runs in novarena, hold-the-exif and
+  program-flies failed only in unit or
+  snapshot tests (including missing
+  references): about 170 Mac minutes.
+  less-money and one-very-last-story show the
+  same pattern.
+- **Effort:** low to medium: a `unit` shard
+  in `run-tests.sh`, step order in
+  `app-ci.yml`. Coverage still merges every
+  session.
+- **Risk:** low. A unit session launches no
+  app through XCUITest, so it adds no
+  launch-stall exposure.
+- **Why here:** the largest saving that is
+  fully in CI's hands, and it cuts the wait
+  for a failed run's result right away. It
+  stays ahead of screen jumps, which need
+  changes in each app.
+
+### 3. Screen jumps, piloted in one app
+
+- **Change:** one-hundo and novarena open
+  screens inside one running app
+  (`-screenJumps`, `App.show`,
+  `AppLaunch.reset`). The template, and so
+  hold-the-exif, program-flies, less-money
+  and one-very-last-story, launch the app
+  once per screen in `LocalizationCheck` and
+  in most UI tests. Move the pieces into
+  `Sample/` and the docs; each app then
+  adopts them.
+- **Evidence:** one-hundo checks 18 screens
+  in 172 s with jumps; hold-the-exif takes
+  338 s for 9 without. Most launch stalls
+  (item 7) are in the localization shard.
+- **Effort:** medium: template code plus one
+  PR per app.
+- **Risk:** state carried between jumps;
+  one-hundo resets per jump and launches
+  afresh when a jump fails.
+- **Why here:** 3 to 5 Mac minutes a run in
+  four apps and fewer stalls. Start with a
+  pilot in one app (hold-the-exif, whose
+  localization check is the slowest per
+  screen) before the template change reaches
+  the others.
+
+### 4. Posters drawn with Core Graphics
+
+- **Change:** `AppStoreShots` draws the
+  poster with SwiftUI's `ImageRenderer`. On
+  GPU-less runners it sometimes stalls
+  compiling shaders and returns a black
+  image, so it draws up to `stallRetries`
+  times. Draw the gradient, screen and
+  caption with Core Graphics and Core Text,
+  and drop the retry.
+- **Evidence:** 4 runs failed outright on a
+  poster black three times (ios-template 2,
+  less-money 2), each re-run by hand; 22 more
+  runs had to redraw one.
+- **Effort:** medium.
+- **Risk:** every App Store image is recorded
+  again; caption layout may shift slightly.
+- **Why here:** the most frequent flake that
+  fails whole runs, and it replaces an
+  existing retry.
+
+### 5. One Linux check job, one fetch
+
+- **Change:** fold `Line length`, `String
+  catalog`, `Workflows & scripts`,
+  `SwiftLint` and `Screen list` into one
+  Linux job. Let `Detect changes` fetch the
+  template's `.github` once and pass it on as
+  an artifact instead of each job checking it
+  out from github.com. Start the Mac job only
+  after the checks pass.
+- **Evidence:** 8 pushes in 36 hours failed
+  SwiftLint while their Mac job ran anyway
+  (up to about 100 Mac minutes). On Dec 19 a
+  SwiftLint job timed out fetching the
+  template, and on Dec 20 a less-money Mac
+  job failed in its first minute because its
+  checkout couldn't reach github.com.
+- **Effort:** low to medium.
+- **Risk:** the Mac job starts about 40 s
+  later on every run. Job names change; the
+  ruleset requires only `CI Gate` and
+  `Snapshots`.
+- **Why here:** cuts doomed Mac starts and
+  most GitHub download failures, at a small
+  cost in time on every run.
+
+### 6. New snapshots: no second run
+
+- **Change:** when a run's only failures are
+  "No reference was found" for images it just
+  recorded, count the suite as passed, save
+  the images as now, and record evidence so
+  the snapshot app's images-only commit
+  reuses the run.
+- **Evidence:** each push that adds a screen
+  fails, commits images, then runs everything
+  again: about 17 to 20 Mac minutes.
+  program-flies had 6 in 36 hours.
+- **Effort:** medium: `run-tests.sh`,
+  `save-snapshots.sh`, `reuse.py`.
+- **Risk:** new images aren't compared by a
+  later run. They were drawn by this run from
+  the same code, and the maintainer looks at
+  them anyway.
+- **Why here:** sizeable for apps adding
+  screens, but touches the most intricate
+  scripts.
+
+### 7. Find the launch-stall cause
+
+- **Change:** keep the stalled attempt's
+  `build/test.log` and result bundle as an
+  artifact (today the re-run overwrites them,
+  so the stall itself is never seen). Then
+  test the leading suspect, the previous
+  session's app still running when the next
+  session reinstalls it, by ending each shard
+  with `xcrun simctl terminate` at the shell.
+- **Evidence:** 26 shard re-runs in 25 of the
+  246 test runs whose logs were read (10%),
+  mostly `localization`, and less-money's
+  `main`. Two ios-template runs failed on
+  launch errors and were re-run by hand.
+- **Effort:** low for the logging; the fix
+  depends on what it shows.
+- **Risk:** none for the logging.
+- **Why here:** the first step is diagnosis;
+  items 3 and 8 already cut the number of
+  launches.
+
+### 8. `ui` classes in the main session
+
+- **Change:** the `ui` shard only balances
+  `parallel` mode. With one Mac, run those
+  classes in the main UI session.
+- **Evidence:** a session and its cold first
+  launch cost about a minute; 4 of the
+  re-runs were in `ui`.
+- **Effort:** low.
+- **Risk:** the summary loses the separate
+  `ui` time.
+- **Why here:** small, safe gain.
+
+### 9. Cache key without the version
+
+- **Change:** the key hashes all of
+  `project.yml`, and feature PRs bump the
+  version there, so each merge saves under a
+  key no later PR matches. Hash it without
+  the version lines, or add a restore key on
+  the Xcode version alone.
+- **Evidence:** 0 hits in novarena (41 runs),
+  hold-the-exif (41) and one-very-last-story
+  (36); 8 of 39 in less-money; 3 of 29 in
+  program-flies. one-hundo and ios-template
+  hit almost every time and build in about a
+  minute instead of 1.5 to 2.
+- **Effort:** low.
+- **Risk:** low; xcodebuild rebuilds what
+  changed.
+- **Why here:** 30 to 60 s a run. It also
+  makes the cache-warming build on `main`
+  worth its queue slot (two of the five queue
+  cancellations were that job).
+
+### 10. One Mac per push while recording
+
+- **Change:** with the label on, each push
+  starts the `iOS` run and the recording at
+  once. Do both in one Mac job, or skip the
+  `iOS` Mac job while a recording is pending.
+- **Evidence:** about 100 Mac minutes in
+  novarena in 36 hours, and two Macs at once
+  during recordings.
+- **Effort:** medium to high: the Snapshots
+  hold and `CI Gate` logic are intricate.
+- **Risk:** the hold logic is the part most
+  likely to break.
+- **Why here:** real but occasional gain, for
+  the riskiest change.
+
+### Alongside: push once per round
+
+- **Change:** a rule in `AGENTS.md`: each
+  push starts a 15 to 25 minute Mac run and
+  cancels the one in progress, so finish a
+  round, run the local checks
+  (`swiftlint.sh`, `check-lines.py`,
+  ShellCheck), then push once.
+- **Evidence:** 793 Mac minutes in 36 hours
+  went to runs a newer push cancelled, the
+  biggest single bucket. That is gross time
+  spent on cancelled work, not a forecast:
+  some later pushes follow useful CI feedback
+  or were needed anyway.
+- **Effort:** trivial.
+- **Risk:** depends on every agent following
+  it; no CI risk.
+- **Why alongside:** it needs no CI change
+  and blocks nothing, so it can ship now in
+  parallel with the ranked items rather than
+  as a step before them.
+
+## The queue cancellation
+
+No workflow setting makes GitHub wait longer
+for a Mac, and automatic re-runs are ruled
+out. What cuts exposure is fewer and shorter
+Mac jobs: items 1 to 3, 5, 6, 8 and 10, and
+pushing once per round. The five
+cancellations fell on weekday afternoons UTC.
+
+## Smaller notes
+
+- The apps are on v2.4.2; v2.6.0 adds the
+  docs-only push reuse (#57) and the
+  repository setup check (#56).
+- Periphery warns on every run that Homebrew
+  disables it on 2027-08-12. Plan its removal
+  or replacement before then.
+- `actions/create-github-app-token` warns
+  that `app-id` is deprecated for
+  `client-id`. Switch once the pinned
+  actionlint knows it.
+- The Release device build (about 40 s) could
+  move to `main` and TestFlight only, if PR
+  time matters more than catching
+  optimizer-only breaks early.
+- Moving more work to Linux isn't worth it:
+  the apps use SwiftUI and SwiftData, and the
+  Linux checks already cover what can run
+  there.

@@ -537,6 +537,39 @@ def run_template(api, repo, run):
     return template(api, shas[0])
 
 
+def proof(api, env, run, inputs):
+    """Raises unless `run` passed the whole
+    suite this run would: Skip if it used
+    another template, settings or non-doc
+    files, or didn't run every suite job;
+    Failed if one failed."""
+    repo = env["GITHUB_REPOSITORY"]
+    if run_template(api, repo, run["id"]) \
+            != template(api, env["CI"]):
+        raise Skip("another template")
+    passed(api, repo, run["id"],
+           settings(env))
+    try:
+        theirs = evidence(
+            api, repo, run["id"])
+    except Skip:
+        theirs = None
+    if theirs is not None:
+        if theirs.get("settings") \
+                != settings(env):
+            raise Skip("other CI settings")
+        tested_inputs = theirs.get("inputs")
+    else:
+        head = api.get(
+            f"repos/{repo}/commits"
+            f"/{run['head_sha']}")
+        tested_inputs = fingerprint(
+            api, repo,
+            head["commit"]["tree"]["sha"])
+    if tested_inputs != inputs:
+        raise Skip("different build inputs")
+
+
 def docs_only(api, env, sha, depth):
     """For a commit that changes only docs
     since main's previous one: that
@@ -553,10 +586,10 @@ def docs_only(api, env, sha, depth):
     before = api.get(
         f"repos/{repo}/commits/{parent}")
     tree = commit["commit"]["tree"]["sha"]
-    if fingerprint(api, repo, tree) \
-            != fingerprint(
-                api, repo,
-                before["commit"]["tree"]["sha"]):
+    inputs = fingerprint(api, repo, tree)
+    if inputs != fingerprint(
+            api, repo,
+            before["commit"]["tree"]["sha"]):
         return result(why="""\
 More than docs changed since main's \
 previous commit.""")
@@ -592,6 +625,19 @@ Too many docs-only commits in a row.""")
 Main's previous commit {short} skipped \
 the suite, and its proof doesn't hold: \
 {found['why']}""")
+        # The run that tested, checked for
+        # this run: not only the skipped
+        # one's template.
+        try:
+            proof(api, env, found["run"],
+                  inputs)
+        except (Skip, Failed) as why:
+            return result(
+                notes=found["notes"],
+                why=f"""\
+Main's previous commit {short} skipped \
+the suite, and the run behind it doesn't \
+prove this one: {why}.""")
         return result(
             found["run"],
             notes=found["notes"],

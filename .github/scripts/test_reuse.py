@@ -824,6 +824,53 @@ class MainDocs(Case):
             _, found = hub.land()
             self.runs(found, "Too many")
 
+    def test_proof_on_other_template(self):
+        """A skipped parent whose PR run used
+        another template proves nothing."""
+        for parallel in (False, True):
+            with self.subTest(hub=parallel):
+                hub = Hub(parallel)
+                hub.ci = "c2"
+                self.runs(hub.push(CODE))
+                hub.ci = "c1"
+                commit, found = hub.land()
+                hub.main_run(commit, found)
+                hub.docs_pr(DOC, commit)
+                _, found = hub.land()
+                self.runs(found,
+                          "another template")
+
+    def test_proof_missing_a_shard(self):
+        """A PR run without every parallel
+        shard proves nothing."""
+        hub = Hub(parallel=True)
+        self.runs(hub.push(CODE))
+        jobs = hub.jobs[hub.runs[-1]["id"]]
+        jobs[:] = [
+            j for j in jobs
+            if "local" not in j["name"]]
+        commit, found = hub.land()
+        hub.main_run(commit, found)
+        hub.docs_pr(DOC, commit)
+        _, found = hub.land()
+        self.runs(found,
+                  "Test (localization) didn")
+
+    def test_proof_of_a_tested_merge(self):
+        """Back through a tested merge to the
+        PR run that tested it."""
+        for parallel in (False, True):
+            with self.subTest(hub=parallel):
+                hub = Hub(parallel)
+                self.runs(hub.push(CODE))
+                commit, found = hub.land()
+                self.reuses(found, 1)
+                hub.main_run(commit, found)
+                hub.docs_pr(DOC, commit)
+                _, found = hub.land()
+                self.reuses(found, 1)
+                self.assertTrue(found["docs"])
+
     def test_no_main_branch_run(self):
         """A run of the same commit on
         another branch isn't main's."""

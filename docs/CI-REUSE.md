@@ -113,9 +113,15 @@ earlier tested merge, or another docs-only
 commit), `reuse.py` makes the same decision
 for that commit and follows it back to the
 run that tested, up to 10 docs-only commits
-in a row. A cancelled, failed or unfinished
-run on main's previous commit runs the suite,
-as do Re-run all jobs and a manual run.
+in a row. That run is then checked against
+this one, not only the skipped run: the same
+template `.github`, every suite job of this
+run's settings passed (each shard with
+`parallel`), and the same non-doc files (from
+its evidence, or its commit when it saved
+none). A cancelled, failed or unfinished run
+on main's previous commit runs the suite, as
+do Re-run all jobs and a manual run.
 
 The `Detect changes` summary says which run
 was reused and why ("Only docs changed since
@@ -170,9 +176,11 @@ each case in the one-Mac flow and with
   than docs changed (a `.md` in the app too),
   when that run failed, was cancelled, is
   pending, isn't main's, used another
-  template or had a failed job, after a newer
-  failure on the same files, and on Re-run
-  all jobs;
+  template or had a failed job, or skipped
+  the suite on the strength of a run with
+  another template or a missing shard, after
+  a newer failure on the same files, and on
+  Re-run all jobs;
 - which jobs run in each case: no macOS
   job on a reused push or after a
   docs-only merge, every quick check

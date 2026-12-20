@@ -116,7 +116,15 @@ description links each run):
   reused run 200: no macOS job, every
   quick check, `CI Gate` and `Snapshots`
   green on the new commit, and the
-  summary links run 200.
+  summary links run 200;
+- run 202, a second docs-only push,
+  reused run 200 again, and its summary
+  lists run 201 as not used
+  (`Build & Test: skipped`);
+- run 203, with `parallel` set in a
+  commit made only to test it (a changed
+  workflow), ran the whole suite on
+  separate Macs and passed.
 
 Not verified on GitHub Actions: the path
 on `main`, which needs a merge.

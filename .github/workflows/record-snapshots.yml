@@ -57,6 +57,7 @@ jobs:
     uses: ./.github/workflows/app-ci.yml
     # The same settings as ios-build.yml's.
     with:
+      parallel: true
       record: true
       hold: true
       ui-tests: SettingsTests

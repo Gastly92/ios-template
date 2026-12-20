@@ -1,0 +1,650 @@
+"""Cases for reuse.py: when a run may skip
+the iOS suite because an earlier run of
+the PR passed it. `Hub` stands in for
+GitHub: each push runs reuse.py against
+the runs, jobs and evidence the earlier
+pushes left, in the one-Mac flow and with
+`parallel`.
+"""
+import hashlib
+import io
+import json
+import re
+import subprocess
+import unittest
+import zipfile
+
+import reuse
+
+REPO = "o/app"
+FILE = ".github/workflows/ios-build.yml"
+SWIFT = "App/Views/Home.swift"
+PACKAGE = "Packages/T/Package.swift"
+SHOTS = "Tests/__Snapshots__/"
+FILES = {
+    "README.md": "1",
+    "docs/GUIDE.md": "1",
+    "site/index.html": "1",
+    "project.yml": "1",
+    FILE: "1",
+    SWIFT: "1",
+    "App/Help.md": "1",
+    PACKAGE: "1",
+    SHOTS + "a.png": "1",
+    "Tests/Fixtures/case.md": "1",
+}
+DOC = {"README.md": "2"}
+MORE = {"README.md": "3"}
+CODE = {SWIFT: "2"}
+AGAIN = {"GITHUB_RUN_ATTEMPT": "2"}
+SERIAL = ["Build & Test"]
+PARALLEL = [
+    "Build for testing", "Test (main)",
+    "Test (ui)", "Test (localization)",
+    "Release build", "Coverage"]
+
+
+DOWN = subprocess.CalledProcessError(
+    1, "gh")
+
+
+def sha(*parts):
+    text = json.dumps(parts, sort_keys=True)
+    return hashlib.sha1(
+        text.encode()).hexdigest()
+
+
+def zipped(text, name=reuse.FILE):
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as files:
+        files.writestr(name, text)
+    return raw.getvalue()
+
+
+class Hub:
+    """A repo with one PR, and GitHub's API
+    for it."""
+
+    def __init__(self, parallel=False):
+        self.parallel = parallel
+        self.ui = "SettingsTests"
+        self.trees = {}
+        self.commits = {}
+        self.runs = []
+        self.jobs = {}
+        self.saved = {}
+        self.pulls = {}
+        self.calls = []
+        # The template's commit (an app's
+        # pin) and its .github tree.
+        self.ci = "c1"
+        self.github = dict(c1="t1", c2="t2")
+        self.files = dict(FILES)
+        self.base = self.commit(FILES, [])
+        self.head = self.base
+        self.pr = 7
+        self.down = False
+
+    def commit(self, files, parents):
+        tree = sha(files)
+        self.trees[tree] = dict(files)
+        name = sha(tree, parents,
+                   len(self.commits))
+        self.commits[name] = {
+            "sha": name,
+            "parents": [
+                {"sha": p} for p in parents],
+            "commit": {
+                "tree": {"sha": tree}},
+        }
+        return name
+
+    def env(self, commit, **more):
+        ref = f"{REPO}/{FILE}@refs/heads/x"
+        env = {
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_SHA": commit,
+            "GITHUB_RUN_ID":
+                str(len(self.runs) + 100),
+            "GITHUB_WORKFLOW_REF": ref,
+            "CI": self.ci,
+            "PARALLEL":
+                str(self.parallel).lower(),
+            "UI_TESTS": self.ui,
+            "COMPILED_STRINGS": "true",
+            "PR": str(self.pr),
+            "HEAD": self.head,
+            "BRANCH": "topic",
+        }
+        env.update(more)
+        return env
+
+    def push(self, change=None,
+             ends="success", **more):
+        """A push to the PR and its run: the
+        decision, then the suite's jobs (if
+        they run) ending as `ends`."""
+        self.files.update(change or {})
+        self.head = self.commit(
+            self.files, [self.head])
+        merge = self.commit(
+            self.files,
+            [self.base, self.head])
+        env = self.env(merge, **more)
+        found = reuse.decide("pr", self, env)
+        self.add(found, ends)
+        return found
+
+    def add(self, found, ends):
+        number = len(self.runs) + 1
+        run = {
+            "id": number + 99,
+            "run_number": number,
+            "path": FILE,
+            "event": "pull_request",
+            "head_branch": "topic",
+            "head_sha": self.head,
+            "status": "completed",
+            "conclusion": ends,
+            "html_url":
+                f"https://x/{number}",
+        }
+        if ends == "pending":
+            run.update(status="in_progress",
+                       conclusion=None)
+        names = (PARALLEL if self.parallel
+                 else SERIAL)
+        if found["run"]:
+            # Skipped: a matrix job keeps
+            # its bare name.
+            names = [n.split(" (")[0]
+                     for n in names]
+            ends = "skipped"
+            run["conclusion"] = "success"
+        state = run["conclusion"]
+        jobs = [("Checks / Detect changes",
+                 "success")]
+        jobs += [(f"Checks / {name}",
+                  state and ends)
+                 for name in names]
+        jobs.append(("CI Gate", state))
+        self.jobs[run["id"]] = [
+            {"name": name, "conclusion": end}
+            for name, end in jobs]
+        saved = found["evidence"]
+        if saved:
+            self.saved[run["id"]] = zipped(
+                json.dumps(saved))
+        self.runs.append(run)
+
+    def merge(self, base=None, pull=True,
+              **more):
+        """Squash the PR onto main (or push
+        its files there); main's run
+        decides."""
+        commit = self.commit(
+            self.files, [base or self.base])
+        self.pulls[commit] = [{
+            "number": self.pr,
+            "merged_at": "now",
+            "head": {"sha": self.head,
+                     "ref": "topic"},
+        }] * pull
+        return reuse.decide(
+            "main", self,
+            self.env(commit, PR="", HEAD="",
+                     BRANCH="", **more))
+
+    # GitHub's API.
+
+    def get(self, path, **query):
+        self.calls.append(path)
+        if self.down:
+            raise DOWN
+        routes = (
+            (r"/git/trees/(\w+)", self.tree),
+            (r"/commits/(\w+)/pulls",
+             self.pulls.get),
+            (r"/commits/(\w+)",
+             self.commits.get),
+            (r"/runs/(\d+)/jobs",
+             self.listed),
+            (r"/runs/(\d+)/artifacts",
+             self.artifacts),
+            (r"/runs", self.listing),
+        )
+        for pattern, route in routes:
+            found = re.search(
+                pattern + "$", path)
+            if found:
+                return route(*found.groups(),
+                             **query)
+        raise KeyError(path)
+
+    def blob(self, path):
+        run = re.search(r"/(\d+)/zip$", path)
+        return self.saved[int(run.group(1))]
+
+    def tree(self, name, recursive=0):
+        if name in self.github:
+            return {"tree": [{
+                "path": ".github",
+                "type": "tree",
+                "sha": self.github[name]}]}
+        assert recursive
+        tree = [dict(path="App", type="tree",
+                     mode="040000", sha="x")]
+        tree += [
+            dict(path=path, type="blob",
+                 mode="100644",
+                 sha=sha(text))
+            for path, text
+            in self.trees[name].items()]
+        return {"tree": tree,
+                "truncated": False}
+
+    def listed(self, run, **_):
+        jobs = self.jobs[int(run)]
+        return {"jobs": jobs,
+                "total_count": len(jobs)}
+
+    def artifacts(self, run, **_):
+        found = int(run) in self.saved
+        return {"artifacts": [
+            {"id": int(run),
+             "name": reuse.ARTIFACT,
+             "expired": False}] * found}
+
+    def listing(self, head_sha=None, **_):
+        runs = self.runs
+        if head_sha:
+            runs = [
+                r for r in runs
+                if r["head_sha"] == head_sha]
+        return {"workflow_runs": runs}
+
+
+class Case(unittest.TestCase):
+    def modes(self):
+        """A hub for each flow, its first
+        push (code) tested and green."""
+        for parallel in (False, True):
+            hub = Hub(parallel)
+            with self.subTest(hub=parallel):
+                self.runs(hub.push(CODE))
+                yield hub
+
+    def runs(self, found, why=""):
+        """The full suite, and why."""
+        self.assertIsNone(found["run"],
+                          found["why"])
+        self.assertIn(why,
+                      reuse.summary(found))
+
+    def reuses(self, found, number):
+        """The suite is that run's; the
+        evidence saved says so."""
+        run = found["run"]
+        self.assertIsNotNone(run, found)
+        self.assertEqual(
+            run["run_number"], number)
+        saved = found["evidence"]
+        if saved:
+            self.assertEqual(
+                saved["source"], run["id"])
+        self.assertIn(
+            f"[run #{number}]"
+            f"(https://x/{number})",
+            reuse.summary(found))
+
+    def unsaved(self, found):
+        self.assertIsNone(found["evidence"])
+
+
+class PullRequest(Case):
+    def test_docs_follow_up(self):
+        for hub in self.modes():
+            self.reuses(hub.push(DOC), 1)
+
+    def test_every_doc(self):
+        for hub in self.modes():
+            found = hub.push({
+                "docs/GUIDE.md": "2",
+                "site/index.html": "2",
+                "ITERATION.md": "new"})
+            self.reuses(found, 1)
+
+    def test_pending_code_run(self):
+        for hub in self.modes():
+            hub.push({SWIFT: "3"}, "pending")
+            self.runs(hub.push(DOC))
+
+    def test_failed_code_run(self):
+        for ends in ("failure", "cancelled"):
+            for hub in self.modes():
+                hub.push({SWIFT: "3"}, ends)
+                found = hub.push(DOC)
+                self.runs(found)
+
+    def test_red_run_with_green_suite(self):
+        """Only a whole green run counts."""
+        for state in (
+                dict(conclusion="failure"),
+                dict(status="in_progress")):
+            for hub in self.modes():
+                hub.runs[0].update(state)
+                self.runs(hub.push(DOC))
+
+    def test_other_commit(self):
+        """Evidence names its commit."""
+        for hub in self.modes():
+            hub.runs[0]["head_sha"] = "other"
+            self.runs(hub.push(DOC), """\
+evidence of another run""")
+
+    def test_newer_red_run(self):
+        """Green, then the suite fails on
+        the same files (a full re-run of a
+        docs push): the next docs push
+        doesn't reuse the older green
+        run."""
+        for hub in self.modes():
+            red = hub.push(DOC, "failure",
+                           **AGAIN)
+            self.runs(red)
+            self.runs(hub.push(MORE), """\
+on the same inputs: older runs don't \
+count""")
+
+    def test_newer_red_shard(self):
+        """One job failed, the rest never
+        ran."""
+        for end in reuse.BROKEN:
+            for hub in self.modes():
+                hub.push(DOC, "cancelled",
+                         **AGAIN)
+                job = hub.jobs[101][1]
+                job["conclusion"] = end
+                self.runs(hub.push(MORE))
+
+    def test_newer_unfinished_run(self):
+        """Cancelled or still running, the
+        suite failed nothing: the run that
+        passed still counts."""
+        for ends in ("cancelled", "pending"):
+            for hub in self.modes():
+                hub.push(DOC, ends, **AGAIN)
+                found = hub.push(MORE)
+                self.reuses(found, 1)
+
+    def test_newer_red_other_files(self):
+        for hub in self.modes():
+            hub.push({SWIFT: "3"}, "failure")
+            back = dict(CODE, **DOC)
+            self.reuses(hub.push(back), 1)
+
+    def test_green_again(self):
+        """A later green suite counts, and
+        reuse runs after it are skipped."""
+        for hub in self.modes():
+            hub.push(DOC, "failure", **AGAIN)
+            again = hub.push(MORE, **AGAIN)
+            self.runs(again)
+            self.reuses(hub.push(DOC), 3)
+            self.reuses(hub.push(MORE), 3)
+
+    def test_failed_job_in_green_run(self):
+        for hub in self.modes():
+            job = hub.jobs[100][-2]
+            job["conclusion"] = "failure"
+            self.runs(hub.push(DOC))
+
+    def test_changed_base(self):
+        for hub in self.modes():
+            hub.base = hub.commit(
+                dict(FILES, **MORE),
+                [hub.base])
+            self.runs(hub.push(DOC), """\
+different base commit""")
+
+    def test_changed_template(self):
+        for hub in self.modes():
+            hub.ci = "c2"
+            self.runs(hub.push(DOC), """\
+different template revision""")
+
+    def test_same_template_files(self):
+        """The template's own PRs: a new
+        commit each push, the same
+        .github."""
+        for hub in self.modes():
+            hub.ci = "c3"
+            hub.github["c3"] = "t1"
+            self.reuses(hub.push(DOC), 1)
+
+    def test_changed_inputs(self):
+        changes = (
+            {SWIFT: "3"},
+            {FILE: "2"},
+            {"project.yml": "2"},
+            {PACKAGE: "2"},
+            {SHOTS + "a.png": "2"},
+            {SHOTS + "b.png": "1"},
+            {"Tests/Fixtures/case.md": "2"},
+            {"App/Help.md": "2"},
+            {".github/NOTES.md": "new"},
+        )
+        for change in changes:
+            for hub in self.modes():
+                change = dict(change, **DOC)
+                found = hub.push(change)
+                self.runs(found, """\
+different build inputs""")
+
+    def test_changed_settings(self):
+        for hub in self.modes():
+            hub.ui = ""
+            self.runs(hub.push(DOC))
+        for hub in self.modes():
+            found = hub.push(
+                DOC,
+                COMPILED_STRINGS="false")
+            self.runs(found)
+
+    def test_other_mode(self):
+        for hub in self.modes():
+            hub.parallel = not hub.parallel
+            self.runs(hub.push(DOC))
+
+    def test_consecutive_docs(self):
+        for hub in self.modes():
+            for text in "234":
+                found = hub.push(
+                    {"README.md": text})
+                self.reuses(found, 1)
+            # The two green runs between
+            # tested nothing themselves.
+            notes = [
+                (run["run_number"], why[-9:])
+                for run, why
+                in found["notes"]]
+            self.assertEqual(
+                notes, [(3, ": skipped"),
+                        (2, ": skipped")])
+
+    def test_skipped_run_is_no_proof(self):
+        """A green run that reused another
+        isn't evidence once that one's is
+        gone."""
+        for hub in self.modes():
+            self.reuses(hub.push(DOC), 1)
+            del hub.saved[100]
+            self.runs(hub.push(MORE))
+
+    def test_back_to_tested_files(self):
+        """What a run tested counts, not the
+        push before."""
+        for hub in self.modes():
+            self.runs(hub.push({SWIFT: "3"}))
+            back = dict(CODE, **DOC)
+            found = hub.push(back)
+            self.reuses(found, 1)
+
+    def test_newest_tested_run(self):
+        for hub in self.modes():
+            self.runs(hub.push({SWIFT: "3"}))
+            found = hub.push(DOC)
+            self.reuses(found, 2)
+
+    def test_recording(self):
+        for hub in self.modes():
+            found = hub.push(
+                DOC,
+                RECORD="true")
+            self.runs(found)
+            self.unsaved(found)
+
+    def test_rerun(self):
+        for hub in self.modes():
+            found = hub.push(DOC, **AGAIN)
+            self.runs(found)
+            self.assertIsNone(
+                found["evidence"]["source"])
+
+    def test_other_pull_request(self):
+        for hub in self.modes():
+            hub.pr = 8
+            self.runs(hub.push(DOC))
+
+    def test_other_workflow(self):
+        for hub in self.modes():
+            hub.runs[0]["path"] = "other.yml"
+            self.runs(hub.push(DOC))
+
+    def test_copied_evidence(self):
+        """Evidence names its own run."""
+        for hub in self.modes():
+            self.runs(hub.push({SWIFT: "3"}))
+            hub.saved[101] = hub.saved[100]
+            hub.files[SWIFT] = "2"
+            self.reuses(hub.push(DOC), 1)
+            del hub.saved[100]
+            self.runs(hub.push(MORE))
+
+    def test_unreadable_evidence(self):
+        for raw in (b"", zipped("["),
+                    zipped("[]"),
+                    zipped("{}", "other")):
+            for hub in self.modes():
+                hub.saved[100] = raw
+                found = hub.push(DOC)
+                self.runs(found)
+
+    def test_job_ran_twice(self):
+        for hub in self.modes():
+            jobs = hub.jobs[100]
+            jobs.append(dict(jobs[1]))
+            self.runs(hub.push(DOC))
+
+    def test_stale_merge_commit(self):
+        for hub in self.modes():
+            found = hub.push(DOC, HEAD="old")
+            self.runs(found)
+            self.unsaved(found)
+
+    def test_api_down(self):
+        for hub in self.modes():
+            hub.down = True
+            self.runs(hub.push(DOC),
+                      "CalledProcessError")
+
+
+class Main(Case):
+    def test_merged_docs_follow_up(self):
+        for hub in self.modes():
+            hub.push(DOC)
+            hub.push(MORE)
+            self.reuses(hub.merge(), 1)
+
+    def test_rerun(self):
+        """Re-run all jobs, on main too."""
+        for hub in self.modes():
+            hub.push(DOC)
+            found = hub.merge(**AGAIN)
+            self.runs(found, reuse.RERUN)
+        for hub in self.modes():
+            self.runs(hub.merge(**AGAIN))
+
+    def test_merged_tested_commit(self):
+        for hub in self.modes():
+            hub.calls.clear()
+            self.reuses(hub.merge(), 1)
+            self.assertFalse([
+                c for c in hub.calls
+                if "artifacts" in c])
+
+    def test_no_evidence_needed(self):
+        """A PR tested before runs saved
+        evidence."""
+        for hub in self.modes():
+            hub.saved.clear()
+            self.reuses(hub.merge(), 1)
+
+    def test_unrelated_push(self):
+        for hub in self.modes():
+            hub.push(DOC)
+            self.runs(hub.merge(pull=False))
+
+    def test_other_files(self):
+        for hub in self.modes():
+            hub.push(DOC)
+            hub.files["README.md"] = "3"
+            self.runs(hub.merge())
+
+    def test_changed_base(self):
+        """Main moved, to the same files."""
+        for hub in self.modes():
+            hub.push(DOC)
+            moved = hub.commit(
+                FILES, [hub.base])
+            self.runs(hub.merge(moved), """\
+different base commit""")
+
+    def test_failed_last_run(self):
+        for hub in self.modes():
+            hub.push({SWIFT: "3"}, "failure")
+            self.runs(hub.merge())
+
+    def test_lost_evidence(self):
+        for hub in self.modes():
+            hub.push(DOC)
+            del hub.saved[100]
+            self.runs(hub.merge())
+
+    def test_changed_template(self):
+        for hub in self.modes():
+            hub.push(DOC)
+            hub.ci = "c2"
+            self.runs(hub.merge())
+
+
+class Docs(unittest.TestCase):
+    def test_docs(self):
+        for path in ("README.md",
+                     "docs/a/b.png",
+                     "site/style.css"):
+            self.assertTrue(
+                reuse.is_doc(path))
+
+    def test_inputs(self):
+        for path in ("App/Help.md", "docs",
+                     ".github/a.md",
+                     "tools/README.md",
+                     "App/docs/a.md",
+                     "notes.txt"):
+            self.assertFalse(
+                reuse.is_doc(path))
+
+
+if __name__ == "__main__":
+    unittest.main()

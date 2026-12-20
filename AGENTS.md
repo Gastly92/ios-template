@@ -245,12 +245,53 @@ Silence and green CI are not consent.
   It still warms the build cache and
   checks for newer iOS. A docs-only
   PR skips those jobs, so they still run
-  on `main` after it. The CI summary
+  on `main` after it.
+  A push that changes only docs in a code
+  PR skips the macOS jobs too, when an
+  earlier run of the PR passed them on
+  the same build inputs (`reuse.py`).
+  Each PR run saves what it tests in a
+  `ci-evidence` artifact: the base
+  commit, the template's `.github`, the
+  CI settings and a hash of every file
+  of the merge commit but docs. A later
+  run reuses a green run of the same
+  workflow and PR only if that evidence
+  is the same and the run's own
+  `Build & Test` passed (with
+  `parallel`: the build, each shard,
+  Release and Coverage). A green run
+  that skipped them is no proof: the
+  search goes on to the run that tested.
+  Docs, here and for a docs-only PR, are
+  only root `*.md`, `docs/` and `site/`;
+  a `.md` in the app, tests, a package
+  or `.github` is a build input, like
+  workflows, `project.yml`, packages,
+  fixtures and snapshots. Anything
+  missing, pending or different runs
+  the suite, as do a recording, a manual
+  run and Re-run all jobs (which forces
+  it, on `main` too). So does a newer
+  run that failed the suite on the same
+  inputs, whatever passed before it; a
+  cancelled run tested nothing and is
+  passed over.
+  Evidence lasts 14 days. The quick
+  checks, `CI Gate` and `Snapshots`
+  still report on the new commit, and
+  `Detect changes` says in the summary
+  which run was reused, with a link, or
+  why none was. After the merge, `main`
+  follows a reused run back to the one
+  that tested and checks it against
+  main's base and files. The CI summary
   shows how long building and each shard
   took. Docs-only
-  PRs (`*.md`, `docs/`, `site/`) skip the
-  macOS jobs. `CI Gate` is the single
-  pass/fail check for a PR; the repo's
+  PRs (root `*.md`, `docs/`, `site/`)
+  skip the macOS jobs. `CI Gate` is the
+  single pass/fail check for a PR; the
+  repo's
   `main` ruleset requires it and
   `Snapshots` (a recording's hold, see
   below; `docs/NEW-APP.md`), so keep

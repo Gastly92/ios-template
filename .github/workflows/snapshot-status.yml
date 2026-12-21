@@ -98,16 +98,22 @@ jobs:
   # action and no permissions: nothing of
   # the fork's is read or run, and the
   # token can do nothing.
-  # The name is an expression on purpose:
-  # GitHub leaves a skipped job's name
-  # raw, so a PR from this repo, where the
-  # job skips, gets no check named
-  # Snapshots beside its status.
+  # The name comes from the matrix on
+  # purpose: GitHub fills in no matrix for
+  # a skipped job and leaves its name raw,
+  # so a PR from this repo, where the job
+  # skips, gets no check named Snapshots
+  # beside its status. (A name without
+  # the matrix, even an expression, shows
+  # as a skipped Snapshots there.)
   fork:
-    name: ${{ 'Snapshots' }}
+    name: ${{ matrix.check }}
     if: >-
       github.event.pull_request.head.repo
       .full_name != github.repository
+    strategy:
+      matrix:
+        check: [Snapshots]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

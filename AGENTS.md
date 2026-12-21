@@ -632,9 +632,12 @@ Silence and green CI are not consent.
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
   matrix values itself. The `fork` job
-  uses that on purpose: skipped on a PR
-  from this repo, it leaves no second
-  `Snapshots` beside the status.
+  uses that on purpose: its name comes
+  from its matrix, which a skipped job
+  doesn't get, so on a PR from this repo
+  it leaves no second `Snapshots` beside
+  the status (a name without the matrix
+  showed as a skipped `Snapshots`).
   `precision: 0.9999` lets only 0.01% of
   pixels differ (~130 on a phone image):
   runners now and then draw up to ~36 a

@@ -87,14 +87,17 @@ class Status(unittest.TestCase):
                     label in (None, LABEL))
 
     def test_name(self):
-        """Snapshots when it runs; raw when
-        skipped, so no second Snapshots on
-        a PR from this repo."""
+        """Snapshots when it runs. From the
+        matrix, which a skipped job doesn't
+        get, so its name stays raw: no
+        second Snapshots on a PR from this
+        repo."""
         name = FORK["name"]
-        self.assertTrue(
-            name.startswith("${{"))
         self.assertEqual(
-            evaluate(name, {}), "Snapshots")
+            name, "${{ matrix.check }}")
+        matrix = FORK["strategy"]["matrix"]
+        self.assertEqual(
+            matrix, {"check": ["Snapshots"]})
         other = JOBS["status"]["name"]
         self.assertNotEqual(
             other, "Snapshots")
@@ -107,6 +110,11 @@ class Status(unittest.TestCase):
             FILE["permissions"], {})
         self.assertNotIn("permissions", FORK)
         self.assertNotIn("env", FORK)
+        self.assertEqual(
+            sorted(FORK),
+            ["if", "name", "runs-on",
+             "steps", "strategy",
+             "timeout-minutes"])
         for step in FORK["steps"]:
             self.assertEqual(
                 sorted(step),

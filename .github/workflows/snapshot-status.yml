@@ -12,9 +12,16 @@ name: Snapshot status
 # On pull_request: GitHub blocks
 # pull_request_target on public repos
 # unless an Actions policy allows it. A
-# fork's PR gets a read-only token, so it
-# skips this and gets no status: merge one
-# by bypassing the ruleset.
+# fork's PR gets a read-only token, which
+# can't set a status. The `fork` job
+# passes instead under the name
+# Snapshots: the ruleset takes a job's
+# check by that name as it takes the
+# status. It needs no token and reads
+# nothing of the PR. Recording snapshots
+# from a fork isn't supported (CI can't
+# push to a fork): draw them in a branch
+# of this repo.
 # A recording's end sets it too
 # (release-merge.sh), as does a push of
 # images with CI's own token, which starts
@@ -84,3 +91,33 @@ jobs:
           .head.sha }}
       run: >-
         .ci/.github/scripts/snapshot-status.sh
+
+  # A fork's PR: no hold to keep, as no
+  # recording can run for it, so the
+  # required check passes. No checkout, no
+  # action and no permissions: nothing of
+  # the fork's is read or run, and the
+  # token can do nothing.
+  # The name comes from the matrix on
+  # purpose: GitHub fills in no matrix for
+  # a skipped job and leaves its name raw,
+  # so a PR from this repo, where the job
+  # skips, gets no check named Snapshots
+  # beside its status. (A name without
+  # the matrix, even an expression, shows
+  # as a skipped Snapshots there.)
+  fork:
+    name: ${{ matrix.check }}
+    if: >-
+      github.event.pull_request.head.repo
+      .full_name != github.repository
+    strategy:
+      matrix:
+        check: [Snapshots]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Pass
+      run: >-
+        echo "A fork's PR: no recording to
+        wait for."

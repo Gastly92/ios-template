@@ -193,7 +193,13 @@ Confirm the default branch is main.
      holds the merge while snapshots are
      recorded. Set both checks' source to
      **GitHub Actions**, so only a
-     workflow can pass them.
+     workflow can pass them. A fork's PR
+     gets Snapshots as a passed check
+     from `snapshot-status.yml`'s `fork`
+     job (its token can't set a status),
+     so it merges without a bypass;
+     recording from a fork isn't
+     supported.
 5. Tap **Create**.
 
 Every change to `main` then goes through a

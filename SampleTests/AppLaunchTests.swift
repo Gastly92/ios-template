@@ -98,7 +98,9 @@ final class AppLaunchTests: XCTestCase {
     let defaults = app.defaults
     try withExtendedLifetime(container) {
       try AppLaunch.reset(
-        context, defaults: defaults, for: .item
+        context,
+        defaults: defaults,
+        for: .item
       )
       let seeded = try context.fetch(all)
       XCTAssertEqual(

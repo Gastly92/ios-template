@@ -105,7 +105,8 @@ extension XCUIApplication {
   /// Shows `screen` as a launch on it would:
   /// by a jump in the app an earlier `show`
   /// launched, or with a new launch if
-  /// there's none or the jump fails (logged).
+  /// there's none or the jump fails
+  /// (logged).
   /// A launch takes 10-15 s on CI's busy
   /// runners; a jump about a second.
   @MainActor

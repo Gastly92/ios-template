@@ -82,6 +82,10 @@ disabled_rules:
   # SwiftData models synced with CloudKit
   # need optional relationships.
   - discouraged_optional_collection
+  # @preconcurrency on public API for
+  # Swift 5 callers: every app and the
+  # shared package build in Swift 6 mode.
+  - incompatible_concurrency_annotation
 
 # 2-space indents; a wrapped line goes in one
 # level (2), not aligned by hand.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-extension View {
+public extension View {
   /// For UI tests (`-screenJumps`): shows
   /// any screen without a new launch (10-15
   /// s on CI). When `isOn`, an invisible,
@@ -18,7 +18,7 @@ extension View {
   /// there) reach the app. Its value names
   /// the screen shown and counts the jumps,
   /// so a test knows it changed.
-  public func screenJumps<Screen: Jumpable>(
+  func screenJumps<Screen: Jumpable>(
     _ isOn: Bool,
     screen: Binding<Screen>,
     jumps: Binding<Int>,
@@ -41,9 +41,11 @@ extension View {
 }
 
 /// A screen list an app can jump around:
-/// its `ScreenID`.
+/// its `ScreenID` (a plain enum, so
+/// `Sendable` already).
 public protocol Jumpable: CaseIterable,
-  Hashable, RawRepresentable<String> {}
+  Hashable, RawRepresentable<String>,
+  Sendable {}
 
 /// The toggle and its grid (`screenJumps`).
 struct JumpGrid<Screen: Jumpable>: View {

@@ -44,33 +44,51 @@ struct LocalizationCheck {
     self.systemAreaIDs = systemAreaIDs
   }
 
-  /// Opens each screen directly and checks
-  /// it. Each screen is read in one
-  /// accessibility snapshot: asking for each
-  /// element's label and frame took
-  /// hundreds of round trips a screen, and
-  /// one timed out when CI's runner stalled.
+  /// Shows each screen and checks it: the
+  /// first with a launch on it, the rest
+  /// with the app's hidden jump buttons
+  /// (`App.jumps`), as a launch takes 10-15
+  /// s on CI and a jump about a second. A
+  /// failed jump fails that screen, which
+  /// then gets a launch of its own so the
+  /// rest are still checked. Each screen is
+  /// read in one accessibility snapshot:
+  /// asking for each element's label and
+  /// frame took hundreds of round trips a
+  /// screen, and one timed out when CI's
+  /// runner stalled.
   func run(_ screens: [ScreenID]) {
+    var shown: App?
     for screen in screens {
       let name = screen.rawValue
-      let app = App.start(
+      if let app = shown,
+        !app.jump(to: screen) {
+        XCTFail("[\(name)] Jump failed")
+        shown = nil
+      }
+      let app = shown ?? App.start(
         screen: screen,
-        arguments: Self.pseudo
+        arguments: Self.pseudo + App.jumps
       )
-      let text = app.staticTexts.firstMatch
-      guard text.appears(within: 10) else {
-        XCTFail("[\(name)] showed no text")
-        continue
-      }
-      do {
-        check(try app.snapshot(), on: name)
-      } catch {
-        XCTFail("[\(name)] \(error)")
-      }
-      // No app.terminate(): the next
-      // screen's launch closes this one.
-      // A separate terminate now and then
-      // hung on CI, then failed the run.
+      shown = app
+      inspect(app, on: name)
+    }
+  }
+
+  /// Checks the screen `app` shows.
+  private func inspect(
+    _ app: App,
+    on name: String
+  ) {
+    let text = app.staticTexts.firstMatch
+    guard text.appears(within: 10) else {
+      XCTFail("[\(name)] showed no text")
+      return
+    }
+    do {
+      check(try app.snapshot(), on: name)
+    } catch {
+      XCTFail("[\(name)] \(error)")
     }
   }
 

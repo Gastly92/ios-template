@@ -12,6 +12,10 @@ struct AppLaunch {
   static let testSuite = "uiTesting"
 
   let isUITesting: Bool
+  /// For UI tests (`-screenJumps`): hidden
+  /// buttons that show any screen without a
+  /// new launch (`ScreenJumps`).
+  let jumpable: Bool
   /// The screen to start on: the item list,
   /// or in UI tests the one given with
   /// `-showScreen <id>`.
@@ -36,6 +40,8 @@ struct AppLaunch {
   ) {
     let testing = args.contains("-uiTesting")
     isUITesting = testing
+    jumpable = testing
+      && args.contains("-screenJumps")
     if testing {
       notifier = SilentNotifier()
     } else {
@@ -73,6 +79,26 @@ struct AppLaunch {
     SeedData.insert(
       into: container.mainContext
     )
+  }
+
+  /// Empties `context` and sets `defaults`
+  /// up as a launch on `screen` would, so a
+  /// jump (`ScreenJumps`) shows the screen
+  /// as a fresh launch does.
+  static func reset(
+    _ context: ModelContext,
+    defaults: UserDefaults,
+    for screen: ScreenID
+  ) throws {
+    let all = FetchDescriptor<Item>()
+    for item in try context.fetch(all) {
+      context.delete(item)
+    }
+    screen.prepare(defaults)
+    if screen.isSeeded {
+      SeedData.insert(into: context)
+    }
+    try context.save()
   }
 
   /// UI tests' settings, emptied.

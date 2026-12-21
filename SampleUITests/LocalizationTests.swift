@@ -21,6 +21,13 @@ final class LocalizationTests: XCTestCase {
         "Groceries", "Books", "Ideas",
       ]
     )
-    check.run(ScreenID.allCases)
+    // One launch for the screens, jumping
+    // between them; the store error opens
+    // through the real failure at launch.
+    let jumped = ScreenID.allCases.filter {
+      $0 != .storeError
+    }
+    check.run(jumped)
+    check.run([.storeError])
   }
 }

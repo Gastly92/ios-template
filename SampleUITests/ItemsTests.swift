@@ -4,14 +4,12 @@ final class ItemsTests: XCTestCase {
   /// The list, with the sample items.
   @MainActor
   private func list() -> App {
-    App.start(screen: .items)
+    App.show(.items)
   }
 
   @MainActor
   func testAddsAnItem() {
-    let app = App.start(
-      screen: .itemsEmpty
-    )
+    let app = App.show(.itemsEmpty)
     app.button("Add").tap()
     let added = app.button("New item")
     XCTAssertTrue(added.appears())
@@ -27,6 +25,8 @@ final class ItemsTests: XCTestCase {
     XCTAssertTrue(bar.appears())
   }
 
+  /// A real launch with the sample data,
+  /// the app's normal path (the rest jump).
   @MainActor
   func testOpensSettings() {
     let app = App.start(seeded: true)

@@ -72,4 +72,60 @@ final class AppLaunchTests: XCTestCase {
       try failed.store.get()
     )
   }
+
+  func testJumpsOnlyInUITests() {
+    let flag = "-screenJumps"
+    XCTAssertFalse(launch([flag]).jumpable)
+    XCTAssertFalse(
+      launch(["-uiTesting"]).jumpable
+    )
+    XCTAssertTrue(
+      launch(["-uiTesting", flag]).jumpable
+    )
+  }
+
+  /// A jump leaves the data and settings a
+  /// launch on that screen would.
+  func testResetMatchesALaunch() throws {
+    let app = launch([
+      "-uiTesting",
+      "-showScreen",
+      "settingsOn",
+    ])
+    let container = try app.store.get()
+    let context = container.mainContext
+    let all = FetchDescriptor<Item>()
+    let defaults = app.defaults
+    try withExtendedLifetime(container) {
+      try AppLaunch.reset(
+        context, defaults: defaults, for: .item
+      )
+      let seeded = try context.fetch(all)
+      XCTAssertEqual(
+        seeded.count, SeedData.titles.count
+      )
+      XCTAssertFalse(
+        defaults.bool(forKey: Reminder.onKey)
+      )
+      try AppLaunch.reset(
+        context,
+        defaults: defaults,
+        for: .itemsEmpty
+      )
+      XCTAssertTrue(
+        try context.fetch(all).isEmpty
+      )
+    }
+  }
+
+  func testRowsHoldEveryScreen() {
+    let rows = ScreenID.rows(of: 4)
+    XCTAssertTrue(
+      rows.allSatisfy { $0.count <= 4 }
+    )
+    XCTAssertEqual(
+      rows.flatMap(\.self),
+      ScreenID.allCases
+    )
+  }
 }

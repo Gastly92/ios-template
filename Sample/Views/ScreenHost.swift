@@ -12,21 +12,48 @@ struct ScreenHost: View {
     CocoaError(.fileWriteOutOfSpace)
       .localizedDescription
 
-  let screen: ScreenID
+  @State private var screen: ScreenID
+  /// Counts jumps, so jumping to the screen
+  /// already shown builds it afresh too.
+  @State private var jumps = 0
   let notifier: any Notifier
   let defaults: UserDefaults
+  /// For UI tests: hidden buttons, one a
+  /// screen, that show it afresh without
+  /// relaunching the app (`ScreenJumps`).
+  let jumpable: Bool
 
   init(
     screen: ScreenID,
     notifier: any Notifier,
-    defaults: UserDefaults
+    defaults: UserDefaults,
+    jumpable: Bool
   ) {
-    self.screen = screen
+    _screen = State(initialValue: screen)
     self.notifier = notifier
     self.defaults = defaults
+    self.jumpable = jumpable
   }
 
   var body: some View {
+    // Built afresh on each jump, so no
+    // state carries over.
+    page
+      .id("\(screen.rawValue) \(jumps)")
+      .overlay(alignment: .topLeading) {
+        if jumpable {
+          ScreenJumps(
+            screen: $screen,
+            jumps: $jumps,
+            defaults: defaults
+          )
+        }
+      }
+  }
+
+  /// The screen's view.
+  @ViewBuilder
+  private var page: some View {
     switch screen {
     case .items, .itemsEmpty:
       NavigationStack {

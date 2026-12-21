@@ -110,10 +110,12 @@ buckets later:
 
 ### 1. Docs-only PRs skip `main`'s run
 
-- **Status:** implemented in the template,
-  not released yet; to be tried in less-money
-  first. The results are filled in below from
-  real runs once it's live.
+- **Status:** released in v2.7.0 (one-hundo,
+  one-very-last-story and program-flies pin
+  v2.7.0 or later); no docs-only merge has
+  reached `main` in those apps yet. The
+  results are filled in below from real
+  runs once one has.
 - **Change:** `reuse.py main` looks for the
   PR run that tested the files. A docs-only
   PR never ran the suite, so `main` ran all
@@ -240,6 +242,42 @@ skip too, which the trial measures.
 
 ### 3. Screen jumps, piloted in one app
 
+- **Status:** in the template's `Sample/`
+  (one launch for `LocalizationCheck`,
+  `App.show` in UI tests), not released
+  yet. Each app copies it; program-flies,
+  whose localization step now times out,
+  is the first to try it, after the
+  owner's yes.
+- **Baseline:** `LocalizationTests` time in
+  each app's latest passing `Build & Test`
+  (Dec 20-21), screens at that commit:
+
+  | App | Screens | Time | Run |
+  | --- | --- | --- | --- |
+  | template | 6 | 77 s | 50729908226 |
+  | less-money | 15 | 215 s | 50724603078 |
+  | hold-the-exif | 22 | 340 s | 50822624846 |
+  | one-very-last-story | 26 | 380 s | 50821408466 |
+  | program-flies | 58 | 905 s | 50814621164 |
+  | one-hundo (jumps) | 38 | 201 s | 50810626880 |
+  | novarena (jumps) | 50 | 258 s | 50824007398 |
+
+  A launch per screen costs 13 to 16 s a
+  screen; with jumps about 5 s. In
+  program-flies the step grew from 6 min
+  to 15 with its screens; two runs on Dec
+  21 (50827718119, 50826138379) stalled
+  in it and its re-run hit the 25-minute
+  step limit.
+- **Measure:** the same test's time (and
+  UI test launches, 12 before in the
+  template: 6 in `LocalizationTests`, 6 in
+  the other classes; 5 after) on the
+  template PR's run and on each app's
+  first run with it, and how often the
+  logged "Jump to ... failed" relaunch
+  shows up.
 - **Change:** one-hundo and novarena open
   screens inside one running app
   (`-screenJumps`, `App.show`,

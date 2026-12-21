@@ -1,8 +1,21 @@
+import ScreenTests
 import XCTest
 
 /// Every screen's visible text is
 /// translatable (see `LocalizationCheck`).
 final class LocalizationTests: XCTestCase {
+  /// Launches on `screen` with `arguments`.
+  @MainActor
+  private func launch(
+    _ screen: ScreenID,
+    _ arguments: [String]
+  ) -> App {
+    App.start(
+      screen: screen,
+      arguments: arguments
+    )
+  }
+
   override func setUp() {
     continueAfterFailure = true
   }
@@ -21,6 +34,13 @@ final class LocalizationTests: XCTestCase {
         "Groceries", "Books", "Ideas",
       ]
     )
-    check.run(ScreenID.allCases)
+    // One launch for the screens, jumping
+    // between them; the store error opens
+    // through the real failure at launch.
+    let jumped = ScreenID.allCases.filter {
+      $0 != .storeError
+    }
+    check.run(jumped, launch: launch)
+    check.run([.storeError], launch: launch)
   }
 }

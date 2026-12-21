@@ -32,7 +32,8 @@ struct SampleApp: App {
       ScreenHost(
         screen: launch.screen,
         notifier: launch.notifier,
-        defaults: launch.defaults
+        defaults: launch.defaults,
+        jumpable: launch.jumpable
       )
       .modelContainer(container)
     case .failure(let error):

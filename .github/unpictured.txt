@@ -1,8 +1,8 @@
 # View lines no screen draws, checked by
 # .github/scripts/unpictured.sh.
-# Each ScreenID is opened on its own, so
-# only what a screen shows runs; lines here
-# are expected not to. A file name, then
+# Each ScreenID is shown afresh, so only
+# what a screen shows runs; lines here are
+# expected not to. A file name, then
 # its lines (indented, as trimmed text),
 # with a # comment saying why. Lines of
 # only brackets or quotes are skipped.
@@ -25,8 +25,8 @@ SettingsView.swift
   await reminder.apply(to: notifier)
 
 # UI tests open the store error through the
-# real failure (AppLaunch); snapshots use
-# this case.
+# real failure (AppLaunch), not a jump;
+# snapshots use this case.
 ScreenHost.swift
   StoreErrorView(details: Self.error)
 

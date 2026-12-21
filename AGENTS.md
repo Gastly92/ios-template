@@ -413,7 +413,8 @@ Silence and green CI are not consent.
   - Use the helpers: `.testID(_:)`,
     `.fullWidth(_:)`, `.wrapsText()`
     (`Views/Components/ViewHelpers.swift`);
-    in UI tests `App.start`,
+    in UI tests `App.show`,
+    `App.start`,
     `app.text/button/bar(_:)`,
     `app.menuItem(_:on:ifTapped:)`
     (long-press; see below),
@@ -529,12 +530,46 @@ Silence and green CI are not consent.
   (building in each shard, booting during
   the build), pausing iOS services, or
   caching a booted simulator didn't help.
-  Launching less did: once an app has
-  many screens or UI tests, show screens
-  within one launch (Novarena's
-  `App.show` and `-screenJumps`), as
-  long as each jump resets everything the
-  screen depends on.
+  Launching less did, so UI tests show
+  screens within one launch: with
+  `-screenJumps`, `ScreenHost`'s
+  `screenJumps` shows a hidden toggle
+  opening a button for each screen, which
+  resets the data and settings for it
+  (`AppLaunch.reset`, as a launch on it
+  would) and builds it afresh. A test
+  opens a screen with `App.show(screen)`:
+  the first launches, the rest jump within
+  that app, launching again (logged) only
+  if a jump fails, e.g. a menu left open.
+  `LocalizationCheck` checks every screen
+  in one launch the same way; only the
+  store error, which needs a store that
+  failed at launch, gets its own. When a
+  screen depends on something new (a
+  setting, a file), reset it in
+  `AppLaunch.reset` too. One test keeps a
+  real launch (`App.start(seeded:)`), the
+  app's normal path.
+- The jumps (`screenJumps`, for the app)
+  and `ScreenJumping` and
+  `LocalizationCheck` (for UI tests) live
+  in the `Screens` package in
+  `.github/packages/Screens`. Like the
+  scripts, apps get it with the template's
+  `.github` at the release they pin (in
+  `.ci`; `project.yml` lists it from
+  there), so a release bump brings its
+  fixes; edit it here, never in `.ci`.
+  `setup-app.sh` stops, changing nothing,
+  if the latest release lacks a package
+  `project.yml` lists (a template newer
+  than its release).
+  The app keeps what's its own: its
+  `ScreenID` (marked `Sendable` and
+  `Jumpable`), what a
+  jump resets and the localization
+  check's allow-lists.
 - In `@MainActor` tests, wait with
   `await fulfillment(of:)`, never
   `wait(for:)`: it blocks the main actor,

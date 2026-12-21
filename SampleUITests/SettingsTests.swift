@@ -14,9 +14,7 @@ final class SettingsTests: XCTestCase {
   @MainActor
   func testReminderTimeShowsWhenOn() {
     continueAfterFailure = false
-    let app = App.start(
-      screen: .settings
-    )
+    let app = App.show(.settings)
     let wheel = app.pickerWheels.firstMatch
     XCTAssertFalse(wheel.exists)
     let toggle = reminderSwitch(app)

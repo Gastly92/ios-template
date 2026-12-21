@@ -1,4 +1,5 @@
 import Foundation
+import ScreenJumps
 
 /// What each screen state needs before it's
 /// shown, for UI and snapshot tests.
@@ -24,3 +25,7 @@ extension ScreenID {
     )
   }
 }
+
+/// UI tests jump between screens
+/// (`ScreenHost`'s `screenJumps`).
+extension ScreenID: Jumpable {}

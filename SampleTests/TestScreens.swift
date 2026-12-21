@@ -48,7 +48,8 @@ enum TestScreens {
     return ScreenHost(
       screen: screen,
       notifier: SilentNotifier(),
-      defaults: defaults
+      defaults: defaults,
+      jumpable: false
     )
     .modelContainer(store)
     .environment(\.now, now)

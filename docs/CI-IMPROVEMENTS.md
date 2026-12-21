@@ -110,10 +110,12 @@ buckets later:
 
 ### 1. Docs-only PRs skip `main`'s run
 
-- **Status:** implemented in the template,
-  not released yet; to be tried in less-money
-  first. The results are filled in below from
-  real runs once it's live.
+- **Status:** released in v2.7.0 (one-hundo,
+  one-very-last-story and program-flies pin
+  v2.7.0 or later); no docs-only merge has
+  reached `main` in those apps yet. The
+  results are filled in below from real
+  runs once one has.
 - **Change:** `reuse.py main` looks for the
   PR run that tested the files. A docs-only
   PR never ran the suite, so `main` ran all
@@ -240,6 +242,64 @@ skip too, which the trial measures.
 
 ### 3. Screen jumps, piloted in one app
 
+- **Status:** in the template, not
+  released yet. The jumps and the
+  localization check are a package,
+  `.github/packages/Screens`, that apps
+  get with the template's `.github` at the
+  release they pin, so later fixes come
+  with a release bump. Each app adopts it
+  once, in the same PR as v2.8.0's
+  one-time `snapshot-status.yml` swap: list
+  the package in `project.yml`, mark
+  `ScreenID` as `Sendable` and
+  `Jumpable`, add
+  `screenJumps` and `AppLaunch.reset`,
+  use `App.show` and the shared
+  `LocalizationCheck`, and delete its own
+  copies (one-hundo and novarena have
+  their own jumps). Until then
+  program-flies' localization step keeps
+  timing out.
+- **Baseline:** `LocalizationTests` time in
+  each app's latest passing `Build & Test`
+  (Dec 20-21), screens at that commit:
+
+  | App | Screens | Time | Run |
+  | --- | --- | --- | --- |
+  | template | 6 | 77 s | 50729908226 |
+  | less-money | 15 | 215 s | 50724603078 |
+  | hold-the-exif | 22 | 340 s | 50822624846 |
+  | one-very-last-story | 26 | 380 s | 50821408466 |
+  | program-flies | 58 | 905 s | 50814621164 |
+  | one-hundo (jumps) | 38 | 201 s | 50810626880 |
+  | novarena (jumps) | 50 | 258 s | 50824007398 |
+
+  A launch per screen costs 13 to 16 s a
+  screen; with jumps about 5 s. In
+  program-flies the step grew from 6 min
+  to 15 with its screens; two runs on Dec
+  21 (50827718119, 50826138379) stalled
+  in it and its re-run hit the 25-minute
+  step limit.
+- **Measure:** the same test's time (and
+  UI test launches, 12 before in the
+  template: 6 in `LocalizationTests`, 6 in
+  the other classes; 5 after) on the
+  template PR's run and on each app's
+  first run with it, and how often the
+  logged "Jump to ... failed" relaunch
+  shows up.
+- **Template result** (PR #63, run
+  50858774904, against 50729908226):
+  `LocalizationTests` 76.6 s with 6
+  launches before, 69.5 s with 2 after
+  (44.6 s in run 50852081205); all UI
+  tests 180 s before, 152 s after;
+  `Build & Test` 14 min 54 s before, 12
+  min 52 s after. Six screens leave
+  little to save; each further screen
+  saves 13 to 16 s.
 - **Change:** one-hundo and novarena open
   screens inside one running app
   (`-screenJumps`, `App.show`,

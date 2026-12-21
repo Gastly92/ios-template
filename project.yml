@@ -31,6 +31,13 @@ settings:
 packages:
   TestSupport:
     path: Packages/TestSupport
+  # Shared with every app: the template's
+  # .github, fetched at the release CI is
+  # pinned to (.ci), so a release bump
+  # brings its fixes. Screen jumps for UI
+  # tests and the localization check.
+  Screens:
+    path: .ci/.github/packages/Screens
 targets:
   Sample:
     type: application
@@ -58,6 +65,9 @@ targets:
           AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - package: Screens
+        product: ScreenJumps
   SampleTests:
     type: bundle.unit-test
     platform: iOS
@@ -83,6 +93,8 @@ targets:
           Sample/Support/ScreenID.swift
     dependencies:
       - target: Sample
+      - package: Screens
+        product: ScreenTests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER:

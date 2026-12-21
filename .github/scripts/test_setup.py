@@ -88,6 +88,68 @@ class SetupPaths(unittest.TestCase):
         with self.subTest(mode=mode):
           self.exercise(root, mode)
 
+  def test_release_lacks_package(self):
+    """Template source newer than its
+    latest release: setup stops before it
+    changes anything."""
+    with tempfile.TemporaryDirectory() as d:
+      root = Path(d)
+      gh = root / "gh"
+      gh.write_text("#!/bin/sh\nexit 1")
+      gh.chmod(0o755)
+      release = root / "releases"
+      release.mkdir()
+      (release / "latest").write_text(
+        '{"tag_name":"v1.0.0"}')
+      app = root / "app"
+      app.mkdir()
+      git(app, "init", "-q")
+      git(app, "config", "user.name", "test")
+      git(app, "config", "user.email", "a@b")
+      git(app, "remote", "add", "origin",
+          "https://github.com/O/quest.git")
+      tar = root / "files.tar"
+      git(".", "archive", "-o", str(tar),
+          "HEAD")
+      run(app, "tar", "xf", str(tar))
+      git(app, "add", ".")
+      git(app, "commit", "-qm", "import")
+      # The release: before the package.
+      git(app, "checkout", "-q", "-b", "old")
+      git(app, "rm", "-rq",
+          ".github/packages")
+      git(app, "commit", "-qm", "old")
+      git(app, "tag", "v1.0.0")
+      git(app, "checkout", "-q", "-")
+      head = git(app, "rev-parse", "HEAD")
+      env = dict(
+        PATH=f"{root}:" + os.environ["PATH"],
+        HOME=str(root),
+        TEMPLATE_URL=app.as_uri(),
+        TEMPLATE_API=root.as_uri())
+      args = [SCRIPT, "Quest"]
+      for field in [
+          "repo", "main", "pages", "merge",
+          "delete", "installation", "id",
+          "key"]:
+        args.extend(["--confirm", field])
+      result = subprocess.run(
+        args, cwd=app, env=env, text=True,
+        capture_output=True)
+      self.assertNotEqual(result.returncode,
+                          0)
+      self.assertIn("v1.0.0", result.stderr)
+      self.assertIn(
+        ".ci/.github/packages/Screens",
+        result.stderr)
+      self.assertEqual(
+        git(app, "rev-parse", "HEAD"), head)
+      self.assertEqual(
+        git(app, "status", "--porcelain"),
+        "")
+      self.assertTrue(
+        (app / "Sample").is_dir())
+
   def exercise(self, root, mode):
     app = root / mode
     app.mkdir()

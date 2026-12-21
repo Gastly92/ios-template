@@ -85,6 +85,23 @@ git -C .ci fetch -q --depth 1 origin \
   tag "$tag"
 git -C .ci -c advice.detachedHead=false \
   checkout -q "$tag"
+# project.yml lists shared packages from
+# .ci (the release's .github). A package
+# added to the template after that
+# release isn't there yet, and the
+# project would point at nothing: stop
+# before anything changes.
+sed -n -E 's#^ +path: (\.ci/[^ ]+)$#\1#p' \
+  project.yml | while read -r pkg; do
+  if [ ! -f "$pkg/Package.swift" ]; then
+    echo "project.yml needs $pkg, which" \
+      "the template's latest release," \
+      "$tag, doesn't have yet; nothing" \
+      "changed. Run this again after the" \
+      "next template release." >&2
+    exit 1
+  fi
+done
 
 # Only the template needs these. The
 # sample's snapshot images go too: CI
@@ -175,6 +192,7 @@ for file in "$wf"/*.yml; do
 done
 git rm -rq .github/workflows/app-*.yml \
   .github/actions .github/scripts \
+  .github/packages \
   .github/checkers .github/swiftlint \
   .github/actionlint.yaml
 shared=Gastly92/ios-template/.github

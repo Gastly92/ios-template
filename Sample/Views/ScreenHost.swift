@@ -1,3 +1,4 @@
+import ScreenJumps
 import SwiftData
 import SwiftUI
 
@@ -12,21 +13,45 @@ struct ScreenHost: View {
     CocoaError(.fileWriteOutOfSpace)
       .localizedDescription
 
-  let screen: ScreenID
+  @State private var screen: ScreenID
   let notifier: any Notifier
   let defaults: UserDefaults
+  /// For UI tests: hidden buttons, one a
+  /// screen, that show it afresh without
+  /// relaunching the app (`screenJumps`).
+  let jumpable: Bool
+
+  @Environment(\.modelContext)
+  private var context
 
   init(
     screen: ScreenID,
     notifier: any Notifier,
-    defaults: UserDefaults
+    defaults: UserDefaults,
+    jumpable: Bool
   ) {
-    self.screen = screen
+    _screen = State(initialValue: screen)
     self.notifier = notifier
     self.defaults = defaults
+    self.jumpable = jumpable
   }
 
   var body: some View {
+    page.screenJumps(
+      jumpable,
+      screen: $screen
+    ) {
+      try? AppLaunch.reset(
+        context,
+        defaults: defaults,
+        for: $0
+      )
+    }
+  }
+
+  /// The screen's view.
+  @ViewBuilder
+  private var page: some View {
     switch screen {
     case .items, .itemsEmpty:
       NavigationStack {

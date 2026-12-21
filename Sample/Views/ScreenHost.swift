@@ -14,9 +14,6 @@ struct ScreenHost: View {
       .localizedDescription
 
   @State private var screen: ScreenID
-  /// Counts jumps, so jumping to the screen
-  /// already shown builds it afresh too.
-  @State private var jumps = 0
   let notifier: any Notifier
   let defaults: UserDefaults
   /// For UI tests: hidden buttons, one a
@@ -42,8 +39,7 @@ struct ScreenHost: View {
   var body: some View {
     page.screenJumps(
       jumpable,
-      screen: $screen,
-      jumps: $jumps
+      screen: $screen
     ) {
       try? AppLaunch.reset(
         context,

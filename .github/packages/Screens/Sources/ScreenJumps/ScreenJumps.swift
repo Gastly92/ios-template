@@ -12,7 +12,7 @@ public extension View {
   /// would), shows the screen and closes
   /// the grid. The view is built afresh on
   /// each jump (its `id` names the screen
-  /// and the count), so no state carries
+  /// and a count), so no state carries
   /// over. Only the toggle stays, small, so
   /// a test's own taps (a Back button
   /// there) reach the app. Its value names
@@ -21,18 +21,49 @@ public extension View {
   func screenJumps<Screen: Jumpable>(
     _ isOn: Bool,
     screen: Binding<Screen>,
-    jumps: Binding<Int>,
     reset: @escaping @MainActor (Screen)
       -> Void
   ) -> some View {
-    let shown = screen.wrappedValue.rawValue
-    let count = jumps.wrappedValue
-    return id("\(shown) \(count)")
+    modifier(
+      Jumps(
+        isOn: isOn,
+        screen: screen,
+        reset: reset
+      )
+    )
+  }
+}
+
+/// Counts the jumps and builds the view
+/// afresh on each (`screenJumps`), so
+/// jumping to the screen already shown
+/// rebuilds it too.
+struct Jumps<Screen: Jumpable>:
+  ViewModifier {
+  let isOn: Bool
+  @Binding var screen: Screen
+  let reset: @MainActor (Screen) -> Void
+  @State private var count = 0
+
+  init(
+    isOn: Bool,
+    screen: Binding<Screen>,
+    reset: @escaping @MainActor (Screen)
+      -> Void
+  ) {
+    self.isOn = isOn
+    _screen = screen
+    self.reset = reset
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .id("\(screen.rawValue) \(count)")
       .overlay(alignment: .topLeading) {
         if isOn {
           JumpGrid(
-            screen: screen,
-            jumps: jumps,
+            screen: $screen,
+            jumps: $count,
             reset: reset
           )
         }

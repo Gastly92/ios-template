@@ -1,31 +1,17 @@
 name: Snapshot status
 
-# Sets each PR commit's Snapshots status,
-# which the main ruleset requires: pending
-# while the `record-snapshots` label is on
-# (record-snapshots.yml is recording), so
-# the PR can't merge mid-recording, and
-# success otherwise (snapshot-status.sh).
-# Pending, not failed: no run fails, so
-# GitHub sends no "Run failed" email.
+# The Snapshots check, which the main
+# ruleset requires. What it reports, and
+# when, is the template's app-status.yml,
+# pinned to a release like app-ci.yml: a
+# fix there comes with the release's bump
+# PR, so this file never needs changing.
 #
 # On pull_request: GitHub blocks
 # pull_request_target on public repos
-# unless an Actions policy allows it. A
-# fork's PR gets a read-only token, which
-# can't set a status. The `fork` job
-# passes instead under the name
-# Snapshots: the ruleset takes a job's
-# check by that name as it takes the
-# status. It needs no token and reads
-# nothing of the PR. Recording snapshots
-# from a fork isn't supported (CI can't
-# push to a fork): draw them in a branch
-# of this repo.
-# A recording's end sets it too
-# (release-merge.sh), as does a push of
-# images with CI's own token, which starts
-# no run (save-snapshots.sh).
+# unless an Actions policy allows it, and
+# it would give a fork's PR a token that
+# can write.
 on:
   pull_request:
     types:
@@ -38,86 +24,44 @@ on:
 permissions: {}
 
 jobs:
+  # Sets the commit's Snapshots status on
+  # a PR from this repo (checks read
+  # `Status / Set Snapshots status`). For
+  # a fork's PR, whose token can't set
+  # one, it names the checks to pass.
   status:
-    name: Set Snapshots status
-    # Other labels (lgtm:*) don't change
-    # it; a fork's token can't set it.
-    if: >-
-      github.event.pull_request.head.repo
-      .full_name == github.repository
-      && (github.event.label.name
-      == 'record-snapshots'
-      || (github.event.action != 'labeled'
-      && github.event.action != 'unlabeled'))
-    # One a PR at a time; a newer one
-    # replaces one still waiting (each reads
-    # the labels as they are when it runs).
-    # On the job, not the workflow, so an
-    # other label's run, which skips the
-    # job, never replaces a waiting one.
-    concurrency:
-      group: >-
-        snapshot-status-${{
-        github.event.pull_request.number }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    name: Status
     permissions:
+      actions: read
       contents: read
       pull-requests: read
       statuses: write
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        persist-credentials: false
+    uses: ./.github/workflows/app-status.yml
 
-    # .ci: the template's scripts, at the
-    # release this repo pins (in the
-    # template, this commit). An app has no
-    # .github/actions: setup-app.sh pins
-    # this as Gastly92/ios-template/.github
-    # /actions/ci@<release>, as in its
-    # ios-build.yml; an app copying this
-    # file pins it the same way.
-    - uses: ./.github/actions/ci
-
-    - name: Set the Snapshots status
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: >-
-          ${{ github.event.pull_request
-          .number }}
-        SHA: >-
-          ${{ github.event.pull_request
-          .head.sha }}
-      run: >-
-        .ci/.github/scripts/snapshot-status.sh
-
-  # A fork's PR: no hold to keep, as no
-  # recording can run for it, so the
-  # required check passes. No checkout, no
-  # action and no permissions: nothing of
-  # the fork's is read or run, and the
-  # token can do nothing.
+  # Passes each check `status` names (for
+  # a fork's PR: Snapshots). It is here as
+  # the ruleset wants the bare name, and a
+  # shared workflow's job shows as
+  # `Status / ...`. No checkout, no action
+  # and no permissions: nothing of a
+  # fork's is read or run.
   # The name comes from the matrix on
   # purpose: GitHub fills in no matrix for
   # a skipped job and leaves its name raw,
   # so a PR from this repo, where the job
   # skips, gets no check named Snapshots
-  # beside its status. (A name without
-  # the matrix, even an expression, shows
-  # as a skipped Snapshots there.)
-  fork:
+  # beside its status.
+  pass:
     name: ${{ matrix.check }}
-    if: >-
-      github.event.pull_request.head.repo
-      .full_name != github.repository
+    needs: [status]
+    if: needs.status.outputs.checks != ''
     strategy:
       matrix:
-        check: [Snapshots]
+        check: >-
+          ${{ fromJSON(
+          needs.status.outputs.checks) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
     - name: Pass
-      run: >-
-        echo "A fork's PR: no recording to
-        wait for."
+      run: echo "Nothing to wait for."

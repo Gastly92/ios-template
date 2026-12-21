@@ -1,8 +1,10 @@
-"""Cases for snapshot-status.yml: which job
-reports the required Snapshots check, for a
-PR from this repo and from a fork, and that
-the fork's job can't read or run anything
-of the fork's.
+"""Cases for the Snapshots check: which job
+reports it, for a PR from this repo and
+from a fork (app-status.yml, shared with
+apps), and that the caller
+(snapshot-status.yml) only passes what the
+shared workflow names, reading and running
+nothing of a fork's.
 """
 import json
 import pathlib
@@ -13,18 +15,31 @@ import unittest
 from test_jobs import evaluate, truthy
 
 HERE = pathlib.Path(__file__).parent
-PATH = HERE.parent / "workflows" \
-    / "snapshot-status.yml"
-FILE = json.loads(subprocess.run(
-    ["ruby", "-ryaml", "-rjson", "-e", """
-      print JSON.generate(YAML.safe_load(
-        File.read(ARGV[0]), aliases: true))
-    """, str(PATH)],
-    capture_output=True, text=True,
-    check=True,
-).stdout)
-JOBS = FILE["jobs"]
+FLOWS = HERE.parent / "workflows"
+CALLER = FLOWS / "snapshot-status.yml"
+
+
+RUBY = """
+  print JSON.generate(YAML.safe_load(
+    File.read(ARGV[0]), aliases: true))
+"""
+
+
+def load(path):
+    return json.loads(subprocess.run(
+        ["ruby", "-ryaml", "-rjson", "-e",
+         RUBY, str(path)],
+        capture_output=True, text=True,
+        check=True,
+    ).stdout)
+
+
+FILE = load(CALLER)
+SHARED = load(FLOWS / "app-status.yml")
+JOBS = SHARED["jobs"]
 FORK = JOBS["fork"]
+PASS = FILE["jobs"]["pass"]
+CALL = FILE["jobs"]["status"]
 LABEL = "record-snapshots"
 OURS = "owner/app"
 THEIRS = "other/app"
@@ -42,8 +57,8 @@ EVENTS = (
 
 
 def runs(job, head, action, label):
-    """Whether the job runs for a PR whose
-    branch is in the repo `head`."""
+    """Whether the shared job runs for a PR
+    whose branch is in the repo `head`."""
     pull = {"head": {
         "repo": {"full_name": head}}}
     context = {"github": {
@@ -60,6 +75,34 @@ def runs(job, head, action, label):
     return truthy(evaluate(source, context))
 
 
+def checks(head, action, label):
+    """What the shared workflow tells the
+    caller to pass: the fork job's output,
+    empty when it's skipped."""
+    if not runs("fork", head, action, label):
+        return ""
+    run = FORK["steps"][0]["run"]
+    found = re.fullmatch(
+        r"echo 'checks=(.*)'\s+"
+        r'>> "\$GITHUB_OUTPUT"', run)
+    return found.group(1)
+
+
+def passes(head, action, label):
+    """The checks the caller's job passes:
+    its matrix, if it runs."""
+    needs = {"status": {"outputs": {
+        "checks": checks(
+            head, action, label),
+    }}}
+    context = {"needs": needs}
+    if not truthy(evaluate(
+            PASS["if"], context)):
+        return []
+    return json.loads(
+        needs["status"]["outputs"]["checks"])
+
+
 class Status(unittest.TestCase):
     def test_fork(self):
         """Every event of a fork's PR gets
@@ -69,58 +112,124 @@ class Status(unittest.TestCase):
         for action, label in EVENTS:
             event = (THEIRS, action, label)
             with self.subTest(event=event):
-                self.assertTrue(
-                    runs("fork", *event))
+                self.assertEqual(
+                    passes(*event),
+                    ["Snapshots"])
                 self.assertFalse(
                     runs("status", *event))
 
     def test_same_repo(self):
         """As before: the status, on pushes
-        and the recording label only."""
+        and the recording label only, and
+        no check beside it."""
         for action, label in EVENTS:
             event = (OURS, action, label)
             with self.subTest(event=event):
-                self.assertFalse(
-                    runs("fork", *event))
+                self.assertEqual(
+                    passes(*event), [])
                 self.assertEqual(
                     runs("status", *event),
                     label in (None, LABEL))
 
     def test_name(self):
-        """Snapshots when it runs. From the
-        matrix, which a skipped job doesn't
-        get, so its name stays raw: no
-        second Snapshots on a PR from this
-        repo."""
-        name = FORK["name"]
+        """The caller's job takes its name
+        and matrix from the shared workflow.
+        From the matrix, which a skipped job
+        doesn't get, so its name stays raw:
+        no second Snapshots on a PR from
+        this repo."""
         self.assertEqual(
-            name, "${{ matrix.check }}")
-        matrix = FORK["strategy"]["matrix"]
+            PASS["name"],
+            "${{ matrix.check }}")
+        matrix = PASS["strategy"]["matrix"]
         self.assertEqual(
-            matrix, {"check": ["Snapshots"]})
-        other = JOBS["status"]["name"]
+            "".join(matrix["check"].split()),
+            "${{fromJSON("
+            "needs.status.outputs.checks)}}")
+        self.assertEqual(
+            PASS["needs"], ["status"])
+        for job in JOBS.values():
+            self.assertNotEqual(
+                job["name"], "Snapshots")
         self.assertNotEqual(
-            other, "Snapshots")
+            CALL["name"], "Snapshots")
+
+    def test_output(self):
+        """The caller reads the fork job's
+        output."""
+        # YAML reads a bare `on` as true.
+        events = SHARED.get("true")
+        out = (events or SHARED["on"])[
+            "workflow_call"]
+        value = out["outputs"]["checks"]
+        self.assertEqual(
+            value["value"].strip(),
+            "${{ jobs.fork.outputs.checks"
+            " }}")
+        self.assertEqual(
+            FORK["outputs"]["checks"]
+            .strip(),
+            "${{ steps.checks.outputs.checks"
+            " }}")
+        self.assertEqual(
+            FORK["steps"][0]["id"], "checks")
+
+    def test_call(self):
+        """The caller runs the shared
+        workflow, which setup-app.sh pins
+        to a release in an app."""
+        self.assertEqual(
+            CALL["uses"],
+            "./.github/workflows"
+            "/app-status.yml")
+        self.assertEqual(
+            sorted(FILE["jobs"]),
+            ["pass", "status"])
 
     def test_fork_runs_nothing(self):
         """No checkout, no action, no
         permission, and nothing from the
-        event in its script."""
+        event in either job's script."""
+        for flow in (FILE, SHARED):
+            self.assertEqual(
+                flow["permissions"], {})
+        for job in (FORK, PASS):
+            self.assertNotIn(
+                "permissions", job)
+            self.assertNotIn("env", job)
+            for step in job["steps"]:
+                self.assertNotIn(
+                    "uses", step)
+                self.assertNotIn(
+                    "env", step)
+                self.assertNotIn(
+                    "${{", step["run"])
         self.assertEqual(
-            FILE["permissions"], {})
-        self.assertNotIn("permissions", FORK)
-        self.assertNotIn("env", FORK)
+            sorted(PASS),
+            ["if", "name", "needs",
+             "runs-on", "steps", "strategy",
+             "timeout-minutes"])
         self.assertEqual(
             sorted(FORK),
-            ["if", "name", "runs-on",
-             "steps", "strategy",
+            ["if", "name", "outputs",
+             "runs-on", "steps",
              "timeout-minutes"])
-        for step in FORK["steps"]:
-            self.assertEqual(
-                sorted(step),
-                ["name", "run"])
-            self.assertNotIn(
-                "${{", step["run"])
+
+    def test_no_app_code(self):
+        """The status job checks out only
+        the template's .github, never the
+        PR's files."""
+        steps = JOBS["status"]["steps"]
+        outs = [step for step in steps
+                if "checkout" in
+                step.get("uses", "")]
+        self.assertEqual(len(outs), 1)
+        self.assertEqual(
+            outs[0]["with"]["repository"],
+            "Gastly92/ios-template")
+        self.assertEqual(
+            outs[0]["with"]["sparse-checkout"],
+            "/.github/")
 
     def test_trigger(self):
         """Never pull_request_target, which
@@ -130,7 +239,7 @@ class Status(unittest.TestCase):
         self.assertEqual(
             list(events or FILE["on"]),
             ["pull_request"])
-        code = PATH.read_text().replace(
+        code = CALLER.read_text().replace(
             "# pull_request_target", "")
         self.assertNotIn(
             "pull_request_target", code)

@@ -188,14 +188,15 @@ Confirm the default branch is main.
      **CI Gate**. Then type `Snapshots`
      and pick **Snapshots**, or **Add
      manually: Snapshots** if it isn't
-     suggested (not **Set Snapshots
-     status**, the job that posts it). It
+     suggested (not **Status / Set
+     Snapshots status**, the job that
+     posts it). It
      holds the merge while snapshots are
      recorded. Set both checks' source to
      **GitHub Actions**, so only a
      workflow can pass them. A fork's PR
      gets Snapshots as a passed check
-     from `snapshot-status.yml`'s `fork`
+     from `snapshot-status.yml`'s `pass`
      job (its token can't set a status),
      so it merges without a bypass;
      recording from a fork isn't

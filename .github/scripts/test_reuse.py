@@ -856,6 +856,45 @@ class MainDocs(Case):
         self.runs(found,
                   "Test (localization) didn")
 
+    def test_proof_without_evidence(self):
+        """A PR run's merge tree is known
+        only from its evidence."""
+        for parallel in (False, True):
+            with self.subTest(hub=parallel):
+                hub = Hub(parallel)
+                self.runs(hub.push(CODE))
+                del hub.saved[
+                    hub.runs[-1]["id"]]
+                commit, found = hub.land()
+                self.reuses(found, 1)
+                hub.main_run(commit, found)
+                hub.docs_pr(DOC, commit)
+                _, found = hub.land()
+                self.runs(
+                    found, "no evidence")
+
+    def test_proof_of_another_merge(self):
+        """The PR run tested a merge tree
+        other than these files."""
+        for parallel in (False, True):
+            with self.subTest(hub=parallel):
+                hub = Hub(parallel)
+                self.runs(hub.push(CODE))
+                run = hub.runs[-1]["id"]
+                saved = json.loads(
+                    zipfile.ZipFile(io.BytesIO(
+                        hub.saved[run])).read(
+                        reuse.FILE))
+                saved["inputs"] = "other"
+                hub.saved[run] = zipped(
+                    json.dumps(saved))
+                commit, found = hub.land()
+                hub.main_run(commit, found)
+                hub.docs_pr(DOC, commit)
+                _, found = hub.land()
+                self.runs(found,
+                          "different build")
+
     def test_proof_of_a_tested_merge(self):
         """Back through a tested merge to the
         PR run that tested it."""

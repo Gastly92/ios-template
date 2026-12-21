@@ -173,13 +173,19 @@ the queue and turned `main` red, and
 ios-template run 50674563372, 16.5 minutes
 after merging PR #58, a docs-only PR.
 
-Replaying the new rule against GitHub's API
-for the 26 docs-only merges since Dec 5
-(those before used a workflow without
-`app-ci.yml`): 25 would have reused a tested
-run; the other (less-money run 50409672307)
-had a cancelled run on main's previous
-commit, so it would still run the suite.
+Replaying the new rule read-only against
+GitHub's API for the 19 docs-only merges
+since Dec 11: 7 would have reused main's
+previous run directly (less-money 4, novarena
+2, program-flies 1; e.g. less-money run
+50599168951 would reuse 50507315039). Most of
+the others go back through a merged PR whose
+run saved no evidence (the apps are on
+v2.4.2, before PR runs saved it), so the
+stricter proof from review runs the suite for
+them. Once an app pins this template, its
+code PRs save evidence and those cases can
+skip too, which the trial measures.
 
 #### How the result is measured (after)
 

@@ -549,23 +549,28 @@ def proof(api, env, run, inputs):
         raise Skip("another template")
     passed(api, repo, run["id"],
            settings(env))
-    try:
-        theirs = evidence(
-            api, repo, run["id"])
-    except Skip:
-        theirs = None
-    if theirs is not None:
-        if theirs.get("settings") \
-                != settings(env):
-            raise Skip("other CI settings")
-        tested_inputs = theirs.get("inputs")
-    else:
+    if run["event"] == "push":
+        # A push's run checks out its own
+        # commit, whose workflows (and so
+        # settings) are build inputs.
         head = api.get(
             f"repos/{repo}/commits"
             f"/{run['head_sha']}")
         tested_inputs = fingerprint(
             api, repo,
             head["commit"]["tree"]["sha"])
+    else:
+        # A PR's run tests a merge commit
+        # that only its evidence records:
+        # without it, nothing is proven.
+        theirs = evidence(
+            api, repo, run["id"])
+        if theirs.get("run") != run["id"]:
+            raise Skip("not its evidence")
+        if theirs.get("settings") \
+                != settings(env):
+            raise Skip("other CI settings")
+        tested_inputs = theirs.get("inputs")
     if tested_inputs != inputs:
         raise Skip("different build inputs")
 

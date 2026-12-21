@@ -117,11 +117,14 @@ in a row. That run is then checked against
 this one, not only the skipped run: the same
 template `.github`, every suite job of this
 run's settings passed (each shard with
-`parallel`), and the same non-doc files (from
-its evidence, or its commit when it saved
-none). A cancelled, failed or unfinished run
-on main's previous commit runs the suite, as
-do Re-run all jobs and a manual run.
+`parallel`), and the same non-doc files: a
+run on `main` tested its own commit, while a
+PR's run tested a merge commit that only its
+evidence records, so a PR run without
+evidence proves nothing. A cancelled, failed
+or unfinished run on main's previous commit
+runs the suite, as do Re-run all jobs and a
+manual run.
 
 The `Detect changes` summary says which run
 was reused and why ("Only docs changed since
@@ -226,11 +229,18 @@ description links each run):
 Not verified on GitHub Actions: the path
 on `main`, which needs a merge.
 
-The docs-only merge path was replayed against
-GitHub's API for the last 26 docs-only merges
-on `main` across the template and its apps
-(Dec 5 to 20): it would have reused a tested
-run for 25 of them; the one left had a
-cancelled run on main's previous commit. Its
-first real runs come with the first app to
-pin it.
+The docs-only merge path was replayed
+read-only against GitHub's API for the 19
+docs-only merges on `main` from Dec 11 to 20
+(the template's one-Mac `Build & Test` era).
+7 would have reused main's previous run
+directly. Most of the rest follow main's
+previous commit back to a PR run from before
+PR runs saved evidence (template v2.6.0, PR
+#57), so they still run the suite; the others
+had a cancelled run on main's previous
+commit, or evidence the replay couldn't
+download. An app's code PRs save evidence
+once it pins this template, so the share
+grows from there. Its first real runs come
+with the first app to pin it.

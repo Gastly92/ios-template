@@ -110,14 +110,19 @@ buckets later:
 
 ### 1. Docs-only PRs skip `main`'s run
 
+- **Status:** implemented in the template,
+  not released yet; to be tried in less-money
+  first. The results are filled in below from
+  real runs once it's live.
 - **Change:** `reuse.py main` looks for the
   PR run that tested the files. A docs-only
-  PR never ran the suite, so `main` runs all
-  of it. Add: when the merge commit's
-  fingerprint (files but docs) equals its
-  first parent's, reuse the run that last
-  passed the full suite on `main` for those
-  inputs.
+  PR never ran the suite, so `main` ran all
+  of it. Now, when every file but docs is the
+  same as at main's previous commit, `main`
+  reuses that commit's run if it passed the
+  suite on the same template, or follows its
+  proof back to the run that tested. The
+  cache-warming build is skipped too.
 - **Evidence rule:** reuse only a run that
   really ran the whole suite (`Build & Test`,
   or each parallel job) and passed, on the
@@ -130,12 +135,6 @@ buckets later:
   back to the run that tested, as `reuse.py`
   does for PRs. Re-run all jobs still forces
   the full suite on `main`.
-- **Evidence:** 6 of less-money's 13 merges
-  since Dec 16 were docs-only PRs, each
-  followed by a full 15 to 25 minute run on
-  `main` (about 120 Mac minutes; e.g. runs
-  50599168951 and 50507315039); 2 in
-  ios-template.
 - **Effort:** low: `reuse.py` and its tests,
   extending the reuse from #57.
 - **Risk:** low with the rule above. Prove it
@@ -144,6 +143,71 @@ buckets later:
 - **Why first:** it saves a whole Mac job,
   not part of one, for little code, and
   builds on reuse that already shipped.
+
+
+#### Baseline (before)
+
+Every run of `iOS` on `main` from Dec 1 to
+Dec 20, 2026 (20:15 UTC), whose commit
+changed only docs since its parent (by
+`reuse.py`'s rule). Mac minutes count each
+Mac job from its first step to its end; wall
+time is the run's start to its end.
+
+| Repo | Main runs | Docs-only | Mac min on them | Wall min on them |
+|---|---|---|---|---|
+| novarena | 74 | 9 | 195 | 153 |
+| less-money | 24 | 8 | 135 | 172 |
+| one-hundo | 28 | 3 | 116 | 75 |
+| ios-template | 38 | 5 | 115 | 72 |
+| one-very-last-story | 31 | 3 | 57 | 59 |
+| program-flies | 13 | 3 | 45 | 48 |
+| hold-the-exif | 8 | 0 | 0 | 0 |
+
+In all, 31 docs-only runs on `main` spent 663
+Mac minutes; 19 of them since Dec 11 (the
+one-Mac `Build & Test` era), 333 Mac minutes.
+Among them: less-money run 49310776635 (Dec
+14), whose `Build & Test` was cancelled in
+the queue and turned `main` red, and
+ios-template run 50674563372, 16.5 minutes
+after merging PR #58, a docs-only PR.
+
+Replaying the new rule read-only against
+GitHub's API for the 19 docs-only merges
+since Dec 11: 7 would have reused main's
+previous run directly (less-money 4, novarena
+2, program-flies 1; e.g. less-money run
+50599168951 would reuse 50507315039). Most of
+the others go back through a merged PR whose
+run saved no evidence (the apps are on
+v2.4.2, before PR runs saved it), so the
+stricter proof from review runs the suite for
+them. Once an app pins this template, its
+code PRs save evidence and those cases can
+skip too, which the trial measures.
+
+#### How the result is measured (after)
+
+- **Which runs:** every `iOS` run on `main`
+  in the trial app from the merge of the pin
+  onwards, compared with the baseline window
+  above.
+- **A skip shows as:** `Detect changes`
+  summary "iOS suite reused ... Only docs
+  changed since main's previous commit", the
+  "iOS suite reused" notice, and no macOS job
+  in the run (0 Mac minutes).
+- **Numbers:** docs-only runs on `main`, how
+  many skipped, Mac minutes and wall time on
+  them (target: 0 Mac minutes, about 1 minute
+  of wall time for the quick checks).
+- **Safety:** each skipped run's `CI Gate` is
+  green and its summary links the run that
+  tested, which must have run `Build & Test`
+  and passed; the next code merge's run on
+  `main` passes the full suite on top of the
+  skipped commits.
 
 ### 2. Unit tests first, then UI tests
 

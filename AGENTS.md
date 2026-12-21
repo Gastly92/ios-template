@@ -244,8 +244,12 @@ Silence and green CI are not consent.
   coverage if those checks ran in the PR.
   It still warms the build cache and
   checks for newer iOS. A docs-only
-  PR skips those jobs, so they still run
-  on `main` after it.
+  PR skips those jobs, and so does
+  `main` after it, cache build included,
+  when main's previous commit's run
+  passed them, or reused a run that did,
+  on the same template
+  (`docs/CI-REUSE.md`).
   A push that changes only docs in a code
   PR skips the macOS jobs too, when an
   earlier run of the PR passed them on

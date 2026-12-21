@@ -242,13 +242,24 @@ skip too, which the trial measures.
 
 ### 3. Screen jumps, piloted in one app
 
-- **Status:** in the template's `Sample/`
-  (one launch for `LocalizationCheck`,
-  `App.show` in UI tests), not released
-  yet. Each app copies it; program-flies,
-  whose localization step now times out,
-  is the first to try it, after the
-  owner's yes.
+- **Status:** in the template, not
+  released yet. The jumps and the
+  localization check are a package,
+  `.github/packages/Screens`, that apps
+  get with the template's `.github` at the
+  release they pin, so later fixes come
+  with a release bump. Each app adopts it
+  once, in the same PR as v2.8.0's
+  one-time `snapshot-status.yml` swap: list
+  the package in `project.yml`, mark
+  `ScreenID` as `Jumpable`, add
+  `screenJumps` and `AppLaunch.reset`,
+  use `App.show` and the shared
+  `LocalizationCheck`, and delete its own
+  copies (one-hundo and novarena have
+  their own jumps). Until then
+  program-flies' localization step keeps
+  timing out.
 - **Baseline:** `LocalizationTests` time in
   each app's latest passing `Build & Test`
   (Dec 20-21), screens at that commit:

@@ -119,15 +119,4 @@ final class AppLaunchTests: XCTestCase {
       )
     }
   }
-
-  func testRowsHoldEveryScreen() {
-    let rows = ScreenID.rows(of: 4)
-    XCTAssertTrue(
-      rows.allSatisfy { $0.count <= 4 }
-    )
-    XCTAssertEqual(
-      rows.flatMap(\.self),
-      ScreenID.allCases
-    )
-  }
 }

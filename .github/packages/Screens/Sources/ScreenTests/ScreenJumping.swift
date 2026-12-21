@@ -1,0 +1,85 @@
+import XCTest
+
+/// Shows screens within one launch, with
+/// the app's hidden jump buttons (its
+/// `screenJumps`): a launch takes 10-15 s
+/// on CI's busy runners, a jump about a
+/// second.
+@MainActor
+public enum ScreenJumping {
+  /// The launch argument that gives the app
+  /// its hidden screen buttons.
+  public static let arguments = [
+    "-screenJumps",
+  ]
+
+  /// The app an earlier `show` launched,
+  /// which later `show`s jump within.
+  private static var app: XCUIApplication?
+
+  /// Forgets the app `show` jumps within:
+  /// call it when a test launches the app
+  /// itself, which replaces that app.
+  public static func forget() {
+    app = nil
+  }
+
+  /// Shows `screen` (its raw value) as a
+  /// launch on it would: by a jump in the
+  /// app an earlier `show` launched, or with
+  /// `launch` (which launches on the screen
+  /// with `arguments`) if there's none or
+  /// the jump fails, which is logged (e.g. a
+  /// menu left open covers the toggle).
+  public static func show(
+    _ screen: String,
+    launch: @MainActor () -> XCUIApplication
+  ) -> XCUIApplication {
+    if let shown = app {
+      if shown.jump(to: screen) {
+        return shown
+      }
+      print(
+        "Jump to \(screen) failed;"
+          + " launching it"
+      )
+    }
+    let launched = launch()
+    app = launched
+    return launched
+  }
+}
+
+extension XCUIApplication {
+  /// Shows `screen` (its raw value) with
+  /// its hidden button: opens the jump
+  /// buttons, taps it, and waits until the
+  /// toggle names it with a new count.
+  /// False if any step fails (e.g. a menu
+  /// covers the toggle).
+  @MainActor
+  func jump(
+    to screen: String
+  ) -> Bool {
+    let toggle = buttons["jumps"]
+    guard toggle.exists, toggle.isHittable
+    else { return false }
+    let before = toggle.value as? String
+    toggle.tap()
+    let target = buttons["show-\(screen)"]
+    guard target.waitForExistence(timeout: 5)
+    else { return false }
+    target.tap()
+    let match = NSPredicate(
+      format: "identifier == %@ AND "
+        + "value BEGINSWITH %@ AND "
+        + "value != %@",
+      "jumps",
+      "\(screen) ",
+      before ?? ""
+    )
+    return buttons.matching(match)
+      .firstMatch
+      .waitForExistence(timeout: 5)
+  }
+}

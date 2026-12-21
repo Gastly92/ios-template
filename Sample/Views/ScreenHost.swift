@@ -1,3 +1,4 @@
+import ScreenJumps
 import SwiftData
 import SwiftUI
 
@@ -20,8 +21,11 @@ struct ScreenHost: View {
   let defaults: UserDefaults
   /// For UI tests: hidden buttons, one a
   /// screen, that show it afresh without
-  /// relaunching the app (`ScreenJumps`).
+  /// relaunching the app (`screenJumps`).
   let jumpable: Bool
+
+  @Environment(\.modelContext)
+  private var context
 
   init(
     screen: ScreenID,
@@ -36,19 +40,17 @@ struct ScreenHost: View {
   }
 
   var body: some View {
-    // Built afresh on each jump, so no
-    // state carries over.
-    page
-      .id("\(screen.rawValue) \(jumps)")
-      .overlay(alignment: .topLeading) {
-        if jumpable {
-          ScreenJumps(
-            screen: $screen,
-            jumps: $jumps,
-            defaults: defaults
-          )
-        }
-      }
+    page.screenJumps(
+      jumpable,
+      screen: $screen,
+      jumps: $jumps
+    ) {
+      try? AppLaunch.reset(
+        context,
+        defaults: defaults,
+        for: $0
+      )
+    }
   }
 
   /// The screen's view.

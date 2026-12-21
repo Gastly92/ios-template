@@ -14,7 +14,7 @@ struct AppLaunch {
   let isUITesting: Bool
   /// For UI tests (`-screenJumps`): hidden
   /// buttons that show any screen without a
-  /// new launch (`ScreenJumps`).
+  /// new launch (`ScreenHost`).
   let jumpable: Bool
   /// The screen to start on: the item list,
   /// or in UI tests the one given with
@@ -83,7 +83,7 @@ struct AppLaunch {
 
   /// Empties `context` and sets `defaults`
   /// up as a launch on `screen` would, so a
-  /// jump (`ScreenJumps`) shows the screen
+  /// jump (`ScreenHost`) shows the screen
   /// as a fresh launch does.
   static func reset(
     _ context: ModelContext,

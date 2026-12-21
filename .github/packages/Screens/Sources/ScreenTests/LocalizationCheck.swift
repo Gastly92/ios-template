@@ -15,7 +15,7 @@ import XCTest
 /// inside date pickers, and views with
 /// `systemAreaIDs`, e.g. a chart's axes).
 @MainActor
-struct LocalizationCheck {
+public struct LocalizationCheck {
   /// Turns on the pseudo-language.
   static let pseudo = [
     "-NSSurroundLocalizedStrings", "YES",
@@ -32,7 +32,7 @@ struct LocalizationCheck {
   /// A check letting through the given
   /// identifiers, identifier prefixes,
   /// labels and areas (see above).
-  init(
+  public init(
     systemIDs: Set<String> = [],
     idPrefixes: [String] = [],
     userText: Set<String> = [],
@@ -45,31 +45,38 @@ struct LocalizationCheck {
   }
 
   /// Shows each screen and checks it: the
-  /// first with a launch on it, the rest
-  /// with the app's hidden jump buttons
-  /// (`App.jumps`), as a launch takes 10-15
-  /// s on CI and a jump about a second. A
-  /// failed jump fails that screen, which
-  /// then gets a launch of its own so the
-  /// rest are still checked. Each screen is
-  /// read in one accessibility snapshot:
-  /// asking for each element's label and
-  /// frame took hundreds of round trips a
-  /// screen, and one timed out when CI's
-  /// runner stalled.
-  func run(_ screens: [ScreenID]) {
-    var shown: App?
+  /// first with `launch` (on that screen,
+  /// with the given arguments: the
+  /// pseudo-language and
+  /// `ScreenJumping.arguments`), the rest
+  /// with the app's hidden jump buttons,
+  /// as a launch takes 10-15 s on CI and a
+  /// jump about a second. A failed jump
+  /// fails that screen, which then gets a
+  /// launch of its own so the rest are
+  /// still checked. Each screen is read in
+  /// one accessibility snapshot: asking for
+  /// each element's label and frame took
+  /// hundreds of round trips a screen, and
+  /// one timed out when CI's runner
+  /// stalled.
+  public func run<Screen: RawRepresentable>(
+    _ screens: [Screen],
+    launch: @MainActor (Screen, [String])
+      -> XCUIApplication
+  ) where Screen.RawValue == String {
+    let arguments = Self.pseudo
+      + ScreenJumping.arguments
+    var shown: XCUIApplication?
     for screen in screens {
       let name = screen.rawValue
       if let app = shown,
-        !app.jump(to: screen) {
+        !app.jump(to: name) {
         XCTFail("[\(name)] Jump failed")
         shown = nil
       }
-      let app = shown ?? App.start(
-        screen: screen,
-        arguments: Self.pseudo + App.jumps
-      )
+      let app = shown
+        ?? launch(screen, arguments)
       shown = app
       inspect(app, on: name)
     }
@@ -77,11 +84,12 @@ struct LocalizationCheck {
 
   /// Checks the screen `app` shows.
   private func inspect(
-    _ app: App,
+    _ app: XCUIApplication,
     on name: String
   ) {
     let text = app.staticTexts.firstMatch
-    guard text.appears(within: 10) else {
+    guard text.waitForExistence(timeout: 10)
+    else {
       XCTFail("[\(name)] showed no text")
       return
     }

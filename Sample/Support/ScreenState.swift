@@ -1,4 +1,5 @@
 import Foundation
+import ScreenJumps
 
 /// What each screen state needs before it's
 /// shown, for UI and snapshot tests.
@@ -23,18 +24,8 @@ extension ScreenID {
       isOn, forKey: Reminder.onKey
     )
   }
-
-  /// Every screen, in rows of `size`
-  /// (`ScreenJumps`' hidden buttons).
-  static func rows(
-    of size: Int
-  ) -> [[Self]] {
-    let all = allCases
-    return stride(
-      from: 0, to: all.count, by: size
-    ).map { start in
-      let end = min(start + size, all.count)
-      return Array(all[start..<end])
-    }
-  }
 }
+
+/// UI tests jump between screens
+/// (`ScreenHost`'s `screenJumps`).
+extension ScreenID: Jumpable {}

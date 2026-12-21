@@ -6,6 +6,7 @@ included:
   - SampleTests
   - SampleUITests
   - Packages
+  - .github/packages
 
 # Every opt-in rule is on. Rules below are
 # off on purpose: where two rules disagree,

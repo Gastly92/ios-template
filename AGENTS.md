@@ -530,10 +530,10 @@ Silence and green CI are not consent.
   caching a booted simulator didn't help.
   Launching less did, so UI tests show
   screens within one launch: with
-  `-screenJumps`, `ScreenHost` shows a
-  hidden toggle (`ScreenJumps`) opening a
-  button for each screen, which resets the
-  data and settings for it
+  `-screenJumps`, `ScreenHost`'s
+  `screenJumps` shows a hidden toggle
+  opening a button for each screen, which
+  resets the data and settings for it
   (`AppLaunch.reset`, as a launch on it
   would) and builds it afresh. A test
   opens a screen with `App.show(screen)`:
@@ -549,6 +549,20 @@ Silence and green CI are not consent.
   `AppLaunch.reset` too. One test keeps a
   real launch (`App.start(seeded:)`), the
   app's normal path.
+- The jumps (`screenJumps`, for the app)
+  and `ScreenJumping` and
+  `LocalizationCheck` (for UI tests) live
+  in the `Screens` package in
+  `.github/packages/Screens`. Like the
+  scripts, apps get it with the template's
+  `.github` at the release they pin (in
+  `.ci`; `project.yml` lists it from
+  there), so a release bump brings its
+  fixes; edit it here, never in `.ci`.
+  The app keeps what's its own: its
+  `ScreenID` (marked `Jumpable`), what a
+  jump resets and the localization
+  check's allow-lists.
 - In `@MainActor` tests, wait with
   `await fulfillment(of:)`, never
   `wait(for:)`: it blocks the main actor,

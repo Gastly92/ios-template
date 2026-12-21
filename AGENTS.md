@@ -21,8 +21,10 @@ after that the app owns its code, but its
 CI comes from here: its `ios-build.yml`
 and `record-snapshots.yml` call
 `app-ci.yml` (and its `testflight.yml`
-calls `app-upload.yml`, and its
-`pages.yml` `app-pages.yml`), pinned to a
+calls `app-upload.yml`, its
+`pages.yml` `app-pages.yml`, and its
+`snapshot-status.yml` `app-status.yml`),
+pinned to a
 release of this repo (`@v1.2.0`), and run
 this repo's `.github/scripts` at that
 release (CI and the session hook keep its
@@ -600,16 +602,24 @@ Silence and green CI are not consent.
   while the label is on, success once
   it's off. `snapshot-status.yml` sets it
   on every push and on the label's
-  events (on `pull_request`: GitHub
-  blocks `pull_request_target` on public
-  repos by default. A fork's PR gets a
-  read-only token, which can't set the
-  status: there the workflow's `fork`
-  job passes as a check named
-  `Snapshots`, which the ruleset takes
-  the same way, with no checkout, action
-  or permission, so nothing of the
-  fork's is read or run. A fork's PR
+  events, by calling `app-status.yml`
+  (as job `Status`), which decides what
+  to report, so a fix to it reaches
+  apps in a release (on `pull_request`:
+  GitHub blocks `pull_request_target` on
+  public repos by default. A fork's PR
+  gets a read-only token, which can't
+  set the status: there `app-status.yml`
+  names the checks to pass (`checks`:
+  `Snapshots`) and the caller's `pass`
+  job passes under each name, as only a
+  caller's own job has a bare name (a
+  shared one shows as `Status / ...`).
+  The ruleset takes that check as it
+  takes the status. Neither job has a
+  checkout, an action or a permission,
+  so nothing of the fork's is read or
+  run. A fork's PR
   merges without a ruleset bypass; a
   first-time contributor's runs wait for
   the owner's "Approve and run" first.
@@ -631,7 +641,7 @@ Silence and green CI are not consent.
   and releases the merge. Job names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
-  matrix values itself. The `fork` job
+  matrix values itself. The `pass` job
   uses that on purpose: its name comes
   from its matrix, which a skipped job
   doesn't get, so on a PR from this repo

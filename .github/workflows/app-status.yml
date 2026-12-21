@@ -1,0 +1,145 @@
+name: App status
+
+# The Snapshots check of every app made
+# from the template, which the main
+# ruleset requires. An app's
+# snapshot-status.yml calls it, pinned to
+# a release, so a fix here reaches apps
+# with the release's bump PR.
+#
+# A PR from the app's repo gets the
+# commit's Snapshots status: pending while
+# the `record-snapshots` label is on
+# (record-snapshots.yml is recording), so
+# the PR can't merge mid-recording, and
+# success otherwise (snapshot-status.sh).
+# Pending, not failed: no run fails, so
+# GitHub sends no "Run failed" email.
+# A recording's end sets it too
+# (release-merge.sh), as does a push of
+# images with CI's own token, which starts
+# no run (save-snapshots.sh).
+#
+# A fork's PR gets a read-only token,
+# which can't set a status. For it, this
+# names the checks to pass (`checks`) and
+# the caller passes a job under each
+# name: only a job of the caller's own
+# has a bare name (one here shows as
+# `Status / ...`), and the ruleset takes
+# a job's check named Snapshots as it
+# takes the status. Recording snapshots
+# from a fork isn't supported (CI can't
+# push to a fork): draw them in a branch
+# of this repo.
+on:
+  workflow_call:
+    outputs:
+      # A JSON list of check names for the
+      # caller to pass, or nothing.
+      checks:
+        value: >-
+          ${{ jobs.fork.outputs.checks }}
+
+permissions: {}
+
+jobs:
+  status:
+    name: Set Snapshots status
+    # Other labels (lgtm:*) don't change
+    # it; a fork's token can't set it.
+    if: >-
+      github.event.pull_request.head.repo
+      .full_name == github.repository
+      && (github.event.label.name
+      == 'record-snapshots'
+      || (github.event.action != 'labeled'
+      && github.event.action != 'unlabeled'))
+    # One a PR at a time; a newer one
+    # replaces one still waiting (each reads
+    # the labels as they are when it runs).
+    # On the job, not the workflow, so an
+    # other label's run, which skips the
+    # job, never replaces a waiting one.
+    concurrency:
+      group: >-
+        snapshot-status-${{
+        github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+    # The run lists each workflow it called,
+    # with its commit.
+    - name: Template version
+      id: ci
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        run="repos/$GITHUB_REPOSITORY"
+        run+="/actions/runs/$GITHUB_RUN_ID"
+        me="Gastly92/ios-template/.github"
+        me+="/workflows/app-status.yml@"
+        sha=$(gh api "$run" --jq "[
+          .referenced_workflows[]
+          | select(.path
+            | startswith(\"$me\"))][0].sha
+          // empty")
+        if [ -z "$sha" ]; then
+          echo "::error::This run doesn't" \
+            "list $me."
+          exit 1
+        fi
+        echo "Template at $sha."
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+    # The template's scripts (its .github
+    # only), at this workflow's version.
+    # Nothing of the app is checked out.
+    - uses: actions/checkout@v7
+      with:
+        repository: Gastly92/ios-template
+        ref: ${{ steps.ci.outputs.sha }}
+        path: .ci
+        sparse-checkout: /.github/
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+
+    - name: Set the Snapshots status
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: >-
+          ${{ github.event.pull_request
+          .number }}
+        SHA: >-
+          ${{ github.event.pull_request
+          .head.sha }}
+      run: >-
+        .ci/.github/scripts/snapshot-status.sh
+
+  # A fork's PR: no hold to keep, as no
+  # recording can run for it, so the
+  # required check passes. No checkout, no
+  # action and no permissions: nothing of
+  # the fork's is read or run, and the
+  # token can do nothing.
+  fork:
+    name: Fork
+    if: >-
+      github.event.pull_request.head.repo
+      .full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: >-
+        ${{ steps.checks.outputs.checks }}
+    steps:
+    - name: Checks to pass
+      id: checks
+      run: >-
+        echo 'checks=["Snapshots"]'
+        >> "$GITHUB_OUTPUT"

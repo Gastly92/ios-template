@@ -560,7 +560,8 @@ Silence and green CI are not consent.
   there), so a release bump brings its
   fixes; edit it here, never in `.ci`.
   The app keeps what's its own: its
-  `ScreenID` (marked `Jumpable`), what a
+  `ScreenID` (marked `Sendable` and
+  `Jumpable`), what a
   jump resets and the localization
   check's allow-lists.
 - In `@MainActor` tests, wait with

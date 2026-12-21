@@ -252,7 +252,8 @@ skip too, which the trial measures.
   once, in the same PR as v2.8.0's
   one-time `snapshot-status.yml` swap: list
   the package in `project.yml`, mark
-  `ScreenID` as `Jumpable`, add
+  `ScreenID` as `Sendable` and
+  `Jumpable`, add
   `screenJumps` and `AppLaunch.reset`,
   use `App.show` and the shared
   `LocalizationCheck`, and delete its own

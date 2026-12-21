@@ -41,8 +41,8 @@ public extension View {
 }
 
 /// A screen list an app can jump around:
-/// its `ScreenID` (a plain enum, so
-/// `Sendable` already).
+/// its `ScreenID` (declared `Sendable`
+/// in its own file, which Swift needs).
 public protocol Jumpable: CaseIterable,
   Hashable, RawRepresentable<String>,
   Sendable {}

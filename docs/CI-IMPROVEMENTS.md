@@ -290,6 +290,16 @@ skip too, which the trial measures.
   first run with it, and how often the
   logged "Jump to ... failed" relaunch
   shows up.
+- **Template result** (PR #63, run
+  50858774904, against 50729908226):
+  `LocalizationTests` 76.6 s with 6
+  launches before, 69.5 s with 2 after
+  (44.6 s in run 50852081205); all UI
+  tests 180 s before, 152 s after;
+  `Build & Test` 14 min 54 s before, 12
+  min 52 s after. Six screens leave
+  little to save; each further screen
+  saves 13 to 16 s.
 - **Change:** one-hundo and novarena open
   screens inside one running app
   (`-screenJumps`, `App.show`,

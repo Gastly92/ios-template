@@ -559,6 +559,10 @@ Silence and green CI are not consent.
   `.ci`; `project.yml` lists it from
   there), so a release bump brings its
   fixes; edit it here, never in `.ci`.
+  `setup-app.sh` stops, changing nothing,
+  if the latest release lacks a package
+  `project.yml` lists (a template newer
+  than its release).
   The app keeps what's its own: its
   `ScreenID` (marked `Sendable` and
   `Jumpable`), what a

@@ -50,7 +50,7 @@ jobs:
     # it; a fork's token can't set it.
     if: >-
       github.event.pull_request.head.repo
-      .full_name == github.repository
+      .full_name != github.repository
       && (github.event.label.name
       == 'record-snapshots'
       || (github.event.action != 'labeled'
@@ -131,7 +131,7 @@ jobs:
     name: Fork
     if: >-
       github.event.pull_request.head.repo
-      .full_name != github.repository
+      .full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

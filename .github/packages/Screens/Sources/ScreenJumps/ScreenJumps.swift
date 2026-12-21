@@ -34,16 +34,29 @@ public extension View {
   }
 }
 
-/// Counts the jumps and builds the view
-/// afresh on each (`screenJumps`), so
-/// jumping to the screen already shown
-/// rebuilds it too.
+/// A screen list an app can jump around:
+/// its `ScreenID` (declared `Sendable`
+/// in its own file, which Swift needs).
+public protocol Jumpable: CaseIterable,
+  Hashable, RawRepresentable<String>,
+  Sendable {}
+
+/// Runs a jump (`screenJumps`): takes the
+/// screen down first, so `reset` changes
+/// nothing a live view observes (a
+/// setting's change would run its
+/// handler), then shows the new one,
+/// counting jumps so jumping to the screen
+/// already shown rebuilds it too.
 struct Jumps<Screen: Jumpable>:
   ViewModifier {
   let isOn: Bool
   @Binding var screen: Screen
   let reset: @MainActor (Screen) -> Void
   @State private var count = 0
+  /// The screen being jumped to, while the
+  /// old one is down.
+  @State private var target: Screen?
 
   init(
     isOn: Bool,
@@ -57,43 +70,55 @@ struct Jumps<Screen: Jumpable>:
   }
 
   func body(content: Content) -> some View {
-    content
-      .id("\(screen.rawValue) \(count)")
+    page(content)
       .overlay(alignment: .topLeading) {
         if isOn {
-          JumpGrid(
-            screen: $screen,
-            jumps: $count,
-            reset: reset
-          )
+          JumpGrid(shown: shown) {
+            target = $0
+          }
         }
       }
   }
+
+  /// The screen shown, and the jumps so
+  /// far.
+  private var shown: String {
+    "\(screen.rawValue) \(count)"
+  }
+
+  /// The screen, or nothing mid-jump.
+  @ViewBuilder
+  private func page(
+    _ content: Content
+  ) -> some View {
+    if let target {
+      Color.clear.task {
+        reset(target)
+        screen = target
+        count += 1
+        self.target = nil
+      }
+    } else {
+      content.id(shown)
+    }
+  }
 }
 
-/// A screen list an app can jump around:
-/// its `ScreenID` (declared `Sendable`
-/// in its own file, which Swift needs).
-public protocol Jumpable: CaseIterable,
-  Hashable, RawRepresentable<String>,
-  Sendable {}
-
 /// The toggle and its grid (`screenJumps`).
+/// The toggle's value is `shown`: the
+/// screen and the jumps so far.
 struct JumpGrid<Screen: Jumpable>: View {
-  @Binding var screen: Screen
-  @Binding var jumps: Int
-  let reset: @MainActor (Screen) -> Void
+  let shown: String
+  let jump: @MainActor (Screen) -> Void
   @State private var isOpen = false
 
   init(
-    screen: Binding<Screen>,
-    jumps: Binding<Int>,
-    reset: @escaping @MainActor (Screen)
+    shown: String,
+    jump: @escaping @MainActor (Screen)
       -> Void
   ) {
-    _screen = screen
-    _jumps = jumps
-    self.reset = reset
+    self.shown = shown
+    self.jump = jump
   }
 
   var body: some View {
@@ -111,12 +136,6 @@ struct JumpGrid<Screen: Jumpable>: View {
     }
   }
 
-  /// The screen shown, and how many jumps
-  /// so far.
-  private var shown: String {
-    "\(screen.rawValue) \(jumps)"
-  }
-
   /// A button for each screen, in rows of
   /// 10.
   private var grid: some View {
@@ -131,7 +150,7 @@ struct JumpGrid<Screen: Jumpable>: View {
       ForEach(rows, id: \.self) { row in
         HStack(spacing: 0) {
           ForEach(row, id: \.self) {
-            jump(to: $0)
+            button(for: $0)
           }
         }
       }
@@ -139,14 +158,12 @@ struct JumpGrid<Screen: Jumpable>: View {
   }
 
   /// The hidden button that shows `target`.
-  private func jump(
-    to target: Screen
+  private func button(
+    for target: Screen
   ) -> some View {
     Button {
-      reset(target)
-      screen = target
-      jumps += 1
       isOpen = false
+      jump(target)
     } label: {
       square
     }

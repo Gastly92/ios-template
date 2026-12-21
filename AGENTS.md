@@ -602,9 +602,20 @@ Silence and green CI are not consent.
   on every push and on the label's
   events (on `pull_request`: GitHub
   blocks `pull_request_target` on public
-  repos by default. A fork's PR gets no
-  status, its token being read-only:
-  merge one by bypassing the ruleset),
+  repos by default. A fork's PR gets a
+  read-only token, which can't set the
+  status: there the workflow's `fork`
+  job passes as a check named
+  `Snapshots`, which the ruleset takes
+  the same way, with no checkout, action
+  or permission, so nothing of the
+  fork's is read or run. A fork's PR
+  merges without a ruleset bypass; a
+  first-time contributor's runs wait for
+  the owner's "Approve and run" first.
+  Recording from a fork isn't supported,
+  as CI can't push there: draw the
+  images in a branch of this repo),
   and the `Release the
   merge` job when a recording ends.
   Pending, not failed, so no run fails
@@ -620,7 +631,10 @@ Silence and green CI are not consent.
   and releases the merge. Job names
   hold no `${{ }}`: GitHub leaves a
   skipped job's name raw, and appends
-  matrix values itself.
+  matrix values itself. The `fork` job
+  uses that on purpose: skipped on a PR
+  from this repo, it leaves no second
+  `Snapshots` beside the status.
   `precision: 0.9999` lets only 0.01% of
   pixels differ (~130 on a phone image):
   runners now and then draw up to ~36 a

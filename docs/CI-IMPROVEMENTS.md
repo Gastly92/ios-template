@@ -478,6 +478,17 @@ count by their steps.
   are the four above; a failed UI session
   still lets its siblings run; a
   recording runs only `unit`.
+- **No tests for `rest`, on real Xcode**
+  (run 51037244310): for one run the
+  template named both of its UI classes
+  in `ui-tests`, as hold-the-exif does.
+  `Test (unit)` logged "the rest session
+  is skipped", `Test (rest)` showed as
+  skipped, `Test (ui)` and `Test
+  (localization)` passed, the merge took
+  the three results and coverage stayed
+  697 of 697. The setting was reverted
+  after.
 - **Measure in apps, after the release:**
   for each job whose `Test (unit)`
   failed, the UI steps show as skipped

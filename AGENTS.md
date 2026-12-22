@@ -8,9 +8,12 @@ tools mean: use your own equivalent.
 For any pull request work, follow
 [REVIEWING.md](REVIEWING.md):
 @REVIEWING.md
-It is an identical copy of the master in
-`Gastly92/agent-city`. Change it there
-first, then copy it to every repo.
+When authoring a pull request, follow
+[WORKFLOW.md](WORKFLOW.md):
+@WORKFLOW.md
+Both are identical copies of the masters
+in `Gastly92/agent-city`. Change them
+there first, then copy them to every repo.
 
 <!-- template -->
 This repo is ios-template: the starting

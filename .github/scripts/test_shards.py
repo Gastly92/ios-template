@@ -538,11 +538,16 @@ class Steps(unittest.TestCase):
 
     def test_stalls_are_uploaded(self):
         """In both modes, whatever the
-        job's result."""
+        job's result, under a name of
+        the attempt's own: a re-run with
+        no stall uploads nothing, so it
+        can't replace an older one."""
+        attempt = "${{github.run_attempt}}"
         for steps, name in (
-                (SERIAL, "stalls"),
+                (SERIAL, "stalls-"),
                 (MATRIX, "stalls-"
-                 "${{ matrix.shard }}")):
+                 "${{matrix.shard}}-")):
+            name += attempt
             step = next(
                 step for step in steps
                 if step.get("name")
@@ -550,7 +555,10 @@ class Steps(unittest.TestCase):
             self.assertEqual(
                 step["if"], "always()")
             self.assertEqual(
-                step["with"]["name"], name)
+                "".join(step["with"]["name"]
+                        .split()), name)
+            self.assertNotIn(
+                "overwrite", step["with"])
             self.assertEqual(
                 step["with"]["path"],
                 "build/stalls")

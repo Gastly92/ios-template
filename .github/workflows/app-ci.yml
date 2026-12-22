@@ -716,16 +716,21 @@ jobs:
     # A shard run once more after a stall
     # (run-tests.sh): the first try's log
     # and results, which the second
-    # overwrites, to find the cause.
+    # overwrites, to find the cause. Named
+    # by attempt: a re-run of the job has
+    # the same run, and one with no stall
+    # uploads nothing, so it would leave
+    # an older attempt's under its name.
     - name: Upload stalled tries
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: stalls-${{ matrix.shard }}
+        name: >-
+          stalls-${{ matrix.shard }}-${{
+          github.run_attempt }}
         path: build/stalls
         if-no-files-found: ignore
         retention-days: 7
-        overwrite: true
 
     # For the coverage gate, which merges
     # all shards.
@@ -1008,16 +1013,20 @@ jobs:
     # A shard run once more after a stall
     # (run-tests.sh): the first try's log
     # and results, which the second
-    # overwrites, to find the cause.
+    # overwrites, to find the cause. Named
+    # by attempt: a re-run of the job has
+    # the same run, and one with no stall
+    # uploads nothing, so it would leave
+    # an older attempt's under its name.
     - name: Upload stalled tries
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: stalls
+        name: >-
+          stalls-${{ github.run_attempt }}
         path: build/stalls
         if-no-files-found: ignore
         retention-days: 7
-        overwrite: true
 
   # On main, when the runner has a newer iOS
   # than the snapshots: opens a PR moving

@@ -733,10 +733,14 @@ count by their steps.
   try's `build/test.log` and result
   bundle to `build/stalls/<shard>.*`,
   and `Upload stalled tries` saves them
-  as the `stalls` artifact (with
-  `parallel`, `stalls-<shard>`) for 7
-  days, whatever the job's result. No
-  artifact means no shard was run again.
+  as the `stalls-<attempt>` artifact
+  (with `parallel`,
+  `stalls-<shard>-<attempt>`) for 7
+  days, whatever the job's result. The
+  attempt is GitHub's, 1 unless the job
+  was re-run, so each keeps its own. No
+  artifact for an attempt means it ran
+  no shard again.
   On Dec 22, three of six Mac runs of
   #66 ran a shard again, and one took 26
   minutes for it.

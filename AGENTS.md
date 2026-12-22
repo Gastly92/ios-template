@@ -519,7 +519,7 @@ Silence and green CI are not consent.
   dropped out
   before any test ran; it adds a warning
   and a summary line, keeps the first
-  try's log and results in the `stalls`
+  try's log and results in a `stalls`
   artifact, and ends the app that try
   may have left running. One UI test taps
   first on purpose, so the stall path

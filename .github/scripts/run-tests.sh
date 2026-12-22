@@ -434,6 +434,26 @@ keep() {
     mv build/test.xcresult "$kept.xcresult"
   fi
 }
+# A stalled launch can leave the app
+# running with no test attached, and the
+# next try's launch then fails on it
+# ("Failed to get background assertion for
+# target app with pid", a pid from the
+# first try: ios-template run 51152331497).
+# So end the app before running again; at
+# most 30 s, and no matter if it isn't
+# running.
+quit() {
+  local plist id
+  plist=$(find build/test/Build/Products \
+    -path "*/$app.app/Info.plist" | head -1)
+  if [ -z "$plist" ]; then return 0; fi
+  id=$(plutil -extract CFBundleIdentifier \
+    raw "$plist") || return 0
+  perl -e 'alarm 30; exec @ARGV' \
+    xcrun simctl terminate "$device" "$id" \
+    || true
+}
 if [ "$status" -ne 0 ]; then
   if grep -qF -e "$stuck" -e "$crashed" \
     "$log" \
@@ -444,6 +464,7 @@ if [ "$status" -ne 0 ]; then
     echo "UI test runner restarted" \
       "($shard)" >> "$summary"
     keep
+    quit
     run
   elif "$(dirname "$0")/launch-stall.py" \
     "$log" "$ui"; then
@@ -456,6 +477,7 @@ if [ "$status" -ne 0 ]; then
     echo "App launch stalled ($shard)" \
       >> "$summary"
     keep
+    quit
     run
   elif grep -qF "$gone" "$log" \
     && ! grep -qF "$started" "$log"; then

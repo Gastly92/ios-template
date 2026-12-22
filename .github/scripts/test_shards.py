@@ -89,6 +89,9 @@ case "$*" in
 esac
 """
 
+# The built app's bundle ID.
+PLUTIL = "#!/bin/sh\necho com.x.sample\n"
+
 PLAN = """name: Sample
 targets:
   Sample:
@@ -167,6 +170,10 @@ class Run:
         plan = self.work / "project.yml"
         plan.write_text(PLAN)
         (products / "a.xctestrun").touch()
+        built = products / "Debug-sim" \
+            / "Sample.app"
+        built.mkdir(parents=True)
+        (built / "Info.plist").touch()
         # The UI tests' source: the check,
         # ui-tests' classes and the rest.
         source = self.work / "SampleUITests"
@@ -181,7 +188,8 @@ class Run:
             HERE.parent)
         for name, text in (
                 ("xcodebuild", XCODEBUILD),
-                ("xcrun", XCRUN)):
+                ("xcrun", XCRUN),
+                ("plutil", PLUTIL)):
             (tools / name).write_text(text)
             (tools / name).chmod(0o755)
         self.summary = root / "summary"
@@ -272,6 +280,14 @@ class Run:
             for arg in line.split()
             if arg.endswith(".xcresult")
             and arg != "merged.xcresult"]
+
+    def quits(self):
+        """The apps ended at the shell."""
+        log = self.calls / "xcrun"
+        return [
+            line for line
+            in log.read_text().splitlines()
+            if "terminate" in line]
 
     def later(self, name):
         """Whether a step after the merge
@@ -460,6 +476,11 @@ class Order(unittest.TestCase):
         self.assertIn(
             "UI test runner restarted",
             job.summary.read_text())
+        # The app the first try may have
+        # left running is ended.
+        self.assertEqual(job.quits(), [
+            "simctl terminate A1"
+            " com.x.sample"])
 
     def test_no_stall_keeps_nothing(self):
         job = self.run_job(fail=CHECK)
@@ -467,6 +488,7 @@ class Order(unittest.TestCase):
         self.assertFalse(
             (job.work / "build" / "stalls")
             .exists())
+        self.assertEqual(job.quits(), [])
 
     def test_recording(self):
         """A recording draws the images in

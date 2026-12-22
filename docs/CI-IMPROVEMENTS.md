@@ -30,7 +30,9 @@ differently, with the reason.
   in v2.8.0.
 - **Built, not released:** the first
   step of item 7 (a stalled try's log
-  and results are kept as an artifact)
+  and results are kept as an artifact,
+  and the app it left is ended before
+  the second try)
   and item 9 (the cache key leaves out
   the version). Both are in `app-ci.yml`
   and `run-tests.sh`, so the next
@@ -737,8 +739,26 @@ count by their steps.
   artifact means no shard was run again.
   On Dec 22, three of six Mac runs of
   #66 ran a shard again, and one took 26
-  minutes for it. Next: read a few
-  artifacts, then try the suspect below.
+  minutes for it.
+- **First artifact, first finding**
+  (#68, run 51152331497): `localization`
+  stalled ("does not have a process ID",
+  200 s), ran once more and failed in 22
+  s: "Failed to get background assertion
+  for target app with pid 17266". That
+  pid lies between the first try's
+  xcodebuild (16630) and the second's
+  (21237), so it is the app the first
+  try launched and never got hold of,
+  still running. So before running a
+  shard once more, `run-tests.sh` now
+  ends the app at the shell (`xcrun
+  simctl terminate`, 30 s at most). One
+  run is the evidence so far: read the
+  next artifacts to see whether second
+  tries still fail this way. Ending the
+  app after every shard, the suspect
+  below, is not built.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

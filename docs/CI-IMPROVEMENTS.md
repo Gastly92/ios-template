@@ -499,6 +499,63 @@ Mac jobs: items 1 to 3, 5, 6, 8 and 10, and
 pushing once per round. The five
 cancellations fell on weekday afternoons UTC.
 
+## The tag after an upload
+
+Found after the ranking, on Dec 21. Not
+ranked: it costs no Mac time, but it turns
+a good upload red.
+
+- **Change:** in `app-upload.yml`, `Tag the
+  build` makes the tag with GitHub's API
+  (`gh api repos/$GITHUB_REPOSITORY/git/refs`
+  with `ref=refs/tags/$tag` and
+  `sha=$GITHUB_SHA`, `GH_TOKEN` set to the
+  job's token) instead of `git tag` and `git
+  push`. When the tag still can't be made,
+  the step warns and the summary says the
+  build was uploaded untagged, with the tag's
+  name and commit, and the job passes.
+- **Evidence:** program-flies run 50918545513
+  (v2.8.0) uploaded build 12 ("Upload
+  succeeded"), then failed in `Tag the
+  build`: `refusing to allow a GitHub App to
+  create or update workflow
+  .github/workflows/ios-build.yml without
+  workflows permission`. Its commit was the
+  first upload after a Dependabot PR changed
+  the workflow files; builds 7 to 11, with no
+  workflow change since their previous tag,
+  tagged fine. The job's token can't be given
+  `workflows`: it isn't one of the
+  permissions a workflow can ask for.
+- **Apps:** only the pin moves. The step
+  lives in `app-upload.yml`, and creating a
+  ref needs `contents: write`, which each
+  app's `testflight.yml` already grants its
+  `upload` job. No app secret, permission or
+  file changes.
+- **Effort:** low: one step, the summary and
+  `test_upload.py`.
+- **Risk:** not yet shown that the API takes
+  a tag that `git push` refuses. Prove it in
+  the template before a release: tag a commit
+  that changes a workflow file since the last
+  tag, with the job's token. If the API
+  refuses too, try the push from a full
+  checkout (`fetch-depth: 0`), which is also
+  only a pin bump. The last resort is the
+  snapshot app's token with its `Workflows`
+  permission; that one is more than a bump,
+  as each app's `testflight.yml` would have
+  to pass the app's two secrets.
+- **Why the job passes untagged:** a red run
+  invites "Re-run failed jobs", which would
+  archive and upload again under the same
+  build number (the run number doesn't change
+  on a re-run), and App Store Connect refuses
+  a build number twice. The tag is
+  bookkeeping; the upload is the result.
+
 ## Smaller notes
 
 - The apps are on v2.4.2; v2.6.0 adds the

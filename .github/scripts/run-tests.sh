@@ -186,9 +186,10 @@ fi
 # the step output `ui`, which the
 # workflow's UI steps need. It also
 # writes `rest`: false only when the UI
-# tests' source shows rest has no test
-# (every class is LocalizationTests or
-# in UI_TESTS: rest-tests.py), as a
+# tests' sources show rest has no test
+# (every type that may hold one is
+# LocalizationTests or in UI_TESTS, and
+# nothing was unread: rest-tests.py), as a
 # session with none still starts the UI
 # test runner; the workflow then skips
 # rest and merges the others' results.
@@ -537,7 +538,7 @@ if [ "$shard" = unit ] \
   if [ "$status" -eq 0 ]; then
     # Unread counts as tests to run.
     left=$("$(dirname "$0")/rest-tests.py" \
-      "$ui" ${heavy[@]+"${heavy[@]}"}) \
+      "$app" ${heavy[@]+"${heavy[@]}"}) \
       || left="?"
     rest=true
     if [ -z "$left" ]; then

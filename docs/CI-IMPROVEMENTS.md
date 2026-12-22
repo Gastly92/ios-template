@@ -326,15 +326,20 @@ skip too, which the trial measures.
   and `localization`. An app with every
   UI test class in `ui-tests` (or none but
   `LocalizationTests`) has no test for
-  `rest`: `rest-tests.py` reads the UI
-  tests' source after the unit session,
-  and only when it finds no class for
-  `rest` is that session skipped and left
-  out of the merge. In doubt it counts a
-  class (a subclass that may inherit
-  tests, Swift Testing, a file it can't
-  read), so the session runs; a `rest`
-  that ran must leave its result or the
+  `rest`: `rest-tests.py` reads the
+  sources `project.yml` lists for the UI
+  tests (and its local packages) after
+  the unit session, and only when it
+  finds no type for `rest` is that
+  session skipped and left out of the
+  merge. Every doubt counts as a class,
+  so the session runs: each type in a
+  file with anything like a test method,
+  a subclass that may inherit tests,
+  Swift Testing, and any source or
+  `project.yml` entry it can't read. A
+  `rest` that ran must leave its result
+  or the
   merge fails. `parallel` mode is
   as before: each shard has its own Mac
   there, and a unit job would be one

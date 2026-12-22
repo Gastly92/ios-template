@@ -78,6 +78,17 @@ case "$*" in
 esac
 """
 
+PLAN = """name: Sample
+targets:
+  Sample:
+    type: application
+  SampleUITests:
+    type: bundle.ui-testing
+    sources:
+      - SampleUITests
+    dependencies:
+      - target: Sample
+"""
 SOURCE = """import XCTest
 
 final class Name: XCTestCase {
@@ -142,7 +153,7 @@ class Run:
                        products, ci):
             folder.mkdir(parents=True)
         plan = self.work / "project.yml"
-        plan.write_text("name: Sample\n")
+        plan.write_text(PLAN)
         (products / "a.xctestrun").touch()
         # The UI tests' source: the check,
         # ui-tests' classes and the rest.
@@ -471,21 +482,35 @@ class Steps(unittest.TestCase):
 
 class Rest(unittest.TestCase):
     """rest-tests.py: which classes the
-    rest session would run."""
+    rest session would run. An empty
+    answer skips the session, so every
+    doubt must leave a name."""
 
-    def left(self, files, *heavy):
+    def left(self, files, *heavy,
+             plan=PLAN):
         with tempfile.TemporaryDirectory() \
-                as folder:
+                as root:
+            root = pathlib.Path(root)
+            (root / "project.yml") \
+                .write_text(plan)
             for name, text in files.items():
-                path = pathlib.Path(
-                    folder, name)
+                path = root / name
+                path.parent.mkdir(
+                    parents=True,
+                    exist_ok=True)
                 path.write_text(text)
-            return finder.rest(folder, heavy)
+            return finder.rest(
+                "Sample", heavy, root)
 
     def files(self, *names):
-        return {f"{name}.swift":
-                SOURCE.replace("Name", name)
-                for name in names}
+        return {
+            f"SampleUITests/{name}.swift":
+            SOURCE.replace("Name", name)
+            for name in names}
+
+    def one(self, text, name="A.swift"):
+        return {f"SampleUITests/{name}":
+                text}
 
     def test_classes_left(self):
         """As the template's UI tests are
@@ -502,7 +527,7 @@ class Rest(unittest.TestCase):
             "ItemsTests"), [])
 
     def test_helpers_are_not_tests(self):
-        files = {"App.swift": """
+        files = self.one("""
 extension XCUIApplication {
   func testID(_ name: String) -> String {
     name
@@ -510,17 +535,92 @@ extension XCUIApplication {
   func start() {}
 }
 struct Robot {}
-"""}
+final class Box: Sendable {}
+""")
         self.assertEqual(
-            self.left(files), [])
+            self.left(files), ["Box"])
+        self.assertEqual(
+            self.left(files, "Box"), [])
+
+    def test_test_on_several_lines(self):
+        """From review: a test whose
+        parentheses span lines, in a
+        direct XCTestCase subclass."""
+        files = self.files(
+            "FlowTests", "LocalizationTests")
+        files.update(self.one("""
+final class RestTests: XCTestCase {
+  func testRegression(
+  ) { XCTFail() }
+}
+""", "RestTests.swift"))
+        self.assertEqual(
+            self.left(files, "FlowTests"),
+            ["RestTests"])
+
+    def test_unusual_test_syntax(self):
+        cases = [
+            "func testA /* why */ () {}",
+            "func testA( /* none */ ) {}",
+            "func\n  testA() {}",
+            "func `testA`() {}",
+            "func testA<T>() {}",
+            "@MainActor func testA()\n"
+            "  async throws {}",
+            "func testA(",
+        ]
+        for case in cases:
+            text = "final class RestTests:" \
+                f" XCTestCase {{\n{case}\n}}"
+            with self.subTest(case):
+                self.assertEqual(
+                    self.left(self.one(text)),
+                    ["RestTests"])
+
+    def test_unusual_type_syntax(self):
+        """Whatever type a file names may
+        be the one with its test."""
+        heads = [
+            "public final class RestTests"
+            "\n  : XCTestCase",
+            "@MainActor\nclass RestTests:"
+            " XCTestCase",
+            "class RestTests<T>: XCTestCase",
+            "class RestTests: Base",
+            "extension RestTests",
+            "actor RestTests",
+        ]
+        for head in heads:
+            text = f"{head} {{\n" \
+                "  func testA() {}\n}"
+            with self.subTest(head):
+                self.assertEqual(
+                    self.left(self.one(text)),
+                    ["RestTests"])
+
+    def test_nested_types_count(self):
+        """No guess at which type holds
+        the test: all the file's do."""
+        files = self.one("""
+final class RestTests: XCTestCase {
+  struct Fixture {}
+  func testA() {}
+}
+""")
+        self.assertEqual(
+            self.left(files),
+            ["Fixture", "RestTests"])
+        self.assertEqual(
+            self.left(files, "Fixture"),
+            ["RestTests"])
 
     def test_tests_in_an_extension(self):
-        files = {"More.swift": """
+        files = self.one("""
 extension FlowTests {
   @MainActor func testMore() throws {
   }
 }
-"""}
+""")
         self.assertEqual(
             self.left(files), ["FlowTests"])
         self.assertEqual(
@@ -530,13 +630,14 @@ extension FlowTests {
     def test_subclass_may_inherit(self):
         """Naming the base in ui-tests
         leaves its subclass in rest."""
-        files = {"Base.swift": """
+        files = self.one("""
 class Base: XCTestCase {
   func testShared() {}
 }
-final class Sub: Base {
-}
-"""}
+""")
+        files.update(self.one(
+            "final class Sub: Base {\n}",
+            "Sub.swift"))
         self.assertEqual(
             self.left(files, "Base"),
             ["Sub"])
@@ -551,9 +652,8 @@ final class Sub: Base {
         for name, text in cases.items():
             with self.subTest(name):
                 self.assertEqual(self.left(
-                    {name: text}), ["?"])
-        self.assertEqual(finder.rest(
-            "/nowhere", []), ["?"])
+                    self.one(text, name)),
+                    ["?"])
 
     def test_misspelled_ui_test(self):
         """A name in ui-tests that matches
@@ -565,6 +665,87 @@ final class Sub: Base {
             files, "SettingTests",
             "ItemsTests"), ["SettingsTests"])
 
+    def test_sources_elsewhere(self):
+        """A file or folder the target
+        lists outside its own folder, and
+        a local package's Sources."""
+        plan = PLAN.replace(
+            "      - SampleUITests\n",
+            "      - SampleUITests\n"
+            "      # The screens.\n"
+            "      - path:\n"
+            "          Sample/Screen.swift\n"
+            "      - Shared\n").replace(
+            "      - target: Sample\n",
+            "      - target: Sample\n"
+            "      - package: Screens\n"
+            "        product: ScreenTests\n"
+        ) + "packages:\n  Screens:\n" \
+            "    path: .ci/Screens\n"
+        files = self.files(
+            "LocalizationTests")
+        files["Sample/Screen.swift"] = \
+            "enum ScreenID {}"
+        files["Shared/Helper.swift"] = \
+            "struct Helper {}"
+        package = ".ci/Screens/Sources"
+        package += "/A.swift"
+        files[package] = "struct Check {}"
+        self.assertEqual(
+            self.left(files, plan=plan), [])
+        for path in ("Shared/More.swift",
+                     ".ci/Screens/Sources"
+                     "/B/More.swift"):
+            more = dict(files)
+            more[path] = SOURCE.replace(
+                "Name", "MoreTests")
+            with self.subTest(path):
+                self.assertEqual(self.left(
+                    more, plan=plan),
+                    ["MoreTests"])
+        # A listed source that isn't there.
+        del files[package]
+        self.assertEqual(
+            self.left(files, plan=plan),
+            ["?"])
+
+    def test_unread_project(self):
+        """Anything in project.yml this
+        doesn't read is a doubt."""
+        files = self.files(
+            "LocalizationTests")
+        source = "      - SampleUITests\n"
+        needs = "      - target: Sample\n"
+        plans = {
+            "options": PLAN.replace(
+                source, "      - path:"
+                " SampleUITests\n"
+                "        excludes: [A]\n"),
+            "flow list": PLAN.replace(
+                "    sources:\n" + source,
+                "    sources: [SampleUITests"
+                "]\n"),
+            "no sources": PLAN.replace(
+                "    sources:\n" + source,
+                ""),
+            "framework": PLAN.replace(
+                needs, needs
+                + "      - framework: A\n"),
+            "remote package": PLAN.replace(
+                needs, needs
+                + "      - package: Far\n"
+            ) + "packages:\n  Far:\n"
+                "    url: https://x/far\n",
+            "no target": "name: Sample\n",
+        }
+        for name, plan in plans.items():
+            with self.subTest(name):
+                self.assertEqual(self.left(
+                    files, plan=plan), ["?"])
+        self.assertEqual(
+            self.left(files), [])
+        self.assertEqual(finder.rest(
+            "Sample", [], "/nowhere"), ["?"])
 
 if __name__ == "__main__":
     unittest.main()

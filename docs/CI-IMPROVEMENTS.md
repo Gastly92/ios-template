@@ -6,13 +6,83 @@ from the runs themselves, not only the YAML.
 It ranks 10 changes to the template by what
 they save, within the limit of one Mac per
 run, plus one guideline for agents that ships
-alongside them. Nothing here is built yet:
-this doc is for agreeing the order.
+alongside them. It is also the list of ideas
+explored so far, built or not, for the next
+agent to pick up: start with where things
+stand, below.
 
 Reviewers: argue the order. Each item says
 why it sits where it does; propose a
 different priority where you see it
 differently, with the reason.
+
+## Where things stand (Dec 22, 2026)
+
+- **Built and released:** item 1 (v2.7.0,
+  #60) and item 3 (v2.9.0, #63). The
+  shared Snapshots check, `app-status.yml`,
+  came in v2.8.0.
+- **Not built:** items 2 and 4 to 10, the
+  push-once guideline, the tag after an
+  upload, and caching the SwiftLint image
+  (item 5).
+- **App pins:** one-hundo v2.7.0 and
+  program-flies v2.9.0 (read from their
+  workflows today); one-very-last-story
+  v2.7.0, novarena v2.6.0, less-money and
+  hold-the-exif v2.4.2 (as of Dec 21).
+- **Rollout:** program-flies wired up v2.9.0
+  in its PR #20 (item 3). The other five
+  apps each need the same one-time PR,
+  planned one app at a time with before
+  and after numbers. That per-app work is
+  why the next section exists.
+- **Parked:** the UX prototyper, at the
+  end.
+
+## Ship it once: shared, not copied
+
+The rule for every item here and every
+later change: build it so that a release
+reaches every app through its pins, with
+no PR in each app beyond Dependabot's bump.
+
+- **Shared already:** the reusable
+  workflows (`app-ci.yml`, `app-upload.yml`,
+  `app-pages.yml`, `app-schema.yml`,
+  `app-status.yml`), the scripts and the
+  checkers (`.ci`, fetched at the pinned
+  release), and the `Screens` package.
+  Change these and a release delivers it.
+- **Still copied into each app:** the
+  caller workflows (`ios-build.yml`,
+  `record-snapshots.yml`, `testflight.yml`,
+  `pages.yml`, `snapshot-status.yml`,
+  `schema-build.yml`, `translations.yml`),
+  `project.yml`, `.swiftlint.yml`,
+  `.github/setup-ci.sh`, `AGENTS.md`, and
+  the Swift helpers in `Sample/`,
+  `SampleTests/` and `SampleUITests/`
+  (`ScreenHost`, `AppLaunch`, view and UI
+  test helpers). A change to any of these
+  needs a PR in every app. v2.8.0's
+  `snapshot-status.yml` swap and v2.9.0's
+  package wiring were both that kind.
+- **How:** put the logic behind a shared
+  workflow, script, action or package, and
+  keep the copied file a thin caller whose
+  inputs are the app's settings. When a
+  change must touch a copied file, make it
+  the last one: move what changes into the
+  shared piece in the same release, so the
+  next change to it needs no app PR.
+  Callers that read only `inputs` and pass
+  them on (like `snapshot-status.yml` now)
+  are the model.
+- **Before opening app PRs:** check whether
+  the change could ship shared instead, and
+  say why not in the template PR if it
+  can't.
 
 ## The constraint
 
@@ -112,10 +182,19 @@ buckets later:
 
 - **Status:** released in v2.7.0 (one-hundo,
   one-very-last-story and program-flies pin
-  v2.7.0 or later); no docs-only merge has
-  reached `main` in those apps yet. The
-  results are filled in below from real
-  runs once one has.
+  v2.7.0 or later). First result, in the
+  template itself: after docs-only PR #64
+  merged on Dec 22, `main`'s run 50971327285
+  skipped every macOS job (0 Mac minutes)
+  and took about a minute, `CI Gate` green.
+  First app results, program-flies on
+  v2.9.0, Dec 22: three docs-only merges
+  (#15, #16, #18; runs 50961884703,
+  50963562366, 50969386869) each skipped
+  all five macOS jobs, 0 Mac minutes, 1 to
+  1.5 minutes of wall time, `CI Gate`
+  green. Against the baseline below, each
+  saved a 15 to 25 minute Mac job.
 - **Change:** `reuse.py main` looks for the
   PR run that tested the files. A docs-only
   PR never ran the suite, so `main` ran all
@@ -242,8 +321,20 @@ skip too, which the trial measures.
 
 ### 3. Screen jumps, piloted in one app
 
-- **Status:** in the template, not
-  released yet. The jumps and the
+- **Status:** released in v2.9.0 (Dec 21),
+  adopted by program-flies in its PR #20
+  (Dec 22). Its `Test (localization)` step
+  took 21 min 48 s on a passing re-run
+  (run 50826138379, attempt 2;
+  `testEveryScreen` 619 s), and two first
+  attempts ran into the 25-minute step
+  limit (50826138379 attempt 1,
+  50921801380). With jumps: 5 min 15 s
+  (run 50933141271; `testEveryScreen` 283
+  s). one-hundo, one-very-last-story,
+  novarena, less-money and hold-the-exif
+  still need their wiring PR, with #20 as
+  the pattern. The jumps and the
   localization check are a package,
   `.github/packages/Screens`, that apps
   get with the template's `.github` at the
@@ -258,9 +349,10 @@ skip too, which the trial measures.
   use `App.show` and the shared
   `LocalizationCheck`, and delete its own
   copies (one-hundo and novarena have
-  their own jumps). Until then
-  program-flies' localization step keeps
-  timing out.
+  their own jumps). Apps that skip it keep
+  launching once per screen, and their
+  localization step grows with each new
+  screen.
 - **Baseline:** `LocalizationTests` time in
   each app's latest passing `Build & Test`
   (Dec 20-21), screens at that commit:
@@ -320,11 +412,11 @@ skip too, which the trial measures.
   one-hundo resets per jump and launches
   afresh when a jump fails.
 - **Why here:** 3 to 5 Mac minutes a run in
-  four apps and fewer stalls. Start with a
-  pilot in one app (hold-the-exif, whose
-  localization check is the slowest per
-  screen) before the template change reaches
-  the others.
+  four apps and fewer stalls. The pilot
+  ended up in program-flies, whose
+  localization step was timing out, and it
+  shipped as a shared package so later
+  fixes need no app PR.
 
 ### 4. Posters drawn with Core Graphics
 
@@ -363,7 +455,24 @@ skip too, which the trial measures.
   SwiftLint job timed out fetching the
   template, and on Dec 20 a less-money Mac
   job failed in its first minute because its
-  checkout couldn't reach github.com.
+  checkout couldn't reach github.com. On
+  Dec 21 one-hundo's `main` (run
+  50833113142, after Dependabot's #142)
+  failed in SwiftLint: pulling
+  `ghcr.io/realm/swiftlint:0.65.1` timed
+  out ("dial tcp ... i/o timeout") within
+  30 s, though the same commit passed on
+  the PR.
+- **Also: cache the SwiftLint image.**
+  `swiftlint.sh` pulls the image pinned in
+  `.github/swiftlint/Dockerfile` from
+  ghcr.io on every run. Save it with
+  `docker save` to an Actions cache keyed
+  on that pin, and `docker load` it before
+  linting, so ghcr.io is reached only when
+  the pin changes. This fits in the same
+  shared Linux job, so it ships with a
+  release and no app change.
 - **Effort:** low to medium.
 - **Risk:** the Mac job starts about 40 s
   later on every run. Job names change; the
@@ -499,11 +608,22 @@ Mac jobs: items 1 to 3, 5, 6, 8 and 10, and
 pushing once per round. The five
 cancellations fell on weekday afternoons UTC.
 
+A sixth wait, on Dec 21: one-hundo run
+50833113142's `Build for testing` got no
+Mac for 37 minutes and was cancelled with
+no step run, after its SwiftLint job had
+already failed (item 5). With item 5's
+order (the Mac job starts only after the
+checks pass) it would not have queued at
+all.
+
 ## The tag after an upload
 
 Found after the ranking, on Dec 21. Not
 ranked: it costs no Mac time, but it turns
-a good upload red.
+a good upload red. Not built: #64 wrote
+it down here, and `Tag the build` still
+uses `git push`.
 
 - **Change:** in `app-upload.yml`, `Tag the
   build` makes the tag with GitHub's API
@@ -558,9 +678,24 @@ a good upload red.
 
 ## Smaller notes
 
-- The apps are on v2.4.2; v2.6.0 adds the
-  docs-only push reuse (#57) and the
-  repository setup check (#56).
+- App pins are under where things stand,
+  at the top. v2.6.0 added the docs-only
+  push reuse (#57) and the repository
+  setup check (#56), v2.7.0 item 1,
+  v2.8.0 the shared Snapshots check;
+  v2.9.0 item 3.
+- Pages: on Dec 16 one-hundo's deploy
+  (run 49854175584) failed twice because
+  `actions/deploy-pages` listed the run's
+  artifacts and found none, a moment after
+  the upload finished; a manual re-run
+  deployed. Decided Dec 17: no retry or
+  script of our own; back the upstream
+  fix instead (actions/deploy-pages issues
+  #451 and #338, and PR #399, which deploys
+  by artifact id). If it lands, pass the
+  upload's `artifact_id` in
+  `app-pages.yml`.
 - Periphery warns on every run that Homebrew
   disables it on 2027-08-12. Plan its removal
   or replacement before then.
@@ -576,3 +711,37 @@ a good upload red.
   the apps use SwiftUI and SwiftData, and the
   Linux checks already cover what can run
   there.
+
+## Parked: UX prototyper
+
+Not started; CI comes first. On Dec 20 the
+owner asked for a reusable UX prototyper,
+"probably via HTML, for iterating on UX
+quickly without having to do a full CI and
+TestFlight deployment", then parked it:
+"Not yet, it should also offer a reusable
+flow other agents could utilize not just
+Claude. But CI improvements are higher
+priority".
+
+- **First sketch (Dec 20, for Claude
+  only):** an iOS-look HTML kit in the
+  template (system font, text styles, safe
+  areas, light and dark), fetched like
+  `.ci`; the agent writes a screen in HTML
+  and shares it as a page to look at and
+  change in seconds. The apps use system
+  colors and text styles, which the kit
+  would match.
+- **What the redesign needs:** a flow any
+  agent can follow (Codex, Dot or Claude):
+  the kit and its docs in the repo, pages
+  any agent can build and open, and no step
+  tied to one agent's tools. Ship it like
+  everything else here, shared through the
+  pinned release, not copied into apps.
+- **Open questions:** where prototypes
+  live and get published (the repo's Pages
+  site is public), and how a prototype
+  becomes a SwiftUI screen.
+

@@ -24,13 +24,18 @@ differently, with the reason.
   came in v2.8.0.
 - **Not built:** items 2 and 4 to 10, the
   push-once guideline, the tag after an
-  upload, and caching the SwiftLint image
-  (item 5).
-- **App pins:** one-hundo v2.7.0 and
-  program-flies v2.9.0 (read from their
-  workflows today); one-very-last-story
-  v2.7.0, novarena v2.6.0, less-money and
-  hold-the-exif v2.4.2 (as of Dec 21).
+  upload, caching the SwiftLint image
+  (item 5) and strict jump tests (item 3).
+- **App pins** (`ios-build.yml` on each
+  default branch): program-flies v2.9.0,
+  hold-the-exif v2.8.0 and one-hundo
+  v2.7.0, read Dec 22; novarena v2.9.0
+  (from review, Dec 22); one-very-last-story
+  v2.7.0 and less-money v2.4.2 (Dec 21). A
+  pin is not adoption: only program-flies
+  is known to use the `Screens` package
+  (hold-the-exif's `project.yml` doesn't
+  list it).
 - **Rollout:** program-flies wired up v2.9.0
   in its PR #20 (item 3). The other five
   apps each need the same one-time PR,
@@ -417,6 +422,30 @@ skip too, which the trial measures.
   localization step was timing out, and it
   shipped as a shared package so later
   fixes need no app PR.
+- **Follow-up: strict jumps for jump
+  tests.** `ScreenJumping.show` falls back
+  to a fresh launch when a jump fails and
+  only logs it. That's right for general UI
+  tests, but a test of the jump itself
+  then passes without jumping:
+  program-flies #20's
+  `testJumpStartsAfresh` shows `.note`,
+  closes its hint, shows `.note` again and
+  checks the hint is back, which a fresh
+  launch also does. Add a strict helper
+  (or policy) to `ScreenTests` that fails
+  when an app it already launched can't
+  jump, and never counts a fresh launch as
+  success. Test the in-process jump count
+  advancing (`note 0` to `note 1`), the
+  failure when a jump is blocked, and the
+  reset of transient UI state. Adopt it in
+  program-flies' `JumpTests` and in new
+  apps' jump tests. `LocalizationCheck`
+  already fails on a failed jump, so it
+  stays as is. The logic ships through the
+  package pin; apps change only the tests
+  that need it.
 
 ### 4. Posters drawn with Core Graphics
 

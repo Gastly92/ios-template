@@ -1,0 +1,791 @@
+"""Cases for the one-Mac test order: runs
+Build & Test's own test steps, as
+app-ci.yml has them, with run-tests.sh
+itself and a stand-in xcodebuild and
+xcrun, which note each call and fail the
+suites FAIL names. Shows that the unit
+session runs first, that the UI sessions
+run only after it passes, and that
+coverage merges every session.
+"""
+import importlib.util
+import os
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+import test_jobs
+
+HERE = pathlib.Path(__file__).parent
+util = importlib.util
+spec = util.spec_from_file_location(
+    "rest_tests", HERE / "rest-tests.py")
+finder = util.module_from_spec(spec)
+spec.loader.exec_module(finder)
+SERIAL = test_jobs.JOBS["serial"]["steps"]
+MATRIX = test_jobs.JOBS["test"]["steps"]
+
+# Logs its arguments, makes the result
+# bundle and fails when a suite in FAIL is
+# one it was asked to run.
+XCODEBUILD = r"""#!/usr/bin/env bash
+echo "$*" >> "$CALLS/xcodebuild"
+bundle=""
+for arg in "$@"; do
+  if [ "$bundle" = next ]; then
+    bundle=$arg
+  elif [ "$arg" = -resultBundlePath ]; then
+    bundle=next
+  fi
+done
+mkdir -p "$bundle"
+for suite in $FAIL; do
+  case " $* " in
+    *" -skip-testing:$suite "*) ;;
+    *" -only-testing:$suite "*)
+      echo "/x/T.swift:9: error:" \
+        "-[$suite.T testIt] : failed"
+      echo "Test Case '-[$suite.T" \
+        "testIt]' failed (0.1 seconds)."
+      echo "** TEST EXECUTE FAILED **"
+      exit 65 ;;
+  esac
+done
+echo "Test Case '-[Sample.T testIt]'" \
+  "passed (0.1 seconds)."
+echo "** TEST EXECUTE SUCCEEDED **"
+"""
+
+# One iPhone 17 on one iOS; any other call
+# (boot, shutdown, merge) is only noted.
+XCRUN = r"""#!/usr/bin/env bash
+echo "$*" >> "$CALLS/xcrun"
+id=com.apple.CoreSimulator.SimRuntime.iOS-27
+case "$*" in
+  "simctl list runtimes"*)
+    echo "{\"runtimes\": [{\"identifier\":
+      \"$id\", \"version\": \"27.0\"}]}" ;;
+  "simctl list devices"*)
+    echo "{\"devices\": {\"$id\": [{\"name\":
+      \"iPhone 17\", \"udid\": \"A1\"}]}}" ;;
+  "xcresulttool merge"*)
+    for arg in "$@"; do
+      case "$arg" in
+        build/*) [ -d "$arg" ] || exit 1 ;;
+      esac
+    done ;;
+esac
+"""
+
+PLAN = """name: Sample
+targets:
+  Sample:
+    type: application
+  SampleUITests:
+    type: bundle.ui-testing
+    sources:
+      - SampleUITests
+    dependencies:
+      - target: Sample
+"""
+SOURCE = """import XCTest
+
+final class Name: XCTestCase {
+  func testIt() {
+  }
+}
+"""
+STATUS = {"always", "cancelled", "failure"}
+EVENT = "pull_request"
+
+
+class Condition(test_jobs.Expression):
+    """A step's `if`, with a job that has
+    failed or not."""
+
+    failed = False
+
+    def call(self, name):
+        if name in ("success", "failure"):
+            while not self.take(")"):
+                self.tokens.pop(0)
+            return self.failed \
+                == (name == "failure")
+        return super().call(name)
+
+
+def passes(step, context, failed):
+    """Whether the step runs: as GitHub
+    does, only in a job that hasn't failed
+    unless its `if` asks about that."""
+    source = step.get("if", "true").strip()
+    if source.startswith("${{"):
+        source = source[3:-2]
+    asks = any(name + "(" in source
+               for name in STATUS)
+    if failed and not asks:
+        return False
+    condition = Condition(source, context)
+    condition.failed = failed
+    return test_jobs.truthy(
+        condition.value())
+
+
+class Run:
+    """Build & Test from its first test
+    step to the merge, in an empty app
+    with the build's test plan in place."""
+
+    def __init__(self, fail="", ui_tests="",
+                 record=False,
+                 classes=("ItemsTests",)):
+        self.root = \
+            tempfile.TemporaryDirectory()
+        root = pathlib.Path(self.root.name)
+        self.calls = root / "calls"
+        self.work = root / "app"
+        tools = root / "bin"
+        ci = self.work / ".ci"
+        products = self.work / "build" \
+            / "test" / "Build" / "Products"
+        for folder in (self.calls, tools,
+                       products, ci):
+            folder.mkdir(parents=True)
+        plan = self.work / "project.yml"
+        plan.write_text(PLAN)
+        (products / "a.xctestrun").touch()
+        # The UI tests' source: the check,
+        # ui-tests' classes and the rest.
+        source = self.work / "SampleUITests"
+        source.mkdir()
+        names = ["LocalizationTests",
+                 *ui_tests.split(), *classes]
+        for name in names:
+            file = source / f"{name}.swift"
+            file.write_text(SOURCE.replace(
+                "Name", name))
+        (ci / ".github").symlink_to(
+            HERE.parent)
+        for name, text in (
+                ("xcodebuild", XCODEBUILD),
+                ("xcrun", XCRUN)):
+            (tools / name).write_text(text)
+            (tools / name).chmod(0o755)
+        self.summary = root / "summary"
+        self.written = root / "output"
+        path = os.environ["PATH"]
+        self.env = dict(
+            os.environ, FAIL=fail,
+            CALLS=str(self.calls),
+            UI_TESTS=ui_tests,
+            RECORD_ALL=str(record).lower(),
+            GITHUB_STEP_SUMMARY=str(
+                self.summary),
+            GITHUB_OUTPUT=str(self.written),
+            PATH=f"{tools}:{path}")
+        self.context = {
+            "inputs": {"record": record,
+                       "ui-tests": ui_tests},
+            "env": {"MAIN_SHARD": "true",
+                    "HAS_APP": "false"},
+            "github": {"event_name": EVENT},
+            "steps": {"boot": {
+                "outcome": "success"}}}
+        self.failed = False
+        self.ran = []
+        names = [step.get("name")
+                 for step in SERIAL]
+        first = names.index("Test (unit)")
+        last = names.index(
+            "Merge the shards' results")
+        for step in SERIAL[first:last + 1]:
+            self.step(step)
+        self.rest = SERIAL[last + 1:]
+
+    def step(self, step):
+        outcome, outputs = "skipped", {}
+        if passes(step, self.context,
+                  self.failed):
+            self.ran.append(step["name"])
+            self.written.write_text("")
+            # The step's own `env`.
+            env = dict(self.env)
+            extra = step.get("env", {})
+            for name, value in extra.items():
+                env[name] = test_jobs.text(
+                    test_jobs.evaluate(
+                        value, self.context))
+            done = subprocess.run(
+                ["bash", "-e", "-c",
+                 step["run"]],
+                cwd=self.work, env=env,
+                capture_output=True,
+                text=True)
+            lines = self.written \
+                .read_text().split()
+            outputs = dict(
+                line.split("=", 1)
+                for line in lines)
+            outcome = "success"
+            if done.returncode:
+                outcome = "failure"
+                self.failed |= not step.get(
+                    "continue-on-error")
+        if "id" in step:
+            steps = self.context["steps"]
+            steps[step["id"]] = {
+                "outcome": outcome,
+                "outputs": outputs}
+
+    def sessions(self):
+        """What each xcodebuild session was
+        asked to test."""
+        log = self.calls / "xcodebuild"
+        choice = ("-only", "-skip")
+        return [
+            [arg for arg in line.split()
+             if arg.startswith(choice)]
+            for line
+            in log.read_text().splitlines()]
+
+    def merged(self):
+        """The results coverage merged."""
+        log = self.calls / "xcrun"
+        return [
+            arg for line
+            in log.read_text().splitlines()
+            if "xcresulttool merge" in line
+            for arg in line.split()
+            if arg.endswith(".xcresult")
+            and arg != "merged.xcresult"]
+
+    def later(self, name):
+        """Whether a step after the merge
+        would run."""
+        step = next(
+            step for step in self.rest
+            if step.get("name") == name)
+        return passes(step, self.context,
+                      self.failed)
+
+    def close(self):
+        self.root.cleanup()
+
+
+UNIT = ["-only-testing:SampleTests"]
+CHECK = "SampleUITests/LocalizationTests"
+REST = ["-only-testing:SampleUITests",
+        f"-skip-testing:{CHECK}"]
+SAVE = "Save snapshot images"
+
+
+class Order(unittest.TestCase):
+    def run_job(self, **options):
+        run = Run(**options)
+        self.addCleanup(run.close)
+        return run
+
+    def test_all_pass(self):
+        run = self.run_job()
+        self.assertEqual(run.ran, [
+            "Test (unit)", "Test (rest)",
+            "Test (localization)",
+            "Shut down the simulator",
+            "Merge the shards' results"])
+        self.assertEqual(run.sessions(), [
+            UNIT, REST,
+            [f"-only-testing:{CHECK}"]])
+        self.assertEqual(run.merged(), [
+            "build/unit.xcresult",
+            "build/rest.xcresult",
+            "build/localization.xcresult"])
+        self.assertFalse(run.failed)
+        self.assertTrue(
+            run.later("Coverage gate"))
+        self.assertTrue(run.later(SAVE))
+
+    def test_all_pass_with_ui_shard(self):
+        run = self.run_job(ui_tests="A B")
+        heavy = ["SampleUITests/A",
+                 "SampleUITests/B"]
+        self.assertEqual(run.sessions(), [
+            UNIT,
+            REST + [f"-skip-testing:{name}"
+                    for name in heavy],
+            [f"-only-testing:{name}"
+             for name in heavy],
+            [f"-only-testing:{CHECK}"]])
+        self.assertEqual(run.merged(), [
+            "build/unit.xcresult",
+            "build/rest.xcresult",
+            "build/ui.xcresult",
+            "build/localization.xcresult"])
+
+    def test_no_rest_tests(self):
+        """An app with every UI test class
+        in ui-tests: no empty session, and
+        coverage merges the others."""
+        run = self.run_job(
+            ui_tests="FlowTests", classes=())
+        self.assertEqual(run.ran, [
+            "Test (unit)", "Test (ui)",
+            "Test (localization)",
+            "Shut down the simulator",
+            "Merge the shards' results"])
+        flow = "SampleUITests/FlowTests"
+        self.assertEqual(run.sessions(), [
+            UNIT, [f"-only-testing:{flow}"],
+            [f"-only-testing:{CHECK}"]])
+        self.assertEqual(run.merged(), [
+            "build/unit.xcresult",
+            "build/ui.xcresult",
+            "build/localization.xcresult"])
+        self.assertFalse(run.failed)
+        self.assertIn(
+            "Tests (rest): none",
+            run.summary.read_text())
+        self.assertTrue(
+            run.later("Coverage gate"))
+
+    def test_only_the_check(self):
+        """No UI test class but
+        LocalizationTests."""
+        run = self.run_job(classes=())
+        self.assertEqual(run.sessions(), [
+            UNIT,
+            [f"-only-testing:{CHECK}"]])
+        self.assertEqual(run.merged(), [
+            "build/unit.xcresult",
+            "build/localization.xcresult"])
+
+    def test_rest_missing_fails_merge(self):
+        """A rest session that has tests
+        must leave its result: without
+        it the merge fails, so coverage
+        never passes on less."""
+        run = self.run_job()
+        tests = run.context["steps"]["tests"]
+        self.assertEqual(
+            tests["outputs"],
+            {"ui": "true", "rest": "true"})
+        self.assertFalse(run.failed)
+        bundle = run.work / "build" \
+            / "rest.xcresult"
+        bundle.rmdir()
+        merge = next(
+            step for step in SERIAL
+            if step.get("id") == "merge")
+        run.step(merge)
+        self.assertTrue(run.failed)
+        self.assertFalse(
+            run.later("Coverage gate"))
+
+    def test_unit_failure_skips_ui(self):
+        """The deliberate failure: a unit
+        test fails, so no UI session
+        starts and the images are saved."""
+        run = self.run_job(
+            fail="SampleTests", ui_tests="A")
+        self.assertEqual(run.ran, [
+            "Test (unit)",
+            "Shut down the simulator"])
+        self.assertEqual(
+            run.sessions(), [UNIT])
+        self.assertTrue(run.failed)
+        tests = run.context["steps"]["tests"]
+        self.assertEqual(tests, {
+            "outcome": "failure",
+            "outputs": {}})
+        self.assertIn(
+            "UI tests skipped",
+            run.summary.read_text())
+        self.assertEqual(run.merged(), [])
+        self.assertFalse(
+            run.later("Coverage gate"))
+        self.assertTrue(run.later(SAVE))
+        self.assertTrue(run.later(
+            "Upload snapshot diffs"))
+
+    def test_ui_failure_runs_siblings(self):
+        """A failed UI session still lets
+        the other UI sessions run."""
+        run = self.run_job(
+            fail="SampleUITests",
+            ui_tests="A")
+        self.assertEqual(run.ran, [
+            "Test (unit)", "Test (rest)",
+            "Test (ui)",
+            "Test (localization)",
+            "Shut down the simulator"])
+        self.assertTrue(run.failed)
+        self.assertEqual(run.merged(), [])
+
+    def test_recording(self):
+        """A recording draws the images in
+        the unit session and has no UI
+        tests."""
+        run = self.run_job(record=True)
+        self.assertEqual(run.ran, [
+            "Test (unit)",
+            "Shut down the simulator"])
+        self.assertEqual(
+            run.sessions(), [UNIT])
+        self.assertFalse(run.failed)
+        self.assertTrue(run.later(SAVE))
+
+
+class Steps(unittest.TestCase):
+    def sessions(self, steps):
+        return [
+            step for step in steps
+            if "run-tests.sh test"
+            in " ".join(
+                step.get("run", "").split())
+            .replace("\\ ", "")]
+
+    def test_unit_is_first_and_named(self):
+        """Saving the images reads the unit
+        session's outcome."""
+        first = self.sessions(SERIAL)[0]
+        self.assertEqual(
+            first["id"], "tests")
+        self.assertIn(
+            "test unit", first["run"])
+        self.assertNotIn("if", first)
+
+    def test_ui_sessions_need_output(self):
+        steps = self.sessions(SERIAL)[1:]
+        self.assertEqual(len(steps), 3)
+        self.assertIn(
+            "steps.tests.outputs.rest",
+            steps[0]["if"])
+        for step in steps:
+            name = step["name"]
+            with self.subTest(name):
+                self.assertIn(
+                    "steps.tests.outputs.ui"
+                    " == 'true'", step["if"])
+
+    def test_matrix_keeps_main(self):
+        """With `parallel`, each shard has
+        its own Mac: main still holds the
+        unit tests."""
+        step, = self.sessions(MATRIX)
+        self.assertIn(
+            "matrix.shard", step["run"])
+        shards = test_jobs.JOBS["test"][
+            "strategy"]["matrix"]["shard"]
+        self.assertIn('"main"', shards)
+        self.assertNotIn("unit", shards)
+
+
+class Rest(unittest.TestCase):
+    """rest-tests.py: which classes the
+    rest session would run. An empty
+    answer skips the session, so every
+    doubt must leave a name."""
+
+    def left(self, files, *heavy,
+             plan=PLAN):
+        with tempfile.TemporaryDirectory() \
+                as root:
+            root = pathlib.Path(root)
+            (root / "project.yml") \
+                .write_text(plan)
+            for name, text in files.items():
+                path = root / name
+                path.parent.mkdir(
+                    parents=True,
+                    exist_ok=True)
+                path.write_text(text)
+            return finder.rest(
+                "Sample", heavy, root)
+
+    def files(self, *names):
+        return {
+            f"SampleUITests/{name}.swift":
+            SOURCE.replace("Name", name)
+            for name in names}
+
+    def one(self, text, name="A.swift"):
+        return {f"SampleUITests/{name}":
+                text}
+
+    def test_classes_left(self):
+        """As the template's UI tests are
+        laid out (apps run these cases
+        without the template's app)."""
+        files = self.files(
+            "ItemsTests", "SettingsTests",
+            "LocalizationTests")
+        self.assertEqual(self.left(
+            files, "SettingsTests"),
+            ["ItemsTests"])
+        self.assertEqual(self.left(
+            files, "SettingsTests",
+            "ItemsTests"), [])
+
+    def test_helpers_are_not_tests(self):
+        files = self.one("""
+// Not a class: helpers for the tests.
+extension XCUIApplication {
+  func testID(_ name: String) -> String {
+    name
+  }
+  func start() {}
+  class func make() {}
+}
+struct Robot {}
+actor Line {}
+""")
+        self.assertEqual(
+            self.left(files), [])
+
+    def test_every_class_counts(self):
+        """Whatever its parents: no guess
+        at which may be a test case."""
+        for text in ("final class Box {}",
+                     "class Box: Codable {}",
+                     "class Box<T>: Base {}",
+                     "class `Box`: Case {}",
+                     "struct A { class Box"
+                     ": XCTestCase {} }"):
+            files = self.one(text)
+            with self.subTest(text):
+                self.assertEqual(self.left(
+                    files), ["Box"])
+                self.assertEqual(self.left(
+                    files, "Box"), [])
+
+    def test_test_on_several_lines(self):
+        """From review: a test whose
+        parentheses span lines, in a
+        direct XCTestCase subclass."""
+        files = self.files(
+            "FlowTests", "LocalizationTests")
+        files.update(self.one("""
+final class RestTests: XCTestCase {
+  func testRegression(
+  ) { XCTFail() }
+}
+""", "RestTests.swift"))
+        self.assertEqual(
+            self.left(files, "FlowTests"),
+            ["RestTests"])
+
+    def test_unusual_test_syntax(self):
+        """From review: no method syntax
+        is read, so none can hide a
+        test."""
+        cases = [
+            "func /* explanation */"
+            " testRegression() {}",
+            "func testA /* why */ () {}",
+            "func\n  testA() {}",
+            "func `testA`() {}",
+            "func testA<T>() {}",
+            "@MainActor func testA()\n"
+            "  async throws {}",
+            "func testA(",
+            "",
+        ]
+        for case in cases:
+            text = "final class RestTests:" \
+                f" XCTestCase {{\n{case}\n}}"
+            files = self.files(
+                "FlowTests",
+                "LocalizationTests")
+            files.update(self.one(text))
+            with self.subTest(case):
+                self.assertEqual(self.left(
+                    files, "FlowTests"),
+                    ["RestTests"])
+
+    def test_unusual_type_syntax(self):
+        heads = {
+            "public final class RestTests"
+            "\n  : XCTestCase": "RestTests",
+            "@MainActor\nclass RestTests:"
+            " XCTestCase": "RestTests",
+            "class\n  RestTests: Base":
+                "RestTests",
+            "class /* why */ RestTests"
+            ": XCTestCase": "?",
+            "class // why\n  RestTests"
+            ": XCTestCase": "RestTests",
+        }
+        for head, name in heads.items():
+            text = f"{head} {{\n" \
+                "  func testA() {}\n}"
+            with self.subTest(head):
+                self.assertEqual(
+                    self.left(self.one(text)),
+                    [name])
+
+    def test_comments(self):
+        """A comment is dropped only when
+        it surely is one; otherwise its
+        words count."""
+        gone = "// One class each.\n" \
+            "struct A {}"
+        self.assertEqual(
+            self.left(self.one(gone)), [])
+        kept = {
+            "/* The class here. */": "here",
+            'let a = "// class One"': "One",
+            'let a = """\n// class Two\n"""':
+                "Two",
+            'let a = "x" // class Three':
+                "Three",
+            "// a class.": None,
+        }
+        for text, name in kept.items():
+            if name is None:
+                text += "\n/* */"
+            with self.subTest(text):
+                self.assertEqual(
+                    self.left(self.one(text)),
+                    [name or "?"])
+
+    def test_tests_in_an_extension(self):
+        """An extension's tests belong to
+        its class, counted where it is
+        declared."""
+        files = self.files("FlowTests")
+        files.update(self.one("""
+extension FlowTests {
+  @MainActor func testMore() throws {
+  }
+}
+""", "More.swift"))
+        self.assertEqual(
+            self.left(files), ["FlowTests"])
+        self.assertEqual(
+            self.left(files, "FlowTests"),
+            [])
+
+    def test_subclass_may_inherit(self):
+        """Naming the base in ui-tests
+        leaves its subclass in rest."""
+        files = self.one("""
+class Base: XCTestCase {
+  func testShared() {}
+}
+""")
+        files.update(self.one(
+            "final class Sub: Base {\n}",
+            "Sub.swift"))
+        self.assertEqual(
+            self.left(files, "Base"),
+            ["Sub"])
+
+    def test_unreadable_counts(self):
+        cases = {
+            "Suite.swift":
+                "@Test func a() {}",
+            "Full.swift":
+                "@Testing.Test func a() {}",
+            "Import.swift": "import Testing",
+            "Old.m": "@implementation A",
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.left(
+                    self.one(text, name)),
+                    ["?"])
+
+    def test_misspelled_ui_test(self):
+        """A name in ui-tests that matches
+        no class leaves the class in
+        rest."""
+        files = self.files(
+            "ItemsTests", "SettingsTests")
+        self.assertEqual(self.left(
+            files, "SettingTests",
+            "ItemsTests"), ["SettingsTests"])
+
+    def test_sources_elsewhere(self):
+        """A file or folder the target
+        lists outside its own folder, and
+        a local package's Sources."""
+        plan = PLAN.replace(
+            "      - SampleUITests\n",
+            "      - SampleUITests\n"
+            "      # The screens.\n"
+            "      - path:\n"
+            "          Sample/Screen.swift\n"
+            "      - Shared\n").replace(
+            "      - target: Sample\n",
+            "      - target: Sample\n"
+            "      - package: Screens\n"
+            "        product: ScreenTests\n"
+        ) + "packages:\n  Screens:\n" \
+            "    path: .ci/Screens\n"
+        files = self.files(
+            "LocalizationTests")
+        files["Sample/Screen.swift"] = \
+            "enum ScreenID {}"
+        files["Shared/Helper.swift"] = \
+            "struct Helper {}"
+        package = ".ci/Screens/Sources"
+        package += "/A.swift"
+        files[package] = "struct Check {}"
+        self.assertEqual(
+            self.left(files, plan=plan), [])
+        for path in ("Shared/More.swift",
+                     ".ci/Screens/Sources"
+                     "/B/More.swift"):
+            more = dict(files)
+            more[path] = SOURCE.replace(
+                "Name", "MoreTests")
+            with self.subTest(path):
+                self.assertEqual(self.left(
+                    more, plan=plan),
+                    ["MoreTests"])
+        # A listed source that isn't there.
+        del files[package]
+        self.assertEqual(
+            self.left(files, plan=plan),
+            ["?"])
+
+    def test_unread_project(self):
+        """Anything in project.yml this
+        doesn't read is a doubt."""
+        files = self.files(
+            "LocalizationTests")
+        source = "      - SampleUITests\n"
+        needs = "      - target: Sample\n"
+        plans = {
+            "options": PLAN.replace(
+                source, "      - path:"
+                " SampleUITests\n"
+                "        excludes: [A]\n"),
+            "flow list": PLAN.replace(
+                "    sources:\n" + source,
+                "    sources: [SampleUITests"
+                "]\n"),
+            "no sources": PLAN.replace(
+                "    sources:\n" + source,
+                ""),
+            "framework": PLAN.replace(
+                needs, needs
+                + "      - framework: A\n"),
+            "remote package": PLAN.replace(
+                needs, needs
+                + "      - package: Far\n"
+            ) + "packages:\n  Far:\n"
+                "    url: https://x/far\n",
+            "no target": "name: Sample\n",
+        }
+        for name, plan in plans.items():
+            with self.subTest(name):
+                self.assertEqual(self.left(
+                    files, plan=plan), ["?"])
+        self.assertEqual(
+            self.left(files), [])
+        self.assertEqual(finder.rest(
+            "Sample", [], "/nowhere"), ["?"])
+
+if __name__ == "__main__":
+    unittest.main()

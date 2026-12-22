@@ -241,6 +241,17 @@ Silence and green CI are not consent.
   `main`, `localization` for
   `LocalizationTests` alone, and `ui` for
   the classes in `ui-tests`, if any.
+  On one Mac, `main` is two sessions:
+  `unit` (the unit test target: unit,
+  snapshot and App Store tests) first,
+  then `rest` (its UI tests). When `unit`
+  fails, no UI session runs (`rest`, `ui`,
+  `localization`: the run has failed, and
+  they are most of its time); the summary
+  says "UI tests skipped", and the
+  snapshot images are saved as usual. Fix
+  the unit tests first: the UI tests'
+  result comes with the next push.
   A push to `main` with the same files as
   a passing PR skips tests, Release and
   coverage if those checks ran in the PR.
@@ -613,8 +624,8 @@ Silence and green CI are not consent.
   `record-snapshots.yml`, which runs
   `app-ci.yml` with `record` and `hold`
   (the build, the quick checks and the
-  `main` shard without UI tests: the
-  app's unit and snapshot tests; no
+  unit test target alone: the app's unit
+  and snapshot tests; no UI tests,
   Release build or Coverage). The `iOS`
   workflow skips labels: a PR shows
   only a workflow's newest run, so a

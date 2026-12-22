@@ -7,9 +7,10 @@
 #   run-tests.sh test <shard>
 #     runs one shard of the tests on that
 #     build (main, localization, and
-#     ui when UI_TESTS names classes), or
-#     draws every screen in each
-#     translation (screens).
+#     ui when UI_TESTS names classes; on
+#     one Mac, unit and rest in main's
+#     place), or draws every screen in
+#     each translation (screens).
 # Run from the app's root: the app is the
 # `name:` in project.yml (its scheme and
 # source folder), with <name>Tests and
@@ -173,8 +174,20 @@ fi
 # own; ui the UI test classes UI_TESTS
 # names (space-separated: an app's
 # heaviest, so the two take about as
-# long), if any; and main the rest.
-shard="${2:?main, ui, localization, screens}"
+# long), if any; and main the rest. One
+# Mac runs main as two sessions: unit (the
+# unit test target: unit, snapshot and
+# App Store tests, under a minute) first,
+# then rest (main's UI tests). When unit
+# fails, the UI sessions (rest, ui and
+# localization: most of the run) are
+# skipped, as the run has failed already:
+# only a unit session that passed writes
+# the step output `ui`, which the
+# workflow's UI steps need.
+shards="main, unit, rest, ui,"
+shards+=" localization, screens"
+shard="${2:?$shards}"
 ui="${app}UITests"
 check="$ui/LocalizationTests"
 read -ra heavy <<< "${UI_TESTS:-}"
@@ -191,11 +204,17 @@ case "$shard" in
     for name in "${heavy[@]}"; do
       only+=("-only-testing:$ui/$name")
     done ;;
+  unit)
+    only=("-only-testing:${app}Tests") ;;
   # A recording (RECORD_ALL) only draws
   # the images: no UI tests.
-  main)
-    only=("-only-testing:${app}Tests")
-    if [ "${RECORD_ALL:-false}" != true ]
+  main | rest)
+    only=()
+    if [ "$shard" = main ]; then
+      only=("-only-testing:${app}Tests")
+    fi
+    if [ "$shard" = rest ] \
+      || [ "${RECORD_ALL:-false}" != true ]
     then
       only+=(
         "-only-testing:$ui"
@@ -502,5 +521,21 @@ echo "Tests ($shard):" \
 
 if [ "$status" -ne 0 ]; then
   failures build/test.log
+fi
+
+# The UI sessions' go-ahead (see the
+# shards above). A recording has none.
+if [ "$shard" = unit ] \
+  && [ "$record" != all ]; then
+  if [ "$status" -eq 0 ]; then
+    echo "ui=true" \
+      >> "${GITHUB_OUTPUT:-/dev/null}"
+  else
+    echo "::notice::The unit tests" \
+      "failed, so the UI tests are" \
+      "skipped."
+    echo "UI tests skipped: the unit" \
+      "tests failed" >> "$summary"
+  fi
 fi
 exit "$status"

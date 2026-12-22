@@ -42,7 +42,7 @@ jobs:
     # Use the default single Mac. Keep
     # record-snapshots.yml in sync.
     with:
-      ui-tests: SettingsTests
+      ui-tests: SettingsTests ItemsTests
       compiled-strings: true
     secrets:
       SNAPSHOT_APP_ID: >-

@@ -297,32 +297,111 @@ skip too, which the trial measures.
 
 ### 2. Unit tests first, then UI tests
 
-- **Change:** in `Build & Test`, run the unit
+- **Status:** built in #66, not released.
+  It ships in `app-ci.yml` and
+  `run-tests.sh` alone, so an app needs
+  only Dependabot's bump.
+- **Change:** in `Build & Test`, the unit
   test target (with `SnapshotTests` and
-  `AppStoreTests`) as its own first
-  `test-without-building` session. When it
-  fails, skip the UI sessions and go to
-  saving snapshot images.
-- **Evidence:** a unit failure still runs 10
-  to 15 minutes of UI tests. In 36 hours, 14
-  runs in novarena, hold-the-exif and
-  program-flies failed only in unit or
-  snapshot tests (including missing
-  references): about 170 Mac minutes.
-  less-money and one-very-last-story show the
-  same pattern.
-- **Effort:** low to medium: a `unit` shard
-  in `run-tests.sh`, step order in
-  `app-ci.yml`. Coverage still merges every
-  session.
+  `AppStoreTests`) runs as its own first
+  `test-without-building` session, `Test
+  (unit)`. Only when it passes does
+  `run-tests.sh` write the step output
+  `ui`, which `Test (rest)` (the old main
+  session's UI tests), `Test (ui)` and
+  `Test (localization)` each need. When it
+  fails, they are skipped, the summary
+  says "UI tests skipped: the unit tests
+  failed", and the job goes on to save the
+  snapshot images. Coverage merges every
+  session: `unit`, `rest`, `ui` (if set)
+  and `localization`. `parallel` mode is
+  as before: each shard has its own Mac
+  there, and a unit job would be one
+  more.
+- **Evidence:** the baseline below. The
+  first count, on Dec 20, was 14 runs and
+  about 170 Mac minutes in three apps in
+  36 hours.
+- **Effort:** low to medium: the `unit` and
+  `rest` shards in `run-tests.sh`, the
+  step order in `app-ci.yml`, and
+  `test_shards.py`.
 - **Risk:** low. A unit session launches no
   app through XCUITest, so it adds no
-  launch-stall exposure.
+  launch-stall exposure. A push whose unit
+  tests fail no longer learns in the same
+  run whether its UI tests pass too: 15
+  of the baseline's 82 failed main
+  sessions had a UI failure beside the
+  unit one.
 - **Why here:** the largest saving that is
   fully in CI's hands, and it cuts the wait
   for a failed run's result right away. It
   stays ahead of screen jumps, which need
   changes in each app.
+
+#### Baseline (before)
+
+Every `iOS` run created from Dec 19, 2026
+(00:00 UTC) to Dec 22 (09:45), each
+attempt of `Build & Test` counted on its
+own, read from the job's steps and log. A
+job is "unit only" when a unit test
+failed and no UI test did, in any session.
+Many ended as cancelled (a newer push)
+after every test step had finished; they
+count by their steps.
+
+| Repo | Runs | Jobs run | Main failed | Unit only | UI min after (low) | (high) |
+|---|---|---|---|---|---|---|
+| hold-the-exif | 95 | 81 | 22 | 19 | 150 | 274 |
+| program-flies | 102 | 72 | 22 | 16 | 143 | 253 |
+| one-very-last-story | 89 | 75 | 17 | 8 | 92 | 147 |
+| less-money | 67 | 58 | 12 | 8 | 54 | 127 |
+| novarena | 127 | 110 | 9 | 3 | 41 | 57 |
+| ios-template | 50 | 31 | 0 | 0 | 0 | 0 |
+| All | 530 | 427 | 82 | 54 | 480 | 858 |
+
+- **The saving:** 54 jobs failed only in
+  unit or snapshot tests, and their UI
+  sessions then used 480 to 858 Mac
+  minutes in 3.4 days: 9 to 16 minutes of
+  a 20-minute job. The low figure is the
+  `ui` and `localization` steps plus the
+  UI tests' own seconds in the main
+  session; the high one adds all of the
+  main session but its unit tests'
+  seconds, some of which the unit session
+  keeps.
+- **What failed:** 42 of the 54 had a
+  missing reference image (a new screen's
+  first push; for 35 it was the only
+  failure), 7 more another snapshot or
+  poster failure, and 5 only other unit
+  tests.
+- **The other 28 failed main sessions:** 10
+  failed in UI tests alone; 15 in unit
+  and UI tests (their UI sessions would be
+  skipped too, uncounted here); 2 without
+  a failed test (novarena 50434586986 hit
+  the step's time limit, less-money
+  50973999004's unit test runner hung);
+  1 was still running.
+- **Examples:** program-flies 50616641316
+  (16.6 minutes of UI tests after a missing
+  image), hold-the-exif 50485487506
+  (`SessionTests`, 8.7), novarena
+  50520690806 (`FightSpeedTests`, 13.6).
+- **An empty session isn't free:** in
+  hold-the-exif and program-flies every UI
+  class but `LocalizationTests` is in
+  `ui-tests`, so the main session ran no
+  UI test, yet started the UI test runner
+  ("Executed 0 tests"; 133 s in one
+  hold-the-exif log). `Test (rest)` keeps
+  that cost until item 8 folds `ui` into
+  it.
 
 ### 3. Screen jumps, piloted in one app
 

@@ -420,6 +420,20 @@ run
 # picked, booted simulator if it dropped
 # out). Any other failure stands.
 log=build/test.log
+# The failed try's log and results, for
+# the `stalls` artifact: the second run
+# overwrites both, so what the stall
+# looked like was lost
+# (docs/CI-IMPROVEMENTS.md, item 7).
+keep() {
+  local kept="build/stalls/$shard"
+  mkdir -p build/stalls
+  rm -rf "$kept.xcresult"
+  cp "$log" "$kept.log"
+  if [ -d build/test.xcresult ]; then
+    mv build/test.xcresult "$kept.xcresult"
+  fi
+}
 if [ "$status" -ne 0 ]; then
   if grep -qF -e "$stuck" -e "$crashed" \
     "$log" \
@@ -429,6 +443,7 @@ if [ "$status" -ne 0 ]; then
       "tests once more."
     echo "UI test runner restarted" \
       "($shard)" >> "$summary"
+    keep
     run
   elif "$(dirname "$0")/launch-stall.py" \
     "$log" "$ui"; then
@@ -440,6 +455,7 @@ if [ "$status" -ne 0 ]; then
       "$shard tests once more."
     echo "App launch stalled ($shard)" \
       >> "$summary"
+    keep
     run
   elif grep -qF "$gone" "$log" \
     && ! grep -qF "$started" "$log"; then
@@ -448,6 +464,7 @@ if [ "$status" -ne 0 ]; then
       "$shard tests once more."
     echo "Simulator rebooted ($shard)" \
       >> "$summary"
+    keep
     pick
     xcrun simctl boot "$device" || true
     run

@@ -518,7 +518,9 @@ Silence and green CI are not consent.
   (`launch-stall.py`), or the simulator
   dropped out
   before any test ran; it adds a warning
-  and a summary line. One UI test taps
+  and a summary line, and keeps the first
+  try's log and results in the `stalls`
+  artifact. One UI test taps
   first on purpose, so the stall path
   runs every time. `AppStoreShots` draws
   a poster again only when it comes out

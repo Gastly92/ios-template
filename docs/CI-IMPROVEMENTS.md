@@ -19,21 +19,30 @@ differently, with the reason.
 ## Where things stand (Dec 22, 2026)
 
 - **Built and released:** item 1 (v2.7.0,
-  #60) and item 3 (v2.9.0, #63). The
-  shared Snapshots check, `app-status.yml`,
-  came in v2.8.0.
-- **Built, not released:** item 2 (#66):
-  unit tests run first, and a failure
-  there skips the UI sessions. It is all
-  in `app-ci.yml` and `run-tests.sh`, so
-  apps get it with the next release's
-  bump and no PR of their own. Baseline:
-  54 jobs in 3.4 days, 480 to 858 Mac
-  minutes.
-- **Not built:** items 4 to 10, the
-  push-once guideline, the tag after an
-  upload, caching the SwiftLint image
-  (item 5) and strict jump tests (item 3).
+  #60), item 3 (v2.9.0, #63) and item 2
+  (v2.10.0, #66): unit tests run first,
+  and a failure there skips the UI
+  sessions. Apps get item 2 with the
+  bump and no PR of their own; its
+  numbers in apps are still to be read
+  from the bump PRs' runs. The shared
+  Snapshots check, `app-status.yml`, came
+  in v2.8.0.
+- **Built, not released:** the first
+  step of item 7 (a stalled try's log
+  and results are kept as an artifact)
+  and item 9 (the cache key leaves out
+  the version). Both are in `app-ci.yml`
+  and `run-tests.sh`, so the next
+  release's bump delivers them.
+- **Not built:** items 4 to 6, 8 and 10,
+  the rest of item 7, the push-once
+  guideline, the tag after an upload,
+  caching the SwiftLint image (item 5)
+  and strict jump tests (item 3). Item 4
+  is next; its poster code is copied
+  into each app's tests, so it needs
+  one PR an app whichever way it ships.
 - **App pins** (`ios-build.yml` on each
   default branch): program-flies v2.9.0,
   hold-the-exif v2.8.0 and one-hundo
@@ -716,6 +725,20 @@ count by their steps.
 
 ### 7. Find the launch-stall cause
 
+- **Status:** the logging is built, not
+  released. Before a shard runs once
+  more, `run-tests.sh` moves the first
+  try's `build/test.log` and result
+  bundle to `build/stalls/<shard>.*`,
+  and `Upload stalled tries` saves them
+  as the `stalls` artifact (with
+  `parallel`, `stalls-<shard>`) for 7
+  days, whatever the job's result. No
+  artifact means no shard was run again.
+  On Dec 22, three of six Mac runs of
+  #66 ran a shard again, and one took 26
+  minutes for it. Next: read a few
+  artifacts, then try the suspect below.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,
@@ -751,6 +774,16 @@ count by their steps.
 
 ### 9. Cache key without the version
 
+- **Status:** built, not released. The
+  key hashes `project.yml` without its
+  `MARKETING_VERSION` and
+  `CURRENT_PROJECT_VERSION` lines. Every
+  app's key changes once with the
+  release, so its first `main` run after
+  the bump builds without a cache and
+  saves the new one. To measure: cache
+  hits in novarena, hold-the-exif and
+  one-very-last-story (0 before).
 - **Change:** the key hashes all of
   `project.yml`, and feature PRs bump the
   version there, so each merge saves under a

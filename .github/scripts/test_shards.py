@@ -40,6 +40,17 @@ for arg in "$@"; do
   fi
 done
 mkdir -p "$bundle"
+# Once: the UI test runner doesn't start.
+if [ ! -e "$CALLS/stalled" ]; then
+  case " $* " in
+    *" -only-testing:${STALL:-none} "*)
+      touch "$CALLS/stalled"
+      echo "Sample failed to initialize" \
+        "for UI testing"
+      echo "** TEST EXECUTE FAILED **"
+      exit 65 ;;
+  esac
+fi
 for suite in $FAIL; do
   case " $* " in
     *" -skip-testing:$suite "*) ;;
@@ -139,7 +150,8 @@ class Run:
 
     def __init__(self, fail="", ui_tests="",
                  record=False,
-                 classes=("ItemsTests",)):
+                 classes=("ItemsTests",),
+                 stall=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -177,6 +189,7 @@ class Run:
         path = os.environ["PATH"]
         self.env = dict(
             os.environ, FAIL=fail,
+            STALL=stall,
             CALLS=str(self.calls),
             UI_TESTS=ui_tests,
             RECORD_ALL=str(record).lower(),
@@ -421,6 +434,40 @@ class Order(unittest.TestCase):
         self.assertTrue(run.failed)
         self.assertEqual(run.merged(), [])
 
+    def test_stalled_try_is_kept(self):
+        """A shard run once more leaves
+        its first try's log and results
+        for the artifact, and its second
+        try's for coverage."""
+        job = self.run_job(stall=CHECK)
+        self.assertFalse(job.failed)
+        self.assertEqual(
+            len(job.sessions()), 4)
+        build = job.work / "build"
+        kept = build / "stalls"
+        log = kept / "localization.log"
+        self.assertIn(
+            "failed to initialize",
+            log.read_text())
+        self.assertEqual(
+            sorted(path.name for path
+                   in kept.iterdir()),
+            ["localization.log",
+             "localization.xcresult"])
+        self.assertIn(
+            "build/localization.xcresult",
+            job.merged())
+        self.assertIn(
+            "UI test runner restarted",
+            job.summary.read_text())
+
+    def test_no_stall_keeps_nothing(self):
+        job = self.run_job(fail=CHECK)
+        self.assertTrue(job.failed)
+        self.assertFalse(
+            (job.work / "build" / "stalls")
+            .exists())
+
     def test_recording(self):
         """A recording draws the images in
         the unit session and has no UI
@@ -467,6 +514,25 @@ class Steps(unittest.TestCase):
                     "steps.tests.outputs.ui"
                     " == 'true'", step["if"])
 
+    def test_stalls_are_uploaded(self):
+        """In both modes, whatever the
+        job's result."""
+        for steps, name in (
+                (SERIAL, "stalls"),
+                (MATRIX, "stalls-"
+                 "${{ matrix.shard }}")):
+            step = next(
+                step for step in steps
+                if step.get("name")
+                == "Upload stalled tries")
+            self.assertEqual(
+                step["if"], "always()")
+            self.assertEqual(
+                step["with"]["name"], name)
+            self.assertEqual(
+                step["with"]["path"],
+                "build/stalls")
+
     def test_matrix_keeps_main(self):
         """With `parallel`, each shard has
         its own Mac: main still holds the
@@ -478,6 +544,66 @@ class Steps(unittest.TestCase):
             "strategy"]["matrix"]["shard"]
         self.assertIn('"main"', shards)
         self.assertNotIn("unit", shards)
+
+
+class Key(unittest.TestCase):
+    """The build cache's key: the same
+    after a version bump, so a feature
+    PR's merge still feeds the next PR."""
+
+    def prefix(self, plan, package="a"):
+        step = next(
+            step for step in SERIAL
+            if step.get("name")
+            == "Cache key")
+        with tempfile.TemporaryDirectory() \
+                as root:
+            root = pathlib.Path(root)
+            (root / "project.yml") \
+                .write_text(plan)
+            (root / "Packages").mkdir()
+            (root / "Packages" / "P.swift") \
+                .write_text(package)
+            tool = root / "bin"
+            tool.mkdir()
+            tool = tool / "xcodebuild"
+            tool.write_text(
+                "#!/bin/sh\n"
+                "echo Xcode 27.0\n")
+            tool.chmod(0o755)
+            path = os.environ["PATH"]
+            env = dict(
+                os.environ, **step["env"],
+                GITHUB_OUTPUT=str(
+                    root / "output"),
+                PATH=f"{tool.parent}:{path}")
+            subprocess.run(
+                ["bash", "-e", "-c",
+                 step["run"]],
+                cwd=root, env=env,
+                check=True)
+            return (root / "output") \
+                .read_text().strip()
+
+    def test_version_is_left_out(self):
+        plan = "settings:\n  base:\n" \
+            "    MARKETING_VERSION:" \
+            ' "0.1.0"\n' \
+            "    CURRENT_PROJECT_VERSION:" \
+            ' "1"\n    SWIFT_VERSION: 6\n'
+        key = self.prefix(plan)
+        self.assertRegex(
+            key, r"^prefix=build-Xcode-27\.0"
+            r"-[0-9a-f]{12}$")
+        self.assertEqual(key, self.prefix(
+            plan.replace("0.1.0", "0.2.0")
+            .replace('"1"', '"7"')))
+        self.assertNotEqual(
+            key, self.prefix(plan.replace(
+                "SWIFT_VERSION: 6",
+                "SWIFT_VERSION: 5")))
+        self.assertNotEqual(
+            key, self.prefix(plan, "b"))
 
 
 class Rest(unittest.TestCase):

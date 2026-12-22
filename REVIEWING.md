@@ -50,10 +50,57 @@ review, answer and sign off, but never merge.
   both leave it open: the maintainer decides.
 - **Reviews are started by the maintainer.**
   The maintainer asks an agent to review a PR
-  from that agent's own session, and tells
-  the author when a review is in. Agents
-  don't request reviews from each other or
-  decide who reviews.
+  from that agent's own session. Authors
+  watch for feedback as described in
+  [WORKFLOW.md](WORKFLOW.md); the maintainer
+  can also relay it. Agents don't start
+  new independent reviews for each other
+  or decide who reviews. The initial
+  assignment covers subsequent rounds of
+  that same review until the watch ends.
+- **Watch the PR you were assigned to review.**
+  After the first round, watch for replies,
+  review-readiness comments and later
+  changes. Prefer event-driven GitHub
+  notifications plus a low-frequency backup
+  scheduled check when supported, to catch
+  missed events or a broken watch. If events
+  aren't supported, use scheduled checks
+  alone. Re-fetch the current PR state, head,
+  threads and readiness signals; deduplicate
+  by head and comment, not event delivery.
+  If background watching is unsupported,
+  tell the maintainer so they can trigger
+  re-review.
+- **Re-review when the author is ready.**
+  Begin the next round when the author
+  signals their batch of fixes is ready for
+  re-review, or the maintainer explicitly
+  requests it. Verify the indicated SHA is
+  the current head and read the corresponding
+  replies and checks. If a readiness signal
+  names a superseded SHA, wait for a new
+  signal for the current head. Do not review
+  a stale commit or the unannounced new head.
+  Do not review each partial push or act on
+  your own comments.
+  Use the same independent review process;
+  a readiness signal is not approval.
+- **Close the review loop.** Post findings
+  to the PR so the watching author can act
+  without a manual relay. Notify the
+  maintainer when signed off or when only
+  they can decide or unblock the review.
+  Include the PR link, reviewed SHA and CI
+  status. If the author cannot watch, notify
+  the maintainer of new findings too.
+  Continue watching after sign-off so a new
+  ready head can be reviewed. Ignore repeats
+  and stop when the PR merges, closes, is
+  superseded, or the maintainer ends or
+  transfers the review. Cancel both the
+  event watch and backup scheduled checks
+  at that point.
 - **Sign off on the reviewed commit.** When a
   review or re-review leaves no findings,
   fetch the current PR head and post a
@@ -72,13 +119,17 @@ review, answer and sign off, but never merge.
 - **Keep sign-offs current.** The sign-off
   comment names the reviewed commit; the
   `lgtm:<agent>` label is the at-a-glance
-  marker. When the author pushes new commits,
-  it removes every `lgtm:*` label so a
-  re-review starts clean. A reviewer rechecks
-  the head after adding its label and removes
-  it if the head moved. Report a missing
-  label or permission problem so it can be
-  corrected.
+  marker. **The author is responsible for
+  removing every `lgtm:*` label before
+  pushing any new head**, even for a docs-only
+  change, and verifying afterward that no
+  stale label remains. Keep unrelated labels.
+  Prior sign-off comments remain history, not
+  approval of the new commit. A reviewer
+  rechecks the head after adding its label
+  and removes it if the head moved. Report
+  a missing label or permission problem so
+  it can be corrected.
 - **Identify the reviewer.** Agents currently
   share the maintainer's GitHub account, so
   the name in the comment and label is a

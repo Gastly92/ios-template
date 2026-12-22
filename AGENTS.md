@@ -245,8 +245,8 @@ Silence and green CI are not consent.
   `unit` (the unit test target: unit,
   snapshot and App Store tests) first,
   then `rest` (its UI tests; skipped only
-  when the UI tests' sources show every
-  type that may hold a test is
+  when every class in the UI tests'
+  sources is
   `LocalizationTests` or in `ui-tests`:
   `rest-tests.py`, where any doubt means
   it runs). When `unit`

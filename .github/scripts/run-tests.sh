@@ -187,7 +187,7 @@ fi
 # workflow's UI steps need. It also
 # writes `rest`: false only when the UI
 # tests' sources show rest has no test
-# (every type that may hold one is
+# (every class in them is
 # LocalizationTests or in UI_TESTS, and
 # nothing was unread: rest-tests.py), as a
 # session with none still starts the UI

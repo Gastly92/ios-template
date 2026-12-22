@@ -528,19 +528,35 @@ class Rest(unittest.TestCase):
 
     def test_helpers_are_not_tests(self):
         files = self.one("""
+// Not a class: helpers for the tests.
 extension XCUIApplication {
   func testID(_ name: String) -> String {
     name
   }
   func start() {}
+  class func make() {}
 }
 struct Robot {}
-final class Box: Sendable {}
+actor Line {}
 """)
         self.assertEqual(
-            self.left(files), ["Box"])
-        self.assertEqual(
-            self.left(files, "Box"), [])
+            self.left(files), [])
+
+    def test_every_class_counts(self):
+        """Whatever its parents: no guess
+        at which may be a test case."""
+        for text in ("final class Box {}",
+                     "class Box: Codable {}",
+                     "class Box<T>: Base {}",
+                     "class `Box`: Case {}",
+                     "struct A { class Box"
+                     ": XCTestCase {} }"):
+            files = self.one(text)
+            with self.subTest(text):
+                self.assertEqual(self.left(
+                    files), ["Box"])
+                self.assertEqual(self.left(
+                    files, "Box"), [])
 
     def test_test_on_several_lines(self):
         """From review: a test whose
@@ -559,68 +575,90 @@ final class RestTests: XCTestCase {
             ["RestTests"])
 
     def test_unusual_test_syntax(self):
+        """From review: no method syntax
+        is read, so none can hide a
+        test."""
         cases = [
+            "func /* explanation */"
+            " testRegression() {}",
             "func testA /* why */ () {}",
-            "func testA( /* none */ ) {}",
             "func\n  testA() {}",
             "func `testA`() {}",
             "func testA<T>() {}",
             "@MainActor func testA()\n"
             "  async throws {}",
             "func testA(",
+            "",
         ]
         for case in cases:
             text = "final class RestTests:" \
                 f" XCTestCase {{\n{case}\n}}"
+            files = self.files(
+                "FlowTests",
+                "LocalizationTests")
+            files.update(self.one(text))
             with self.subTest(case):
-                self.assertEqual(
-                    self.left(self.one(text)),
+                self.assertEqual(self.left(
+                    files, "FlowTests"),
                     ["RestTests"])
 
     def test_unusual_type_syntax(self):
-        """Whatever type a file names may
-        be the one with its test."""
-        heads = [
+        heads = {
             "public final class RestTests"
-            "\n  : XCTestCase",
+            "\n  : XCTestCase": "RestTests",
             "@MainActor\nclass RestTests:"
-            " XCTestCase",
-            "class RestTests<T>: XCTestCase",
-            "class RestTests: Base",
-            "extension RestTests",
-            "actor RestTests",
-        ]
-        for head in heads:
+            " XCTestCase": "RestTests",
+            "class\n  RestTests: Base":
+                "RestTests",
+            "class /* why */ RestTests"
+            ": XCTestCase": "?",
+            "class // why\n  RestTests"
+            ": XCTestCase": "RestTests",
+        }
+        for head, name in heads.items():
             text = f"{head} {{\n" \
                 "  func testA() {}\n}"
             with self.subTest(head):
                 self.assertEqual(
                     self.left(self.one(text)),
-                    ["RestTests"])
+                    [name])
 
-    def test_nested_types_count(self):
-        """No guess at which type holds
-        the test: all the file's do."""
-        files = self.one("""
-final class RestTests: XCTestCase {
-  struct Fixture {}
-  func testA() {}
-}
-""")
+    def test_comments(self):
+        """A comment is dropped only when
+        it surely is one; otherwise its
+        words count."""
+        gone = "// One class each.\n" \
+            "struct A {}"
         self.assertEqual(
-            self.left(files),
-            ["Fixture", "RestTests"])
-        self.assertEqual(
-            self.left(files, "Fixture"),
-            ["RestTests"])
+            self.left(self.one(gone)), [])
+        kept = {
+            "/* The class here. */": "here",
+            'let a = "// class One"': "One",
+            'let a = """\n// class Two\n"""':
+                "Two",
+            'let a = "x" // class Three':
+                "Three",
+            "// a class.": None,
+        }
+        for text, name in kept.items():
+            if name is None:
+                text += "\n/* */"
+            with self.subTest(text):
+                self.assertEqual(
+                    self.left(self.one(text)),
+                    [name or "?"])
 
     def test_tests_in_an_extension(self):
-        files = self.one("""
+        """An extension's tests belong to
+        its class, counted where it is
+        declared."""
+        files = self.files("FlowTests")
+        files.update(self.one("""
 extension FlowTests {
   @MainActor func testMore() throws {
   }
 }
-""")
+""", "More.swift"))
         self.assertEqual(
             self.left(files), ["FlowTests"])
         self.assertEqual(
@@ -646,7 +684,9 @@ class Base: XCTestCase {
         cases = {
             "Suite.swift":
                 "@Test func a() {}",
-            "Loose.swift": "func testA() {}",
+            "Full.swift":
+                "@Testing.Test func a() {}",
+            "Import.swift": "import Testing",
             "Old.m": "@implementation A",
         }
         for name, text in cases.items():

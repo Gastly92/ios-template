@@ -333,11 +333,11 @@ skip too, which the trial measures.
   finds no type for `rest` is that
   session skipped and left out of the
   merge. Every doubt counts as a class,
-  so the session runs: each type in a
-  file with anything like a test method,
-  a subclass that may inherit tests,
-  Swift Testing, and any source or
-  `project.yml` entry it can't read. A
+  so the session runs: every class the
+  sources declare, whatever its parents
+  or methods (no test method syntax is
+  read), Swift Testing, and any source
+  or `project.yml` entry it can't read. A
   `rest` that ran must leave its result
   or the
   merge fails. `parallel` mode is

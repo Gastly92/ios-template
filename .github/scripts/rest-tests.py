@@ -23,81 +23,69 @@ runs:
   options, another kind of dependency, a
   package without a path or a missing
   path is `?`.
-- In a Swift file with anything that may
-  be a test method (`func test...` with
-  no parameter, on one line or several,
-  or with syntax this doesn't read),
-  every type the file declares or extends
-  counts, whichever holds the method.
-- A class with a superclass other than
-  XCTestCase counts, as it may inherit
-  tests.
-- A Swift Testing `@Test` or `@Suite`, a
-  test method in a file with no type, or
-  a source that isn't Swift is `?`.
+- Every class in a Swift file counts,
+  whatever its parents and whether or
+  not a test method shows: only a class
+  can be an XCTestCase, and no method
+  syntax is read. An extension adds
+  tests only to a class, which counts
+  where it is declared.
+- `class` followed by anything but a
+  name is `?`.
+- Comments are dropped (so prose with
+  the word doesn't count) only where
+  that can't drop code: `//` to the
+  line's end, in a file with no block
+  comment or multi-line string, on a
+  line with no quote before it.
+  Elsewhere the word in a comment
+  or a string counts as a class.
+- Swift Testing (`Testing`, `@Test`,
+  `@Suite`) or a source that isn't
+  Swift is `?`.
 """
 import pathlib
 import re
 import sys
 
 CHECK = "LocalizationTests"
-TYPE = re.compile(
-    r"\b(class|extension|struct|actor|enum)"
-    r"\s+`?([\w.]+)`?")
-# `class func`, `class var` and the like.
+CLASS = re.compile(
+    r"\bclass\b(\s+`?(\w+)`?)?")
+# `class func`, `class var` and the like:
+# a member of a type, which counts where
+# it is declared.
 MEMBER = {"func", "var", "let", "subscript",
           "override", "final", "private",
           "public", "internal", "open",
           "fileprivate", "static"}
-TEST = re.compile(r"\bfunc\s+`?test\w*`?")
-MACRO = re.compile(r"@(Test|Suite)\b")
-COMMENT = re.compile(
-    r"/\*.*?\*/|//[^\n]*", re.S)
+MACRO = re.compile(
+    r"\bTesting\b|@\s*(Test|Suite)\b")
 OTHER = {".m", ".mm", ".c", ".cpp", ".h"}
 
 
-def may_be_test(text, end):
-    """Whether the method whose name ends
-    at `end` may take no parameter."""
-    rest = text[end:].lstrip()
-    if not rest.startswith("("):
-        return True
-    close = rest.find(")")
-    if close < 0:
-        return True
-    inside = COMMENT.sub("", rest[1:close])
-    # A parameter has a colon.
-    return ":" not in inside
+def code(text):
+    """The text without the comments that
+    are surely comments."""
+    if "/*" in text or '"""' in text:
+        return text
+    kept = []
+    for line in text.splitlines():
+        at = line.find("//")
+        if at >= 0 and '"' not in line[:at]:
+            line = line[:at]
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def swift(text):
-    """The types of one Swift file that
-    may hold or inherit tests."""
+    """The classes of one Swift file."""
     found = set()
     if MACRO.search(text):
         found.add("?")
-    names = set()
-    for kind in TYPE.finditer(text):
-        sort, name = kind.groups()
-        if name in MEMBER:
-            continue
-        names.add(name)
-        # Up to the body: the parents.
-        head = text[kind.end():].split(
-            "{")[0]
-        if sort == "class" and ":" in head:
-            parent = re.match(
-                r"\s*([\w.]+)",
-                head.split(":", 1)[1])
-            direct = parent and parent.group(
-                1) == "XCTestCase"
-            if not direct:
-                found.add(name)
-    tests = any(
-        may_be_test(text, test.end())
-        for test in TEST.finditer(text))
-    if tests:
-        found |= names or {"?"}
+    for kind in CLASS.finditer(code(text)):
+        name = kind.group(2)
+        if name not in MEMBER:
+            found.add(name or "?")
     return found
 
 

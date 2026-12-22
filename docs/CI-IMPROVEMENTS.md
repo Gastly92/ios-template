@@ -22,7 +22,15 @@ differently, with the reason.
   #60) and item 3 (v2.9.0, #63). The
   shared Snapshots check, `app-status.yml`,
   came in v2.8.0.
-- **Not built:** items 2 and 4 to 10, the
+- **Built, not released:** item 2 (#66):
+  unit tests run first, and a failure
+  there skips the UI sessions. It is all
+  in `app-ci.yml` and `run-tests.sh`, so
+  apps get it with the next release's
+  bump and no PR of their own. Baseline:
+  54 jobs in 3.4 days, 480 to 858 Mac
+  minutes.
+- **Not built:** items 4 to 10, the
   push-once guideline, the tag after an
   upload, caching the SwiftLint image
   (item 5) and strict jump tests (item 3).
@@ -402,6 +410,71 @@ count by their steps.
   hold-the-exif log). `Test (rest)` keeps
   that cost until item 8 folds `ui` into
   it.
+
+#### Result (after)
+
+- **A passing run runs every session**
+  (#66, run 51025614178, the template
+  with `ui-tests` set): `Test (unit)`,
+  `Test (rest)`, `Test (ui)` and `Test
+  (localization)` each ran and passed, in
+  that order; the merge took all four and
+  the coverage gate read 697 of 697
+  lines, which the unit session alone
+  can't reach.
+
+  | Step | Before (6 runs) | After |
+  |---|---|---|
+  | `Test (main)` | 392 to 510 s | none |
+  | `Test (unit)` | none | 257 s |
+  | `Test (rest)` | none | 93 s |
+  | `Test (ui)` | 30 to 236 s | 34 s |
+  | `Test (localization)` | 67 to 246 s | 70 s |
+  | All test steps | 529 to 769 s | 454 s |
+  | `Build & Test` | 760 to 996 s | 612 s |
+
+  Before: the six latest green runs, Dec
+  21 (50698562543 to 50904128963). One run
+  after, on runners whose times vary this
+  much, shows no added cost, not a
+  saving: the extra session's start is
+  within the noise.
+- **What a unit failure now costs:** the
+  unit step, 257 s here. Its session took
+  62 s (19 tests, 10 s of test time); the
+  193 s before it were `run-tests.sh`
+  waiting on `simctl list` while the
+  simulator booted, a wait the first test
+  step had before too. Against the
+  baseline's 9 to 16 minutes of UI
+  sessions after a unit failure, that
+  whole time is saved: about 480 to 860
+  Mac minutes over the baseline's 3.4
+  days.
+- **The skip, proven without a red run:**
+  `test_shards.py` runs `Build & Test`'s
+  own test steps from `app-ci.yml` with
+  `run-tests.sh` and a stand-in
+  `xcodebuild`. With a failing unit test,
+  one session starts (`unit`), no `ui`
+  output is written, the UI steps, the
+  merge and the coverage gate don't run,
+  and `Save snapshot images` and `Upload
+  snapshot diffs` do. With all passing,
+  the sessions and the merged bundles
+  are the four above; a failed UI session
+  still lets its siblings run; a
+  recording runs only `unit`.
+- **Measure in apps, after the release:**
+  for each job whose `Test (unit)`
+  failed, the UI steps show as skipped
+  and the summary says "UI tests
+  skipped"; compare such jobs' length
+  with the baseline's 20 minutes.
+- **Seen on the way, not changed:** that
+  193 s wait for the booting simulator
+  sits in every run's first test step.
+  Worth a look under item 7 or 8.
 
 ### 3. Screen jumps, piloted in one app
 

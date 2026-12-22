@@ -184,7 +184,14 @@ fi
 # skipped, as the run has failed already:
 # only a unit session that passed writes
 # the step output `ui`, which the
-# workflow's UI steps need.
+# workflow's UI steps need. It also
+# writes `rest`: false only when the UI
+# tests' source shows rest has no test
+# (every class is LocalizationTests or
+# in UI_TESTS: rest-tests.py), as a
+# session with none still starts the UI
+# test runner; the workflow then skips
+# rest and merges the others' results.
 shards="main, unit, rest, ui,"
 shards+=" localization, screens"
 shard="${2:?$shards}"
@@ -528,8 +535,28 @@ fi
 if [ "$shard" = unit ] \
   && [ "$record" != all ]; then
   if [ "$status" -eq 0 ]; then
-    echo "ui=true" \
-      >> "${GITHUB_OUTPUT:-/dev/null}"
+    # Unread counts as tests to run.
+    left=$("$(dirname "$0")/rest-tests.py" \
+      "$ui" ${heavy[@]+"${heavy[@]}"}) \
+      || left="?"
+    rest=true
+    if [ -z "$left" ]; then
+      rest=false
+      echo "No UI test class but" \
+        "LocalizationTests and" \
+        "UI_TESTS' (${heavy[*]-}): the" \
+        "rest session is skipped."
+      echo "Tests (rest): none, every" \
+        "UI test class has its own" \
+        "shard" >> "$summary"
+    else
+      echo "The rest session runs:" \
+        "${left//$'\n'/ }"
+    fi
+    {
+      echo "ui=true"
+      echo "rest=$rest"
+    } >> "${GITHUB_OUTPUT:-/dev/null}"
   else
     echo "::notice::The unit tests" \
       "failed, so the UI tests are" \

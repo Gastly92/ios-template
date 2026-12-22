@@ -244,7 +244,10 @@ Silence and green CI are not consent.
   On one Mac, `main` is two sessions:
   `unit` (the unit test target: unit,
   snapshot and App Store tests) first,
-  then `rest` (its UI tests). When `unit`
+  then `rest` (its UI tests; skipped when
+  the UI tests' source shows every class
+  is `LocalizationTests` or in
+  `ui-tests`: `rest-tests.py`). When `unit`
   fails, no UI session runs (`rest`, `ui`,
   `localization`: the run has failed, and
   they are most of its time); the summary

@@ -891,9 +891,16 @@ jobs:
           build/unit.xcresult
 
     # The matrix's main shard but the unit
-    # tests.
+    # tests. Not when run-tests.sh found
+    # no class for it (an app with every
+    # UI test class in ui-tests): the
+    # unit session writes `rest` with
+    # `ui`, false only for none.
     - name: Test (rest)
-      if: steps.tests.outputs.ui == 'true'
+      if: >-
+        steps.tests.outputs.ui == 'true'
+        && steps.tests.outputs.rest
+        != 'false'
       timeout-minutes: 25
       run: |
         .ci/.github/scripts/run-tests.sh \
@@ -941,11 +948,16 @@ jobs:
     - name: Merge the shards' results
       id: merge
       if: ${{ !inputs.record }}
+      # Without rest's only when it was
+      # found to have no tests; otherwise
+      # a missing result fails here.
+      env:
+        REST: ${{ steps.tests.outputs.rest }}
       run: |
-        results=(
-          build/unit.xcresult
-          build/rest.xcresult
-        )
+        results=(build/unit.xcresult)
+        if [ "$REST" != false ]; then
+          results+=(build/rest.xcresult)
+        fi
         if [ -n "$UI_TESTS" ]; then
           results+=(build/ui.xcresult)
         fi

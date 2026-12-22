@@ -323,7 +323,19 @@ skip too, which the trial measures.
   failed", and the job goes on to save the
   snapshot images. Coverage merges every
   session: `unit`, `rest`, `ui` (if set)
-  and `localization`. `parallel` mode is
+  and `localization`. An app with every
+  UI test class in `ui-tests` (or none but
+  `LocalizationTests`) has no test for
+  `rest`: `rest-tests.py` reads the UI
+  tests' source after the unit session,
+  and only when it finds no class for
+  `rest` is that session skipped and left
+  out of the merge. In doubt it counts a
+  class (a subclass that may inherit
+  tests, Swift Testing, a file it can't
+  read), so the session runs; a `rest`
+  that ran must leave its result or the
+  merge fails. `parallel` mode is
   as before: each shard has its own Mac
   there, and a unit job would be one
   more.
@@ -407,9 +419,10 @@ count by their steps.
   `ui-tests`, so the main session ran no
   UI test, yet started the UI test runner
   ("Executed 0 tests"; 133 s in one
-  hold-the-exif log). `Test (rest)` keeps
-  that cost until item 8 folds `ui` into
-  it.
+  hold-the-exif log). From review of #66:
+  `Test (rest)` is skipped for such an
+  app, so those two apps lose that
+  session on every run, passing or not.
 
 #### Result (after)
 

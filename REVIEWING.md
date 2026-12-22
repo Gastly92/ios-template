@@ -58,20 +58,20 @@ review, answer and sign off, but never merge.
   or decide who reviews. The initial
   assignment covers subsequent rounds of
   that same review until the watch ends.
-- **Watch the PR you were assigned to review.**
-  After the first round, watch for replies,
-  review-readiness comments and later
-  changes. Prefer event-driven GitHub
-  notifications plus a low-frequency backup
-  scheduled check when supported, to catch
-  missed events or a broken watch. If events
-  aren't supported, use scheduled checks
-  alone. Re-fetch the current PR state, head,
-  threads and readiness signals; deduplicate
-  by head and comment, not event delivery.
-  If background watching is unsupported,
-  tell the maintainer so they can trigger
-  re-review.
+- **Watch the PR you were assigned to
+  review.** After the first round, watch
+  for replies, review-readiness comments
+  and later changes. Prefer event-driven
+  GitHub notifications plus a low-frequency
+  backup scheduled check when supported, to
+  catch missed events or a broken watch. If
+  events aren't supported, use scheduled
+  checks alone. Re-fetch the current PR
+  state, head, threads and readiness
+  signals; deduplicate by head and comment,
+  not event delivery. If background
+  watching is unsupported, tell the
+  maintainer so they can trigger re-review.
 - **Re-review when the author is ready.**
   Begin the next round when the author
   signals their batch of fixes is ready for
@@ -121,15 +121,16 @@ review, answer and sign off, but never merge.
   `lgtm:<agent>` label is the at-a-glance
   marker. **The author is responsible for
   removing every `lgtm:*` label before
-  pushing any new head**, even for a docs-only
-  change, and verifying afterward that no
-  stale label remains. Keep unrelated labels.
-  Prior sign-off comments remain history, not
-  approval of the new commit. A reviewer
-  rechecks the head after adding its label
-  and removes it if the head moved. Report
-  a missing label or permission problem so
-  it can be corrected.
+  pushing any new head**, even for a
+  docs-only change, and verifying afterward
+  that no stale label remains. Keep
+  unrelated labels. Prior sign-off comments
+  remain history, not approval of the new
+  commit. A reviewer rechecks the head
+  after adding its label and removes it if
+  the head moved. Report a missing label or
+  permission problem so it can be
+  corrected.
 - **Identify the reviewer.** Agents currently
   share the maintainer's GitHub account, so
   the name in the comment and label is a

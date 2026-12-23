@@ -40,9 +40,10 @@ differently, with the reason.
   Item 4 too, in the `Screens` package's
   new `Posters` product: posters drawn
   with Core Graphics. Unlike the others
-  it needs one PR an app to adopt (its
-  section says what), as the poster code
-  was copied into each app's tests.
+  an app adopts it in a PR of its own
+  (its section says which apps, and
+  how), as the poster code was copied
+  into each app's tests.
 - **Not built:** items 5, 6, 8 and 10,
   the rest of item 7, the push-once
   guideline, the tag after an upload,
@@ -657,16 +658,37 @@ count by their steps.
   and colors); `Poster.swift` and
   `BlackImage.swift` are gone from its
   tests.
-- **One PR an app, once:** list the
-  `Posters` product for the unit test
-  target in `project.yml`, take the
-  template's `AppStoreShots.swift`,
-  delete the app's `Poster.swift` and
-  `BlackImage.swift`, and record the App
-  Store images again (delete them in the
-  PR). Later poster fixes come with a
-  release. Until an app does this it
+- **Adopting it, app by app:** not a
+  blind copy. As of Dec 22:
+  - hold-the-exif and program-flies keep
+    the template's files
+    (`AppStoreShots.swift`,
+    `Poster.swift`, `BlackImage.swift`).
+    One PR each: list the `Posters`
+    product for the unit test target in
+    `project.yml`, take the template's
+    `AppStoreShots.swift`, delete the
+    other two, and record the App Store
+    images again (delete them in the PR).
+  - one-hundo has its own drawing in
+    `AppStoreTests.swift`, with a third
+    output, the iPhone Duo's inner
+    screen. `Poster` draws one screen
+    size at the two iPhone sizes only,
+    so one-hundo stays as it is until
+    the package draws its sizes too, or
+    an adoption written for it keeps all
+    three.
+  - novarena has no App Store posters:
+    nothing to do.
+
+  Later poster fixes come with a
+  release. Until an app adopts it, it
   keeps its own drawing, and its redraw.
+- **A poster that can't be drawn** fails
+  the test with no retry, and a saved
+  image App Store Connect wouldn't take
+  is deleted, so CI never commits one.
 - **Change:** `AppStoreShots` draws the
   poster with SwiftUI's `ImageRenderer`. On
   GPU-less runners it sometimes stalls

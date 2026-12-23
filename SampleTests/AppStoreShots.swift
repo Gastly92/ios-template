@@ -79,13 +79,48 @@ enum AppStoreShots {
           file: file,
           caller: testName
         )
-        let problems = try PosterFile
-          .problems(at: png, size: size)
-        for problem in problems {
-          XCTFail("\(name): \(problem)")
-        }
+        try verify(name, at: png, size: size)
       }
     }
+  }
+
+  /// Fails on a saved image App Store
+  /// Connect wouldn't take at `size`, and
+  /// deletes it, so CI never commits one.
+  static func verify(
+    _ name: String,
+    at png: URL,
+    size: PosterSize
+  ) throws {
+    let problems = try PosterFile
+      .problems(at: png, size: size)
+    for problem in problems {
+      XCTFail("\(name): \(problem)")
+    }
+    if !problems.isEmpty {
+      try FileManager.default
+        .removeItem(at: png)
+    }
+  }
+
+  /// `poster`; if it couldn't be drawn, a
+  /// failure, and a dot in its place that
+  /// passes no comparison and that
+  /// `verify` refuses.
+  static func drawn(
+    _ poster: UIImage?
+  ) -> UIImage {
+    if let poster {
+      return poster
+    }
+    XCTFail("The poster couldn't be drawn")
+    let dot = CGRect(
+      x: 0, y: 0, width: 1, height: 1
+    )
+    return UIGraphicsImageRenderer(
+      bounds: dot
+    )
+    .image { $0.fill(dot) }
   }
 
   /// `style`, standard text, 3x, sRGB.
@@ -129,9 +164,7 @@ enum AppStoreShots {
   }
 
   /// Draws the screen, then the `Poster`
-  /// around it at `size` (the screen alone
-  /// if no poster could be drawn, which
-  /// then fails the comparison).
+  /// around it at `size`.
   private static func poster(
     _ size: PosterSize
   ) -> Snapshotting<Page, UIImage> {
@@ -152,7 +185,7 @@ enum AppStoreShots {
     _ page: Page,
     _ size: PosterSize
   ) -> UIImage {
-    Poster(
+    let poster = Poster(
       caption: page.shot.caption,
       screen: image,
       dark: page.shot.dark,
@@ -160,6 +193,6 @@ enum AppStoreShots {
         UIColor($0)
       }
     )
-    .image(size) ?? image
+    return drawn(poster.image(size))
   }
 }

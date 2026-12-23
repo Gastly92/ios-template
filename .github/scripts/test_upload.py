@@ -2,8 +2,11 @@
 version" step: the release a caller pins
 app-upload.yml to. Runs the step itself
 (Ruby reads it from the workflow) on
-callers written here.
+callers written here. And for every shared
+workflow: the template is in `.ci` before
+the project is generated.
 """
+import json
 import os
 import pathlib
 import subprocess
@@ -112,6 +115,72 @@ class Lookup(unittest.TestCase):
             + job(f"{PIN}@v2", "b"))
         self.assertIsNone(ref)
         self.assertNotEqual(code, 0)
+
+
+def jobs(workflow):
+    """A workflow's jobs, read as YAML."""
+    text = subprocess.run(
+        [
+            "ruby", "-ryaml", "-rjson",
+            "-e", """
+              file = YAML.safe_load(
+                File.read(ARGV[0]),
+                aliases: true)
+              print JSON.generate(
+                file["jobs"])
+            """,
+            str(workflow),
+        ],
+        capture_output=True, text=True,
+        check=True,
+    ).stdout
+    return json.loads(text)
+
+
+class Template(unittest.TestCase):
+    """An app's project.yml lists the shared
+    packages from `.ci`, so XcodeGen fails
+    without it ("Invalid local package"):
+    each job that generates the project
+    fetches `.ci` first, whatever its
+    settings. app-upload.yml once fetched
+    it only to sign in entitlements, so an
+    app without any couldn't upload."""
+
+    def test_fetched_first(self):
+        found = 0
+        folder = WORKFLOW.parent
+        for path in sorted(
+            folder.glob("*.yml")
+        ):
+            all_jobs = jobs(path).items()
+            for name, job in all_jobs:
+                found += self.check(
+                    f"{path.name} {name}",
+                    job.get("steps", []),
+                )
+        # app-ci.yml's build, release and
+        # one-Mac jobs, app-upload.yml and
+        # app-schema.yml.
+        self.assertGreaterEqual(found, 5)
+
+    def check(self, where, steps):
+        """Whether these steps generate the
+        project; fails if `.ci` isn't
+        fetched before, in every run."""
+        fetched = False
+        for step in steps:
+            path = step.get("with", {}).get(
+                "path")
+            always = "if" not in step
+            if path == ".ci" and always:
+                fetched = True
+            run = step.get("run", "")
+            if "xcodegen generate" in run:
+                self.assertTrue(
+                    fetched, where)
+                return 1
+        return 0
 
 
 if __name__ == "__main__":

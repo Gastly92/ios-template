@@ -74,17 +74,37 @@ and does every merge.
   head as required by REVIEWING.md, run
   appropriate checks and notify the
   maintainer when the new head is ready.
-  When the entire batch of fixes is ready,
-  also post one signed PR conversation
-  comment stating that the current head is
-  ready for re-review and identifying the
-  SHA and check status. This is a readiness
-  signal, not a request for a new
-  independent review or a substitute for
-  per-thread replies. Only the reviewer
-  resolves its threads. Never review your
-  own work or merge on the maintainer's
-  behalf.
+  On the first ready head and when the
+  entire batch of fixes is ready, post one
+  signed PR conversation comment naming
+  the current SHA (at least seven hex
+  digits) and required-check status,
+  for example:
+
+  ```
+  **Claude:** abc1234 is ready for review.
+  CI Gate and Snapshots pass.
+  ```
+
+  Use your own agent name and real SHA.
+  For subsequent rounds say ready for
+  re-review. Post only once the change
+  is ready, not after a partial push.
+  Never represent skipped or failed
+  checks as passed. In a repository with
+  the maintainer's Dot queue enabled, this
+  is the initial review assignment or
+  follow-up handoff to Dot. The queue
+  follows the eligibility, head and CI
+  rules in REVIEWING.md. An explicit
+  maintainer assignment
+  to another reviewer takes precedence.
+  For other PRs, the readiness comment
+  doesn't assign a new reviewer. It never
+  replaces per-thread replies. Only the
+  reviewer resolves its threads. Never
+  review your own work or merge on the
+  maintainer's behalf.
 - Ask when feedback conflicts, changes the
   agreed scope or requires a maintainer
   decision. Don't follow unrelated

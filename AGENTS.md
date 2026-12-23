@@ -570,6 +570,23 @@ Silence and green CI are not consent.
   `AppLaunch.reset` too. One test keeps a
   real launch (`App.start(seeded:)`), the
   app's normal path.
+  A jump builds the screen's views
+  afresh, but runs the host's own `body`
+  again only when something it reads
+  changes, and on a jump to the screen
+  already shown nothing may. A host
+  whose `body` makes what the screen
+  shows (a session, a fight) or hands
+  it stored objects the reset deletes
+  keeps a `@State` count of jumps, adds
+  one in the `reset` closure and reads
+  it in `body` (`.id(jumps)` on the
+  page), or the old screen comes back
+  as it was. `Sample`'s host makes
+  nothing there, so it needs none. A
+  test that changes a screen, jumps to
+  the same one and checks it shows as
+  new catches it.
 - The jumps (`screenJumps`, for the app),
   `ScreenJumping` and
   `LocalizationCheck` (for UI tests) and

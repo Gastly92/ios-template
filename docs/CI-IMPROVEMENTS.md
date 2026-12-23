@@ -550,7 +550,12 @@ count by their steps.
   use `App.show` and the shared
   `LocalizationCheck`, and delete its own
   copies (one-hundo and novarena have
-  their own jumps). Apps that skip it keep
+  their own jumps). A host whose `body`
+  makes what the screen shows also counts
+  jumps, so a jump to the screen already
+  shown runs it again (`AGENTS.md`):
+  novarena, hold-the-exif and one-hundo
+  each needed that. Apps that skip it keep
   launching once per screen, and their
   localization step grows with each new
   screen.

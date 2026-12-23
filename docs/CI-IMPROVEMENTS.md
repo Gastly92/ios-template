@@ -45,30 +45,48 @@ differently, with the reason.
   in a PR of its own, as the poster code
   was copied into each app's tests:
   program-flies (#27) and hold-the-exif
-  (#23) have; its section has the rest,
-  and one follow-up (captions of two
-  lines).
+  (#23) have; less-money and
+  one-very-last-story haven't yet. Its
+  section has the rest, and one follow-up
+  (captions of two lines).
 - **Not built:** items 5, 6, 8 and 10,
   the rest of item 7, the push-once
   guideline, the tag after an upload,
   caching the SwiftLint image (item 5)
-  and strict jump tests (item 3).
+  and a strict jump in the package (item
+  3: five apps have their own, in their
+  UI tests).
 - **App pins** (`ios-build.yml` on each
   default branch), read Dec 23:
-  program-flies and hold-the-exif
+  program-flies, hold-the-exif,
+  less-money and one-very-last-story
   v2.11.0, novarena v2.10.1 and
-  one-hundo v2.9.0; one-very-last-story
-  v2.7.0 and less-money v2.4.2 (Dec 21). A
-  pin is not adoption: program-flies,
-  hold-the-exif and novarena list the
-  `Screens` package; the first two also
-  draw their posters with it.
-- **Rollout:** program-flies wired up v2.9.0
-  in its PR #20 (item 3). The other five
-  apps each need the same one-time PR,
-  planned one app at a time with before
-  and after numbers. That per-app work is
-  why the next section exists.
+  one-hundo v2.9.0. A pin is not
+  adoption; the next point is.
+- **Adoption** (each default branch's
+  `project.yml` and tests, read Dec 23;
+  none of it measured here, the numbers
+  are in each item):
+  - The `Screens` package (item 3): all
+    six apps list it. No app is left to
+    wire up.
+  - Strict jump tests (item 3's
+    follow-up): one-hundo, novarena,
+    hold-the-exif, less-money and
+    one-very-last-story have `App.jump`
+    and `testLaunchIsNoJump` in their own
+    UI tests. program-flies' jump test
+    still uses `App.show`.
+  - Shared posters (item 4):
+    program-flies and hold-the-exif.
+    less-money and one-very-last-story
+    still draw with their own copies;
+    one-hundo keeps its own on purpose;
+    novarena has none.
+- **Left, app by app:** program-flies'
+  jump test (strict), less-money's and
+  one-very-last-story's posters. Each is
+  one PR in that app.
 - **Parked:** the UX prototyper, at the
   end.
 
@@ -651,6 +669,17 @@ count by their steps.
   stays as is. The logic ships through the
   package pin; apps change only the tests
   that need it.
+  As of Dec 23 the package has no such
+  helper. Five apps wrote it themselves:
+  `App.jump` in their UI tests' `App`
+  (one-hundo: `TestApp`), which shows the
+  screen and fails unless the count of
+  jumps went up by one, with a
+  `testLaunchIsNoJump` that expects that
+  failure after a fresh launch. Left:
+  program-flies' `JumpTests`, and moving
+  the helper into `ScreenTests` so new
+  apps get it.
 
 ### 4. Posters drawn with Core Graphics
 
@@ -687,6 +716,25 @@ count by their steps.
     the package draws its sizes too, or
     an adoption written for it keeps all
     three.
+  - less-money and one-very-last-story
+    are on v2.11.0 but haven't adopted
+    it: each still has its own
+    `AppStoreShots.swift`, `Poster.swift`
+    and `BlackImage.swift`, and its unit
+    test target doesn't list `Posters`.
+    A bump alone won't move them: one PR
+    each, as above. Their `Poster.swift`
+    and `BlackImage.swift` are the
+    template's old copies, unchanged;
+    `AppStoreShots.swift` too, but for
+    one word in a comment in less-money.
+    Read each app's shots, sizes and
+    captions in `AppStoreTests.swift`
+    before copying (less-money saves six
+    images, one-very-last-story four),
+    and look at captions of two lines in
+    the new pictures (the follow-up
+    below).
   - novarena has no App Store posters:
     nothing to do.
 

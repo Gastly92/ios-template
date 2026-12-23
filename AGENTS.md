@@ -523,15 +523,12 @@ Silence and green CI are not consent.
   artifact, and ends the app that try
   may have left running. One UI test taps
   first on purpose, so the stall path
-  runs every time. `AppStoreShots` draws
-  a poster again only when it comes out
-  all black
-  (the renderer stalled on the GPU-less
-  runner; a real poster never is), up to
-  twice, logging "Poster came out black",
-  and fails if it's black every time,
-  deleting the image (so CI never saves
-  one, new or recorded).
+  runs every time. App Store posters
+  are drawn with Core Graphics (`Poster`,
+  in the `Screens` package), with no
+  retry: SwiftUI's `ImageRenderer` now
+  and then stalled on the GPU-less
+  runners and drew them all black.
 - Don't end a UI test, or a step of
   one, with `app.terminate()`: the next
   `App.start` closes the app anyway, and
@@ -573,9 +570,10 @@ Silence and green CI are not consent.
   `AppLaunch.reset` too. One test keeps a
   real launch (`App.start(seeded:)`), the
   app's normal path.
-- The jumps (`screenJumps`, for the app)
-  and `ScreenJumping` and
-  `LocalizationCheck` (for UI tests) live
+- The jumps (`screenJumps`, for the app),
+  `ScreenJumping` and
+  `LocalizationCheck` (for UI tests) and
+  `Poster` (for unit tests) live
   in the `Screens` package in
   `.github/packages/Screens`. Like the
   scripts, apps get it with the template's
@@ -922,7 +920,11 @@ Silence and green CI are not consent.
 - App Store screenshots: `AppStoreTests`
   draws them with `AppStoreShots` from the
   same screens as the snapshots, framed
-  and captioned, at the sizes App Store
+  and captioned by `Poster` (the
+  `Screens` package's `Posters` product,
+  so a release bump brings its fixes; the
+  app keeps its shots, captions and
+  colors), at the sizes App Store
   Connect takes; the images to upload are
   in
   `SampleTests/__Snapshots__/AppStoreTests/`.

@@ -286,7 +286,9 @@ started="Test Case '-["
 # long-press or field tap an app's UI tests
 # retried after a stall (e.g. a `menuItem`
 # or `focus` helper), or App Store poster
-# drawn again (`AppStoreShots`).
+# drawn again (an app whose
+# `AppStoreShots` still draws with SwiftUI,
+# not the `Posters` package).
 shown='Test Case .*(passed|failed)'
 shown+='|error:|\*\* TEST'
 shown+='|Long-press read as a tap'

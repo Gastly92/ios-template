@@ -76,6 +76,9 @@ targets:
     dependencies:
       - target: Sample
       - package: TestSupport
+      # App Store screenshots.
+      - package: Screens
+        product: Posters
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER:

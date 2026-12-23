@@ -467,18 +467,26 @@ jobs:
     # like swift-syntax compile once, not on
     # every run). Changed files rebuild as
     # usual. Saved only from main, so a PR
-    # never feeds another.
+    # never feeds another. The key leaves
+    # out project.yml's version lines: a
+    # feature PR bumps them, and each merge
+    # then saved under a key no later PR
+    # matched.
     - &key
       name: Cache key
       id: key
+      env:
+        version: >-
+          (MARKETING|CURRENT_PROJECT)_VERSION:
       run: |
         xcode=$(
           xcodebuild -version | head -1
         )
-        sum=$(find project.yml Packages \
-          -type f \
-          | sort | xargs cat | shasum \
-          | cut -c1-12)
+        sum=$({
+          grep -vE "$version" project.yml
+          find Packages -type f \
+            | sort | xargs cat
+        } | shasum | cut -c1-12)
         prefix="build-${xcode// /-}-$sum"
         echo "prefix=$prefix" \
           >> "$GITHUB_OUTPUT"
@@ -704,6 +712,25 @@ jobs:
         name: snapshot-diffs
         path: build/snapshot-diffs
         if-no-files-found: ignore
+
+    # A shard run once more after a stall
+    # (run-tests.sh): the first try's log
+    # and results, which the second
+    # overwrites, to find the cause. Named
+    # by attempt: a re-run of the job has
+    # the same run, and one with no stall
+    # uploads nothing, so it would leave
+    # an older attempt's under its name.
+    - name: Upload stalled tries
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: >-
+          stalls-${{ matrix.shard }}-${{
+          github.run_attempt }}
+        path: build/stalls
+        if-no-files-found: ignore
+        retention-days: 7
 
     # For the coverage gate, which merges
     # all shards.
@@ -982,6 +1009,24 @@ jobs:
     - *token
     - *save-images
     - *diffs
+
+    # A shard run once more after a stall
+    # (run-tests.sh): the first try's log
+    # and results, which the second
+    # overwrites, to find the cause. Named
+    # by attempt: a re-run of the job has
+    # the same run, and one with no stall
+    # uploads nothing, so it would leave
+    # an older attempt's under its name.
+    - name: Upload stalled tries
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: >-
+          stalls-${{ github.run_attempt }}
+        path: build/stalls
+        if-no-files-found: ignore
+        retention-days: 7
 
   # On main, when the runner has a newer iOS
   # than the snapshots: opens a PR moving

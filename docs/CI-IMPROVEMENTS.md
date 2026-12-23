@@ -16,7 +16,7 @@ why it sits where it does; propose a
 different priority where you see it
 differently, with the reason.
 
-## Where things stand (Dec 22, 2026)
+## Where things stand (Dec 23, 2026)
 
 - **Built and released:** item 1 (v2.7.0,
   #60), item 3 (v2.9.0, #63) and item 2
@@ -28,37 +28,41 @@ differently, with the reason.
   from the bump PRs' runs. The shared
   Snapshots check, `app-status.yml`, came
   in v2.8.0.
-- **Built, not released:** the first
-  step of item 7 (a stalled try's log
-  and results are kept as an artifact,
-  and the app it left is ended before
-  the second try)
-  and item 9 (the cache key leaves out
-  the version). Both are in `app-ci.yml`
-  and `run-tests.sh`, so the next
-  release's bump delivers them.
-  Item 4 too, in the `Screens` package's
-  new `Posters` product: posters drawn
-  with Core Graphics. Unlike the others
-  an app adopts it in a PR of its own
-  (its section says which apps, and
-  how), as the poster code was copied
-  into each app's tests.
+- **Also released:** in v2.10.1, the
+  first step of item 7 (a stalled try's
+  log and results are kept as an
+  artifact, and the app it left is ended
+  before the second try, #68), item 9
+  (the cache key leaves out the version,
+  #68) and a TestFlight fix: the upload
+  workflow fetches the template in every
+  build, as an app's project lists the
+  `Screens` package from it (#70). In
+  v2.11.0, item 4: posters drawn with
+  Core Graphics, in the `Screens`
+  package's `Posters` product (#69).
+  Unlike the others an app adopts item 4
+  in a PR of its own, as the poster code
+  was copied into each app's tests:
+  program-flies (#27) and hold-the-exif
+  (#23) have; its section has the rest,
+  and one follow-up (captions of two
+  lines).
 - **Not built:** items 5, 6, 8 and 10,
   the rest of item 7, the push-once
   guideline, the tag after an upload,
   caching the SwiftLint image (item 5)
   and strict jump tests (item 3).
 - **App pins** (`ios-build.yml` on each
-  default branch): program-flies v2.9.0,
-  hold-the-exif v2.8.0 and one-hundo
-  v2.7.0, read Dec 22; novarena v2.9.0
-  (from review, Dec 22); one-very-last-story
+  default branch), read Dec 23:
+  program-flies and hold-the-exif
+  v2.11.0, novarena v2.10.1 and
+  one-hundo v2.9.0; one-very-last-story
   v2.7.0 and less-money v2.4.2 (Dec 21). A
-  pin is not adoption: only program-flies
-  is known to use the `Screens` package
-  (hold-the-exif's `project.yml` doesn't
-  list it).
+  pin is not adoption: program-flies,
+  hold-the-exif and novarena list the
+  `Screens` package; the first two also
+  draw their posters with it.
 - **Rollout:** program-flies wired up v2.9.0
   in its PR #20 (item 3). The other five
   apps each need the same one-time PR,
@@ -320,7 +324,7 @@ skip too, which the trial measures.
 
 ### 2. Unit tests first, then UI tests
 
-- **Status:** built in #66, not released.
+- **Status:** released in v2.10.0 (#66).
   It ships in `app-ci.yml` and
   `run-tests.sh` alone, so an app needs
   only Dependabot's bump.
@@ -650,9 +654,9 @@ count by their steps.
 
 ### 4. Posters drawn with Core Graphics
 
-- **Status:** built, not released. The
-  drawing is `Poster` in the `Screens`
-  package's new `Posters` product:
+- **Status:** released in v2.11.0 (#69).
+  The drawing is `Poster` in the `Screens`
+  package's `Posters` product:
   gradient, caption, phone frame, status
   bar and screen, drawn into a bitmap at
   each App Store size, with the saved
@@ -664,17 +668,16 @@ count by their steps.
   `BlackImage.swift` are gone from its
   tests.
 - **Adopting it, app by app:** not a
-  blind copy. As of Dec 22:
-  - hold-the-exif and program-flies keep
-    the template's files
-    (`AppStoreShots.swift`,
-    `Poster.swift`, `BlackImage.swift`).
-    One PR each: list the `Posters`
-    product for the unit test target in
-    `project.yml`, take the template's
-    `AppStoreShots.swift`, delete the
-    other two, and record the App Store
-    images again (delete them in the PR).
+  blind copy. As of Dec 23:
+  - program-flies (#27) and hold-the-exif
+    (#23) adopted it, one PR each: the
+    `Posters` product listed for the unit
+    test target in `project.yml`, the
+    template's `AppStoreShots.swift`, the
+    app's `Poster.swift` and
+    `BlackImage.swift` deleted, and the
+    App Store images recorded again
+    (deleted in the PR).
   - one-hundo has its own drawing in
     `AppStoreTests.swift`, with a third
     output, the iPhone Duo's inner
@@ -688,8 +691,35 @@ count by their steps.
     nothing to do.
 
   Later poster fixes come with a
-  release. Until an app adopts it, it
-  keeps its own drawing, and its redraw.
+  release.
+- **What changed in the pictures:** the
+  gradient's middle is a little bluer
+  (Core Graphics blends the two colors
+  differently from SwiftUI), and a
+  caption of two lines breaks elsewhere
+  (next point). Sizes, frame, status bar
+  and screen are the same.
+- **Follow-up, not built: balance a
+  caption's lines.** `Poster` fills a
+  caption's first line, so a caption of
+  two lines can leave one word on the
+  second ("See what a photo gives /
+  away"); SwiftUI broke it evenly ("See
+  what a photo / gives away"). The
+  template's own caption moved the same
+  way and was left. hold-the-exif breaks
+  its captions by hand (`\n` in the
+  caption), which works today. The fix
+  is in `Poster.drawCaption`: when the
+  text needs more than one line, choose
+  the narrowest width that keeps the
+  same number of lines, and draw in
+  that. Then the hand breaks can go.
+  It changes the pictures of any app
+  with such a caption, which records
+  them again once (the template's
+  included), so it belongs in a release
+  with a note saying so.
 - **A poster that can't be drawn** fails
   the test with no retry, and a saved
   image App Store Connect wouldn't take
@@ -780,8 +810,8 @@ count by their steps.
 
 ### 7. Find the launch-stall cause
 
-- **Status:** the logging is built, not
-  released. Before a shard runs once
+- **Status:** the logging is released
+  (v2.10.1, #68). Before a shard runs once
   more, `run-tests.sh` moves the first
   try's `build/test.log` and result
   bundle to `build/stalls/<shard>.*`,
@@ -851,8 +881,8 @@ count by their steps.
 
 ### 9. Cache key without the version
 
-- **Status:** built, not released. The
-  key hashes `project.yml` without its
+- **Status:** released in v2.10.1 (#68).
+  The key hashes `project.yml` without its
   `MARKETING_VERSION` and
   `CURRENT_PROJECT_VERSION` lines. Every
   app's key changes once with the

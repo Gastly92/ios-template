@@ -37,14 +37,17 @@ differently, with the reason.
   the version). Both are in `app-ci.yml`
   and `run-tests.sh`, so the next
   release's bump delivers them.
-- **Not built:** items 4 to 6, 8 and 10,
+  Item 4 too, in the `Screens` package's
+  new `Posters` product: posters drawn
+  with Core Graphics. Unlike the others
+  it needs one PR an app to adopt (its
+  section says what), as the poster code
+  was copied into each app's tests.
+- **Not built:** items 5, 6, 8 and 10,
   the rest of item 7, the push-once
   guideline, the tag after an upload,
   caching the SwiftLint image (item 5)
-  and strict jump tests (item 3). Item 4
-  is next; its poster code is copied
-  into each app's tests, so it needs
-  one PR an app whichever way it ships.
+  and strict jump tests (item 3).
 - **App pins** (`ios-build.yml` on each
   default branch): program-flies v2.9.0,
   hold-the-exif v2.8.0 and one-hundo
@@ -641,6 +644,29 @@ count by their steps.
 
 ### 4. Posters drawn with Core Graphics
 
+- **Status:** built, not released. The
+  drawing is `Poster` in the `Screens`
+  package's new `Posters` product:
+  gradient, caption, phone frame, status
+  bar and screen, drawn into a bitmap at
+  each App Store size, with the saved
+  file's check (`PosterFile`). No
+  `ImageRenderer`, no redraw, no black
+  check. The template's `AppStoreShots`
+  is a thin caller (its shots, captions
+  and colors); `Poster.swift` and
+  `BlackImage.swift` are gone from its
+  tests.
+- **One PR an app, once:** list the
+  `Posters` product for the unit test
+  target in `project.yml`, take the
+  template's `AppStoreShots.swift`,
+  delete the app's `Poster.swift` and
+  `BlackImage.swift`, and record the App
+  Store images again (delete them in the
+  PR). Later poster fixes come with a
+  release. Until an app does this it
+  keeps its own drawing, and its redraw.
 - **Change:** `AppStoreShots` draws the
   poster with SwiftUI's `ImageRenderer`. On
   GPU-less runners it sometimes stalls

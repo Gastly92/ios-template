@@ -35,7 +35,7 @@ from app setup and template releases.
 | `.github/scripts/` | The scripts CI and sessions run, plus the icon and App Store header drawing (apps run these from their `.ci` copy) |
 | `.swiftlint.yml`, `.github/swiftlint/` | SwiftLint rules and version |
 | `Packages/TestSupport` | Test-only Swift packages (snapshot testing) |
-| `.github/packages/Screens` | Screen jumps and the localization check, for every app's UI tests (apps get it from their `.ci` copy, like the scripts) |
+| `.github/packages/Screens` | Screen jumps and the localization check, for every app's UI tests, and the App Store posters' drawing, for its unit tests (apps get it from their `.ci` copy, like the scripts) |
 | `site/` | Support and privacy pages |
 | `AGENTS.md` | How the app is built and tested, for every agent and the user (`CLAUDE.md` imports it) |
 | `REVIEWING.md` | How agents review pull requests (copy of `Gastly92/agent-city`) |

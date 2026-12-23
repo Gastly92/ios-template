@@ -22,9 +22,16 @@ let package = Package(
       name: "ScreenTests",
       targets: ["ScreenTests"]
     ),
+    // For unit tests: App Store
+    // screenshots (`Poster`).
+    .library(
+      name: "Posters",
+      targets: ["Posters"]
+    ),
   ],
   targets: [
     .target(name: "ScreenJumps"),
     .target(name: "ScreenTests"),
+    .target(name: "Posters"),
   ]
 )

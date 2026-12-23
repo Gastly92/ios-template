@@ -554,9 +554,9 @@ count by their steps.
   limit (50826138379 attempt 1,
   50921801380). With jumps: 5 min 15 s
   (run 50933141271; `testEveryScreen` 283
-  s). one-hundo, one-very-last-story,
-  novarena, less-money and hold-the-exif
-  still need their wiring PR, with #20 as
+  s). The other five apps have since
+  wired it up too (all six list the
+  package, read Dec 23), with #20 as
   the pattern. The jumps and the
   localization check are a package,
   `.github/packages/Screens`, that apps
@@ -571,16 +571,16 @@ count by their steps.
   `screenJumps` and `AppLaunch.reset`,
   use `App.show` and the shared
   `LocalizationCheck`, and delete its own
-  copies (one-hundo and novarena have
+  copies (one-hundo and novarena had
   their own jumps). A host whose `body`
   makes what the screen shows also counts
   jumps, so a jump to the screen already
   shown runs it again (`AGENTS.md`):
   novarena, hold-the-exif and one-hundo
-  each needed that. Apps that skip it keep
-  launching once per screen, and their
-  localization step grows with each new
-  screen.
+  each needed that. An app that skipped
+  it would keep launching once per
+  screen, its localization step growing
+  with each new screen.
 - **Baseline:** `LocalizationTests` time in
   each app's latest passing `Build & Test`
   (Dec 20-21), screens at that commit:

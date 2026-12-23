@@ -14,22 +14,16 @@ and does every merge.
 
 ## Notify the maintainer
 
-- Send a push notification through the
-  agent's supported notification channel
-  when a PR is ready for review or
-  re-review, or when only the maintainer
-  can unblock work. Include the PR link,
-  current head, required-check status and
-  anything not yet verified.
+- Follow PREFERENCES.md for notification
+  delivery and local times. Notify when
+  ready for review or re-review, or when
+  only the maintainer can unblock work.
 - Continue through reversible blockers.
   Avoid unnecessary progress notifications
   and don't make the maintainer ask for
   status. Report genuine CI blockers
   separately from readiness; don't say
   failing or skipped checks passed.
-- If push notifications aren't supported,
-  use the available conversation channel
-  and state the limitation.
 
 ## Watch and address feedback
 
@@ -142,12 +136,57 @@ and does every merge.
   the same head; use existing docs-only and
   shared CI paths.
 - Inspect failed jobs before retrying. A
-  runner acquisition timeout is not a
-  failing test. Retry only when justified
-  and capacity allows, preferably just the
-  affected jobs. Avoid repeated retries
-  during runner scarcity; report a capacity
-  blocker if it prevents further progress.
+  macOS runner acquisition cancellation is
+  not a failing test. For the author's
+  current PR head, confirm that a required
+  macOS job was cancelled while waiting for
+  a runner, with no build or test steps
+  started, and not by the maintainer or by
+  a superseding run.
+- For that capacity-only cancellation, do
+  not ask the maintainer to approve each
+  retry. Retry hourly, preferably just the
+  failed jobs, until a runner is assigned.
+  Wait at least an hour after the last
+  such cancellation or retry request
+  (whichever is later). Do not retry a
+  queued or running attempt, a successful
+  job, or a superseded head.
+- The author alone owns this retry loop.
+  Reuse the PR's scheduled backup check,
+  or schedule an hourly check if needed.
+  Before each retry, re-fetch the latest
+  head, run and job states. Deduplicate by
+  run and attempt, and check for retries
+  started by others. A fresh head gets its
+  own checks; no stale-head retries.
+- End the retry loop when a runner starts
+  the required job, CI succeeds, the PR
+  merges, closes or is superseded, or the
+  maintainer stops it. Keep the normal PR
+  watch active until its own stop condition.
+  If a later attempt is again cancelled
+  solely for allocation, the hourly rule
+  applies again. Real build, test or
+  workflow failures need diagnosis, not
+  blind hourly retries.
+- Do not rerun release, upload or deploy
+  workflows under this rule. For main CI,
+  this rule applies only when assigned
+  ownership of that CI; not to unrelated
+  runs. If tools or permissions prevent
+  retries or scheduling, notify the
+  maintainer of the actionable blocker.
+  Do not report ordinary capacity delays
+  on every check. After 24 consecutive
+  allocation-only cancellations on the
+  current head, notify the maintainer
+  once with the PR, SHA and attempt count.
+  Keep retrying hourly, without further
+  capacity alerts on that head, unless
+  the maintainer stops it. Still notify
+  when there is a new actionable blocker
+  or CI becomes ready for review.
 - Never skip required tests, bypass gates,
   relax coverage or suppress legitimate
   failures to save runner time. Respect the

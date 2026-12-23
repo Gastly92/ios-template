@@ -116,8 +116,11 @@ review, answer and sign off, but never merge.
   without a manual relay. Notify the
   maintainer when signed off or when only
   they can decide or unblock the review.
-  Include the PR link, reviewed SHA and CI
-  status. If the author cannot watch, notify
+  Use the notification preferences in
+  PREFERENCES.md. Include the PR link,
+  reviewed SHA and CI status. CI retries
+  belong to the PR author, not reviewers.
+  If the author cannot watch, notify
   the maintainer of new findings too.
   Continue watching after sign-off so a new
   ready head can be reviewed. Ignore repeats

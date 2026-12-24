@@ -807,6 +807,23 @@ class NewImages(Case):
                     reuse.Skip):
                 reuse.drawn(tar.name)
 
+    def test_every_image_drawn(self):
+        """Each image a test passed on
+        drawing must be among those saved,
+        or no evidence is written."""
+        other = SHOTS + "c.png"
+        with tar_of({NEW: PNG}) as tar:
+            images = reuse.drawn(tar.name)
+        self.assertEqual(
+            reuse.complete(images, [NEW]),
+            images)
+        for wanted in ([NEW, other],
+                       [other], [], [""]):
+            with self.assertRaises(
+                    reuse.Skip):
+                reuse.complete(
+                    images, wanted)
+
     def test_files_as_git_has_them(self):
         data = b"\x89PNG image"
         want = subprocess.run(

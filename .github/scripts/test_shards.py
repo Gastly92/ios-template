@@ -52,7 +52,11 @@ if [ ! -e "$CALLS/stalled" ]; then
   esac
 fi
 # A new screen: the unit tests draw the
-# images NEW names, and fail for each.
+# images NEW names, and fail for each,
+# the path cut off as in a real log. The
+# one LOST names isn't left on disk; one
+# starting with / is drawn outside the
+# snapshots.
 # With MISMATCH, another image differs.
 case " $* " in
   *" -only-testing:SampleTests "*)
@@ -60,9 +64,14 @@ case " $* " in
       test="-[SampleTests.SnapshotTests"
       test+=" testEveryScreen]"
       for name in $NEW; do
-        mkdir -p SampleTests/__Snapshots__
-        echo png > \
-          "SampleTests/__Snapshots__/$name"
+        at=SampleTests/__Snapshots__
+        mkdir -p "$at"
+        case "$name" in
+          /*) at=Sample ;;
+        esac
+        if [ "$name" != "${LOST:-}" ]; then
+          echo png > "$at/${name#/}"
+        fi
         echo "/x/S.swift:9: error: $test" \
           ": failed - No reference was" \
           "found on disk. Automatically" \
@@ -187,7 +196,7 @@ class Run:
                  classes=("ItemsTests",),
                  stall="", new="",
                  mismatch="", event=EVENT,
-                 app="true"):
+                 app="true", lost=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -232,6 +241,7 @@ class Run:
             os.environ, FAIL=fail,
             STALL=stall, NEW=new,
             MISMATCH=mismatch,
+            LOST=lost,
             CALLS=str(self.calls),
             UI_TESTS=ui_tests,
             RECORD_ALL=str(record).lower(),
@@ -498,6 +508,31 @@ class Order(unittest.TestCase):
             run.later("Coverage gate"))
         self.assertEqual(
             self.deferred(run), "true")
+        shots = "SampleTests/__Snapshots__"
+        listed = run.work / "build" \
+            / "new-images.txt"
+        self.assertEqual(
+            listed.read_text(),
+            f"{shots}/b.png\n"
+            f"{shots}/c.png\n")
+
+    def test_new_image_not_there(self):
+        """Two failures but one image
+        left in the snapshots (the other
+        removed, drawn elsewhere, or the
+        same file twice): no image for
+        each failure, so they stand."""
+        for options in (
+                dict(new="b.png c.png",
+                     lost="c.png"),
+                dict(new="b.png /c.png"),
+                dict(new="b.png b.png")):
+            run = self.run_job(**options)
+            self.assertEqual(
+                run.sessions(), [UNIT])
+            self.assertTrue(run.failed)
+            self.assertEqual(
+                self.deferred(run), "false")
 
     def deferred(self, run):
         """DEFER, as the save step's `env`

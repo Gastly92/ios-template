@@ -6,7 +6,7 @@ test, so app-ci.yml's Mac jobs can skip.
 
   reuse.py pr    a PR's push
   reuse.py main  a push to main
-  reuse.py recorded <evidence> <tar>
+  reuse.py recorded <evidence> <tar> <list>
     a run that drew new screens' images
 
 A PR run saves what it tests as evidence
@@ -766,16 +766,34 @@ def recorded(api, env, saved, images):
             api, repo, tree, images))
 
 
-def record(evidence, images):
+def complete(images, wanted):
+    """Raises Skip unless every image a
+    test passed on drawing (`wanted`, the
+    unit session's list) is among those
+    saved."""
+    have = {path for path, _, _ in images}
+    names = [name for name in wanted if name]
+    if not names:
+        raise Skip("no list of images drawn")
+    for name in names:
+        if name not in have:
+            raise Skip(f"{name} isn't saved")
+    return images
+
+
+def record(evidence, images, wanted):
     """`reuse.py recorded`: fails unless
     the new evidence is written."""
     with open(evidence,
               encoding="utf-8") as file:
         saved = json.load(file)
+    with open(wanted,
+              encoding="utf-8") as file:
+        names = file.read().splitlines()
     try:
         found = recorded(
             Api(), os.environ, saved,
-            drawn(images))
+            complete(drawn(images), names))
     except Skip as skip:
         sys.exit(f"::error::Couldn't add "
                  f"the images to the "
@@ -831,7 +849,7 @@ def summary(found):
 def main():
     mode = sys.argv[1]
     if mode == "recorded":
-        record(*sys.argv[2:4])
+        record(*sys.argv[2:5])
         return
     env = os.environ
     found = decide(mode, Api(), env)

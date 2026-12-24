@@ -96,9 +96,17 @@ class Repo:
             str(work))
         return work
 
-    def draw(self, work):
+    def draw(self, work, listed=(NEW,)):
+        """The unit session: the image,
+        and the list of those it passed
+        on drawing."""
         new = work / NEW
         new.write_text("b")
+        build = work / "build"
+        build.mkdir()
+        drew = build / "new-images.txt"
+        drew.write_text("".join(
+            f"{name}\n" for name in listed))
 
     def moved(self):
         """Another push to the branch."""
@@ -178,6 +186,65 @@ class Save(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn(
             "but none is", done.stdout)
+
+    def refused(self, mac, why):
+        repo = self.repo
+        done = repo.save(mac, DEFER="true")
+        self.assertEqual(
+            done.returncode, 1, done.stdout)
+        self.assertIn(why, done.stdout)
+        self.assertEqual(
+            repo.output.read_text(), "")
+        self.assertFalse(
+            (mac / TAR).exists())
+        self.assertEqual(
+            repo.tip(), repo.tested)
+
+    def test_two_drawn_one_saveable(self):
+        """Two tests passed on drawing an
+        image, but only one file is there
+        to save (the other was removed,
+        ignored by git or drawn outside
+        the snapshots): nothing is
+        deferred, so the job fails."""
+        repo = self.repo
+        gone = f"{SHOTS}/T/c.png"
+        mac = repo.checkout("gone")
+        repo.draw(mac, (NEW, gone))
+        self.refused(mac, gone)
+
+        ignored = f"{SHOTS}/T/d.tmp"
+        mac = repo.checkout("ignored")
+        repo.draw(mac, (NEW, ignored))
+        (mac / ignored).write_text("d")
+        rules = mac / ".git" / "info"
+        rules.mkdir(exist_ok=True)
+        (rules / "exclude").write_text(
+            "*.tmp\n")
+        self.refused(mac, ignored)
+
+        outside = "Sample/e.png"
+        mac = repo.checkout("outside")
+        repo.draw(mac, (NEW, outside))
+        (mac / "Sample").mkdir()
+        (mac / outside).write_text("e")
+        self.refused(mac, outside)
+
+    def test_deferred_without_a_list(self):
+        repo = self.repo
+        mac = repo.checkout("mac")
+        repo.draw(mac, ())
+        self.refused(mac, "No list")
+
+    def test_deferred_changed_image(self):
+        """A changed image is no new
+        one: never deferred."""
+        repo = self.repo
+        mac = repo.checkout("mac")
+        repo.draw(mac)
+        old = mac / SHOTS / "T" / "a.png"
+        old.write_text("changed")
+        self.refused(mac, "Changed, not new")
 
     def test_push_after_branch_moved(self):
         """Its images aren't saved, and

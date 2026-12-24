@@ -1044,13 +1044,17 @@ jobs:
     - *save-images
     - *diffs
 
-    # The new images, for Save new images.
+    # The new images, and the list of
+    # those the unit session passed on,
+    # for Save new images.
     - uses: actions/upload-artifact@v7
       if: >-
         steps.save.outputs.deferred == 'true'
       with:
         name: new-snapshots
-        path: build/new-snapshots.tar
+        path: |
+          build/new-snapshots.tar
+          build/new-images.txt
         retention-days: 1
         overwrite: true
 
@@ -1103,7 +1107,7 @@ jobs:
     - uses: actions/download-artifact@v8
       with:
         name: new-snapshots
-        path: ${{ runner.temp }}
+        path: ${{ runner.temp }}/new
 
     # None for a run that saved none (it
     # couldn't read what it tests): only
@@ -1122,7 +1126,8 @@ jobs:
       run: >-
         .ci/.github/scripts/reuse.py recorded
         "$RUNNER_TEMP/evidence/evidence.json"
-        "$RUNNER_TEMP/new-snapshots.tar"
+        "$RUNNER_TEMP/new/new-snapshots.tar"
+        "$RUNNER_TEMP/new/new-images.txt"
 
     - uses: actions/upload-artifact@v7
       if: steps.evidence.outcome == 'success'
@@ -1156,7 +1161,8 @@ jobs:
           .head.sha }}
       run: >-
         .ci/.github/scripts/save-snapshots.sh
-        push "$RUNNER_TEMP/new-snapshots.tar"
+        push
+        "$RUNNER_TEMP/new/new-snapshots.tar"
 
   # On main, when the runner has a newer iOS
   # than the snapshots: opens a PR moving

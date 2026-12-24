@@ -720,8 +720,9 @@ class NewImages(unittest.TestCase):
             if step.get("with", {}).get(
                 "name") == "new-snapshots")
         self.assertEqual(
-            upload["with"]["path"],
-            "build/new-snapshots.tar")
+            upload["with"]["path"].split(),
+            ["build/new-snapshots.tar",
+             "build/new-images.txt"])
         self.assertIn(
             "steps.save.outputs.deferred",
             upload["if"])

@@ -26,6 +26,12 @@
 #   save-snapshots.sh push <that tar>
 # once this job has ended green. The
 # commit then reuses this run (reuse.py).
+# Only when every image the unit session
+# passed on (build/new-images.txt, from
+# run-tests.sh) is a new file among those
+# saved, and none is a changed one:
+# otherwise this fails, as a test would
+# still lack its image.
 set -euo pipefail
 
 mode=${1:-save}
@@ -158,6 +164,32 @@ tr '\0' '\n' < "$list"
 
 xargs -0 tar -cf "$saved/new.tar" < "$list"
 if [ "${DEFER:-false}" = true ]; then
+  drew=build/new-images.txt
+  if [ ! -s "$drew" ]; then
+    echo "::error::No list of the images" \
+      "the unit tests drew ($drew)."
+    exit 1
+  fi
+  fresh=$(git ls-files --others \
+    --exclude-standard -- "$dir")
+  while IFS= read -r image; do
+    if [ ! -f "$image" ] \
+      || ! grep -qxF -- "$image" \
+        <<< "$fresh"; then
+      echo "::error::A test passed on" \
+        "drawing $image, which isn't a" \
+        "new file to save (missing," \
+        "ignored or outside $dir)."
+      exit 1
+    fi
+  done < "$drew"
+  changed=$(git diff --name-only \
+    --diff-filter=M -- "$dir")
+  if [ -n "$changed" ]; then
+    echo "::error::Changed, not new:" \
+      "$changed"
+    exit 1
+  fi
   mkdir -p build
   mv "$saved/new.tar" build/new-snapshots.tar
   echo "deferred=true" \

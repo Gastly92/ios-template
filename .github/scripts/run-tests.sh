@@ -45,6 +45,15 @@ app=$(sed -n 's/^name: *//p' project.yml)
 # rather than record on an older iOS.
 model="iPhone 17"
 saved="${app}Tests/__Snapshots__/iOS.txt"
+# The snapshot files there are now, to
+# tell which ones a session drew.
+images() {
+  { find "${app}Tests/__Snapshots__" \
+    -type f 2> /dev/null || true; } \
+    | LC_ALL=C sort
+}
+before=$(mktemp)
+images > "$before"
 pick() {
   local runtimes devices id version udid
   local list want newest chosen
@@ -523,6 +532,14 @@ fi
 # then reuses this run (reuse.py) rather
 # than run it all again. Any other
 # failure, a mismatch included, stands.
+# So does a failure whose image can't be
+# found: the log cuts the path off, so
+# drawn() lists the files new in the
+# snapshots since the session began
+# (build/new-images.txt) and needs one
+# for each failure. save-snapshots.sh
+# then saves nothing unless every one is
+# a new file it is about to save.
 # $2 is the notice that counts.
 recorded() {
   local arg suite
@@ -580,6 +597,21 @@ then
   status=0
 fi
 new='No reference was found on disk.'
+# The images the session drew: the files
+# in the snapshots that weren't there when
+# it began. One for each such failure, or
+# this fails: an image written elsewhere
+# or removed again would leave a test
+# without its reference.
+drawn() {
+  local count list=build/new-images.txt
+  count=$(grep -cF ": failed - $new" "$1")
+  images | LC_ALL=C comm -13 "$before" - \
+    | { grep -vxF "$saved" || true; } \
+    > "$list"
+  [ "$count" -gt 0 ] \
+    && [ "$(wc -l < "$list")" -eq "$count" ]
+}
 drew=false
 if [ "$status" -eq 65 ] \
   && [ "$record" = missing ] \
@@ -587,7 +619,8 @@ if [ "$status" -eq 65 ] \
   && [ "${NEW_IMAGES:-}" = save ] \
   && grep -qF '** TEST EXECUTE FAILED **' \
     "$log" \
-  && recorded "$log" "$new"; then
+  && recorded "$log" "$new" \
+  && drawn "$log"; then
   count=$(grep -cF ": failed - $new" "$log")
   echo "::notice::Drew $count new" \
     "snapshot images; no other test" \

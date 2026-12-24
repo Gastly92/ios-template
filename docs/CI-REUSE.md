@@ -113,6 +113,16 @@ What makes this safe:
   push ends it. `Build & Test` itself
   must still have passed, read from
   GitHub like any other run's.
+- Every failure passed over has its
+  image saved. The log doesn't name the
+  file, so the unit session lists the
+  files new in the snapshots since it
+  began and needs one for each failure;
+  the Mac job then needs each to be a
+  new file git will save, and no image
+  changed; `reuse.py` needs each in the
+  tar. An image removed, ignored by git
+  or drawn elsewhere fails the job.
 - The push comes from a job after
   `Build & Test`, so that job has ended
   green before anything cancels the

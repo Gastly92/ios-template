@@ -9,7 +9,8 @@
 #     build (main, localization, and
 #     ui when UI_TESTS names classes; on
 #     one Mac, unit and rest in main's
-#     place), or draws every screen in
+#     place and no ui), or draws every
+#     screen in
 #     each translation (screens).
 # Run from the app's root: the app is the
 # `name:` in project.yml (its scheme and
@@ -187,8 +188,11 @@ fi
 # Mac runs main as two sessions: unit (the
 # unit test target: unit, snapshot and
 # App Store tests, under a minute) first,
-# then rest (main's UI tests). When unit
-# fails, the UI sessions (rest, ui and
+# then rest (main's UI tests, and ui's:
+# the workflow sets no UI_TESTS there, as
+# a session of their own cost a runner
+# start and a cold launch). When unit
+# fails, the UI sessions (rest and
 # localization: most of the run) are
 # skipped, as the run has failed already:
 # only a unit session that passed writes

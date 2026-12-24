@@ -97,14 +97,15 @@ and how to opt out in the release notes.
 Settings are the shared workflows'
 inputs, which the callers pass:
 `app-ci.yml`'s `parallel`, `ui-tests`
-(a third shard) and `compiled-strings`, set
+(a third shard, with `parallel` only)
+and `compiled-strings`, set
 the same in `ios-build.yml` and
 `record-snapshots.yml`; and
 `app-upload.yml`'s `entitlements`,
 `extensions`, `build-settings` and
 `upload`. The
 template exercises the default one-Mac
-flow with all three test shards.
+flow, where `ui-tests` changes nothing.
 Never move or delete a release's tag.
 Other fixes made in an app that every app
 needs are ported here by hand
@@ -244,20 +245,23 @@ Silence and green CI are not consent.
   Release and the test build run in
   parallel, each shard gets its own Mac
   and Coverage merges their artifacts.
-  In both modes, `run-tests.sh` runs
-  `main`, `localization` for
-  `LocalizationTests` alone, and `ui` for
-  the classes in `ui-tests`, if any.
+  `run-tests.sh` runs `main` and
+  `localization` (`LocalizationTests`
+  alone), and with `parallel` also `ui`,
+  for the classes in `ui-tests`, if any:
+  it only balances the Macs.
   On one Mac, `main` is two sessions:
   `unit` (the unit test target: unit,
   snapshot and App Store tests) first,
-  then `rest` (its UI tests; skipped only
-  when every class in the UI tests'
-  sources is
-  `LocalizationTests` or in `ui-tests`:
-  `rest-tests.py`, where any doubt means
-  it runs). When `unit`
-  fails, no UI session runs (`rest`, `ui`,
+  then `rest` (every UI test but the
+  localization check, `ui-tests`'
+  classes included, as a session of
+  their own cost a runner start and a
+  cold launch; skipped only when
+  `LocalizationTests` is the UI tests'
+  only class: `rest-tests.py`, where
+  any doubt means it runs). When `unit`
+  fails, no UI session runs (`rest`,
   `localization`: the run has failed, and
   they are most of its time); the summary
   says "UI tests skipped", and the

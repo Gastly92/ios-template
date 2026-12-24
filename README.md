@@ -40,6 +40,7 @@ from app setup and template releases.
 | `AGENTS.md` | How the app is built and tested, for every agent and the user (`CLAUDE.md` imports it) |
 | `REVIEWING.md` | How agents review pull requests (copy of `Gastly92/agent-city`) |
 | `WORKFLOW.md` | How agents author pull requests: notifying, watching and sparing CI (copy of `Gastly92/agent-city`) |
+| `PREFERENCES.md` | The maintainer's local time, notification and CI capacity preferences (copy of `Gastly92/agent-city`) |
 | `docs/NEW-APP.md` | Starting a new app, GitHub settings and TestFlight setup |
 | `docs/CI-REUSE.md` | When a docs-only push reuses a PR's earlier iOS run |
 | `docs/CI-IMPROVEMENTS.md` | CI review across the apps: ranked changes to cut Mac minutes and flakes |

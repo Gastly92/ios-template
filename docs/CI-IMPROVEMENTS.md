@@ -936,6 +936,28 @@ count by their steps.
   starts, so its `CI Gate` never
   reports. The images' commit carries
   the green `CI Gate`.
+- **Result** (#76): one image was
+  deleted in the PR so CI had to draw
+  it. Run 51496108451: the unit session
+  said "Drew 1 new snapshot images; no
+  other test failed" and passed, all
+  four sessions and both gates ran,
+  `Build & Test` passed in 16 min 11 s,
+  and `Save new images` (22 s) saved
+  the evidence again and pushed the
+  image. Its `CI Gate` was cancelled 3 s
+  later by run 51498806337 on the
+  images' commit, which reused the
+  suite ("Only docs and the new snapshot
+  images that run drew itself were
+  added"): no Mac job, `CI Gate` and
+  `Snapshots` green. The image drawn was
+  byte for byte main's.
+- **Measure in apps, after the
+  release:** for each "Record snapshot
+  images" commit, whether its run
+  reused the suite, and the Mac minutes
+  of the run that drew them.
 - **Change:** when a run's only failures are
   "No reference was found" for images it just
   recorded, count the suite as passed, save

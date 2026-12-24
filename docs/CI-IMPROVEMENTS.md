@@ -56,11 +56,15 @@ differently, with the reason.
   image from the Actions cache. Apps get
   it with the bump and no PR of their
   own.
-- **Built, not released:** item 6: a new
-  screen's images cost one Mac run, not
-  two. Apps with the snapshot app get it
-  with the bump.
-- **Not built:** items 8 and 10,
+- **Released in v2.13.0:** item 6 (#76):
+  a new screen's images cost one Mac
+  run, not two. Apps with the snapshot
+  app get it with the bump.
+- **Built, not released:** item 8: on
+  one Mac, `ui-tests`' classes run in
+  the rest session, not one of their
+  own. Apps get it with the bump.
+- **Not built:** item 10,
   the rest of item 7, the push-once
   guideline, the tag after an upload
   and a strict jump in the package (item
@@ -902,7 +906,7 @@ count by their steps.
 
 ### 6. New snapshots: no second run
 
-- **Status:** built, not yet released.
+- **Status:** released in v2.13.0 (#76).
   It ships in `app-ci.yml`,
   `run-tests.sh`, `save-snapshots.sh`
   and `reuse.py`, so an app needs only
@@ -956,6 +960,20 @@ count by their steps.
   added"): no Mac job, `CI Gate` and
   `Snapshots` green. The image drawn was
   byte for byte main's.
+- **After review** (#76): a count of new
+  files is no proof each failure has its
+  image, so the tests that drew images
+  now run once more against them before
+  the session passes. With five images
+  deleted across two test classes (run
+  51503756248), that second run took 15
+  s, "Drew 5 new snapshot images; no
+  other test failed, and those tests
+  pass against them", and run
+  51505880759 on the images' commit
+  reused the suite. After the merge,
+  `main` (run 51508957724) reused the
+  same run.
 - **Measure in apps, after the
   release:** for each "Record snapshot
   images" commit, whether its run
@@ -1041,6 +1059,37 @@ count by their steps.
 
 ### 8. `ui` classes in the main session
 
+- **Status:** built, not yet released.
+  It ships in `app-ci.yml` alone: the
+  one-Mac job sets no `UI_TESTS`, so
+  `run-tests.sh` skips no class in the
+  rest session and the `Test (ui)` step
+  is gone. With `parallel` nothing
+  changes. An app needs only
+  Dependabot's bump, and keeps its
+  `ui-tests` setting (it still balances
+  `parallel`, and stays in the
+  evidence).
+- **Before** (run 51496108451, Dec 24):
+  `Test (rest)` 105 s and `Test (ui)`
+  47 s, for the one class in `ui-tests`
+  here, `SettingsTests`.
+- **After** (#77, run 51626828209):
+  `Test (rest)` 132 s with
+  `SettingsTests` in it, no `Test (ui)`:
+  20 s less than the two together. One
+  run on each side, on runners whose
+  sessions vary by more than that (the
+  localization session took 272 s
+  before and 75 s after), so read it as
+  "one session fewer", not as a
+  measured saving. Coverage and both
+  gates passed.
+- **Since this ships, this repo's CI
+  runs no `ui` shard**: that path of
+  `run-tests.sh` is covered by
+  `test_shards.py` and by apps with
+  `parallel` alone.
 - **Change:** the `ui` shard only balances
   `parallel` mode. With one Mac, run those
   classes in the main UI session.

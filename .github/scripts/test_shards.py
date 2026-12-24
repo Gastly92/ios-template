@@ -271,7 +271,6 @@ class Run:
             LOST=lost,
             EXTRA=extra, AGAIN=again,
             CALLS=str(self.calls),
-            UI_TESTS=ui_tests,
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
                 self.summary),
@@ -286,6 +285,13 @@ class Run:
             "job": {"status": "success"},
             "steps": {"boot": {
                 "outcome": "success"}}}
+        # The job's own UI_TESTS, if any.
+        job = test_jobs.JOBS["serial"]["env"]
+        named = test_jobs.evaluate(
+            job.get("UI_TESTS", "''"),
+            self.context)
+        self.env["UI_TESTS"] = \
+            test_jobs.text(named)
         self.failed = False
         self.ran = []
         names = [step.get("name")
@@ -411,41 +417,57 @@ class Order(unittest.TestCase):
             run.later("Coverage gate"))
         self.assertTrue(run.later(SAVE))
 
-    def test_all_pass_with_ui_shard(self):
+    def test_ui_tests_run_in_rest(self):
+        """`ui-tests` balances separate
+        Macs. On one, its classes run in
+        the rest session: no session of
+        their own, none skipped."""
         run = self.run_job(ui_tests="A B")
-        heavy = ["SampleUITests/A",
-                 "SampleUITests/B"]
+        self.assertEqual(run.ran, [
+            "Test (unit)", "Test (rest)",
+            "Test (localization)",
+            "Shut down the simulator",
+            "Merge the shards' results"])
         self.assertEqual(run.sessions(), [
-            UNIT,
-            REST + [f"-skip-testing:{name}"
-                    for name in heavy],
-            [f"-only-testing:{name}"
-             for name in heavy],
+            UNIT, REST,
             [f"-only-testing:{CHECK}"]])
         self.assertEqual(run.merged(), [
             "build/unit.xcresult",
             "build/rest.xcresult",
-            "build/ui.xcresult",
             "build/localization.xcresult"])
+        self.assertFalse(run.failed)
 
-    def test_no_rest_tests(self):
+    def test_only_ui_tests_classes(self):
         """An app with every UI test class
-        in ui-tests: no empty session, and
-        coverage merges the others."""
+        in ui-tests: they are the rest
+        session's tests."""
         run = self.run_job(
             ui_tests="FlowTests", classes=())
         self.assertEqual(run.ran, [
-            "Test (unit)", "Test (ui)",
+            "Test (unit)", "Test (rest)",
             "Test (localization)",
             "Shut down the simulator",
             "Merge the shards' results"])
-        flow = "SampleUITests/FlowTests"
         self.assertEqual(run.sessions(), [
-            UNIT, [f"-only-testing:{flow}"],
+            UNIT, REST,
+            [f"-only-testing:{CHECK}"]])
+
+    def test_no_rest_tests(self):
+        """An app whose only UI test class
+        is the localization check: no
+        empty session, and coverage merges
+        the others."""
+        run = self.run_job(classes=())
+        self.assertEqual(run.ran, [
+            "Test (unit)",
+            "Test (localization)",
+            "Shut down the simulator",
+            "Merge the shards' results"])
+        self.assertEqual(run.sessions(), [
+            UNIT,
             [f"-only-testing:{CHECK}"]])
         self.assertEqual(run.merged(), [
             "build/unit.xcresult",
-            "build/ui.xcresult",
             "build/localization.xcresult"])
         self.assertFalse(run.failed)
         self.assertIn(
@@ -665,7 +687,6 @@ class Order(unittest.TestCase):
             ui_tests="A")
         self.assertEqual(run.ran, [
             "Test (unit)", "Test (rest)",
-            "Test (ui)",
             "Test (localization)",
             "Shut down the simulator"])
         self.assertTrue(run.failed)
@@ -746,7 +767,10 @@ class Steps(unittest.TestCase):
 
     def test_ui_sessions_need_output(self):
         steps = self.sessions(SERIAL)[1:]
-        self.assertEqual(len(steps), 3)
+        self.assertEqual(
+            [step["name"] for step in steps],
+            ["Test (rest)",
+             "Test (localization)"])
         self.assertIn(
             "steps.tests.outputs.rest",
             steps[0]["if"])

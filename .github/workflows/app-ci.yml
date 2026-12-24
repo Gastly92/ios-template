@@ -37,11 +37,14 @@ on:
       hold:
         type: boolean
         default: false
-      # UI test classes (space-separated) to
-      # run in a third shard, `ui`, beside
-      # main and localization: an app's
-      # heaviest, when main takes much longer
-      # than localization.
+      # With `parallel`: UI test classes
+      # (space-separated) to run in a third
+      # shard, `ui`, on a Mac of its own
+      # beside main and localization: an
+      # app's heaviest, when main takes
+      # much longer than localization. On
+      # one Mac they run with the other UI
+      # tests, in the rest session.
       ui-tests:
         type: string
         default: ''
@@ -877,6 +880,12 @@ jobs:
   # One allocation, including Release and
   # both gates. A recording runs only the
   # unit session, which draws the images.
+  # No UI_TESTS here: `ui-tests` only
+  # balances the matrix's Macs. On one
+  # Mac its classes run in the rest
+  # session, as a session of their own
+  # cost a test runner start and a cold
+  # app launch, about a minute.
   serial:
     name: Build & Test
     needs: [changes, checks]
@@ -896,7 +905,6 @@ jobs:
     env:
       HAS_APP: *has-app
       MAIN_SHARD: 'true'
-      UI_TESTS: ${{ inputs.ui-tests }}
       RECORD_ALL: ${{ inputs.record }}
     steps:
     - *checkout-app
@@ -951,10 +959,11 @@ jobs:
         mv build/test.xcresult \
           build/unit.xcresult
 
-    # The matrix's main shard but the unit
-    # tests. Not when run-tests.sh found
-    # no class for it (an app with every
-    # UI test class in ui-tests): the
+    # Every UI test but the localization
+    # check, `ui-tests`' classes included.
+    # Not when run-tests.sh found no class
+    # for it (an app whose only UI test
+    # class is LocalizationTests): the
     # unit session writes `rest` with
     # `ui`, false only for none.
     - name: Test (rest)
@@ -971,18 +980,6 @@ jobs:
 
     # As in the matrix, a failed UI shard
     # fails the job but its siblings run.
-    - name: Test (ui)
-      if: >-
-        !cancelled()
-        && steps.tests.outputs.ui == 'true'
-        && inputs.ui-tests != ''
-      timeout-minutes: 25
-      run: |
-        .ci/.github/scripts/run-tests.sh \
-          test ui
-        mv build/test.xcresult \
-          build/ui.xcresult
-
     - name: Test (localization)
       if: >-
         !cancelled()
@@ -1018,9 +1015,6 @@ jobs:
         results=(build/unit.xcresult)
         if [ "$REST" != false ]; then
           results+=(build/rest.xcresult)
-        fi
-        if [ -n "$UI_TESTS" ]; then
-          results+=(build/ui.xcresult)
         fi
         results+=(
           build/localization.xcresult

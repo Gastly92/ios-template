@@ -1074,6 +1074,17 @@ count by their steps.
   `Test (rest)` 105 s and `Test (ui)`
   47 s, for the one class in `ui-tests`
   here, `SettingsTests`.
+- **After** (#77, run 51626828209):
+  `Test (rest)` 132 s with
+  `SettingsTests` in it, no `Test (ui)`:
+  20 s less than the two together. One
+  run on each side, on runners whose
+  sessions vary by more than that (the
+  localization session took 272 s
+  before and 75 s after), so read it as
+  "one session fewer", not as a
+  measured saving. Coverage and both
+  gates passed.
 - **Since this ships, this repo's CI
   runs no `ui` shard**: that path of
   `run-tests.sh` is covered by

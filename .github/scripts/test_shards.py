@@ -58,6 +58,29 @@ fi
 # starting with / is drawn outside the
 # snapshots.
 # With MISMATCH, another image differs.
+# EXTRA is another file that appears in
+# the snapshots. Run again on their own,
+# those tests pass if each image is there
+# (and AGAIN isn't `fails`), and draw the
+# missing ones and fail otherwise.
+shots=SampleTests/__Snapshots__
+case " $* " in
+  *" -only-testing:SampleTests/"*)
+    bad=${AGAIN:-}
+    for name in $NEW; do
+      if [ ! -e "$shots/${name#/}" ]; then
+        echo png > "$shots/${name#/}"
+        bad=fails
+      fi
+    done
+    if [ -n "$bad" ]; then
+      echo "/x/S.swift:9: error: failed"
+      echo "** TEST EXECUTE FAILED **"
+      exit 65
+    fi
+    echo "** TEST EXECUTE SUCCEEDED **"
+    exit 0 ;;
+esac
 case " $* " in
   *" -only-testing:SampleTests "*)
     if [ -n "${NEW:-}" ]; then
@@ -77,6 +100,9 @@ case " $* " in
           "found on disk. Automatically" \
           "recorded snapshot: ..."
       done
+      if [ -n "${EXTRA:-}" ]; then
+        echo x > "$shots/$EXTRA"
+      fi
       if [ -n "${MISMATCH:-}" ]; then
         echo "/x/S.swift:9: error: $test" \
           ": failed - Snapshot does not" \
@@ -196,7 +222,8 @@ class Run:
                  classes=("ItemsTests",),
                  stall="", new="",
                  mismatch="", event=EVENT,
-                 app="true", lost=""):
+                 app="true", lost="",
+                 extra="", again=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -242,6 +269,7 @@ class Run:
             STALL=stall, NEW=new,
             MISMATCH=mismatch,
             LOST=lost,
+            EXTRA=extra, AGAIN=again,
             CALLS=str(self.calls),
             UI_TESTS=ui_tests,
             RECORD_ALL=str(record).lower(),
@@ -347,6 +375,10 @@ class Run:
         self.root.cleanup()
 
 
+# The tests that drew new images, run
+# again against them.
+AGAIN = ["-only-testing:SampleTests/"
+         "SnapshotTests/testEveryScreen"]
 UNIT = ["-only-testing:SampleTests"]
 CHECK = "SampleUITests/LocalizationTests"
 REST = ["-only-testing:SampleUITests",
@@ -515,6 +547,32 @@ class Order(unittest.TestCase):
             listed.read_text(),
             f"{shots}/b.png\n"
             f"{shots}/c.png\n")
+
+    def test_another_file_balances(self):
+        """Two failures, one image lost
+        and an unrelated new file in the
+        snapshots: the count balances,
+        but the test run again finds no
+        image, so the failure stands."""
+        run = self.run_job(
+            new="b.png c.png", lost="c.png",
+            extra="other.txt")
+        self.assertEqual(
+            run.sessions(), [UNIT, AGAIN])
+        self.assertTrue(run.failed)
+        self.assertEqual(
+            self.deferred(run), "false")
+
+    def test_new_images_then_differ(self):
+        """Run again, the tests don't
+        match the images they just drew
+        (a screen that draws differently
+        each time)."""
+        run = self.run_job(
+            new="b.png", again="fails")
+        self.assertEqual(
+            run.sessions(), [UNIT, AGAIN])
+        self.assertTrue(run.failed)
 
     def test_new_image_not_there(self):
         """Two failures but one image

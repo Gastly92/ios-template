@@ -123,6 +123,15 @@ What makes this safe:
   changed; `reuse.py` needs each in the
   tar. An image removed, ignored by git
   or drawn elsewhere fails the job.
+- A count is no proof on its own, as
+  another new file could stand in for a
+  lost image. So before the session
+  passes, the tests that failed run
+  once more on the same Mac, against
+  the images just drawn and with
+  nothing passed over: each must find
+  its image and match it (seconds, as
+  only those tests run).
 - The push comes from a job after
   `Build & Test`, so that job has ended
   green before anything cancels the
@@ -139,10 +148,10 @@ What makes this safe:
   run tests everything.
 
 What it gives up: a new image is not
-compared by a second run. It was drawn
-by the run that passed, from the same
-code, and is next compared when a later
-change runs the suite.
+compared on a second Mac run. It is
+compared once, by the tests run again
+in the session that drew it, and next
+when a later change runs the suite.
 
 Not with `parallel` (each shard has its
 own Mac there), on a fork's PR, on

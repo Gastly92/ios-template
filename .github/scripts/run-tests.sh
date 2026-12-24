@@ -612,6 +612,43 @@ drawn() {
   [ "$count" -gt 0 ] \
     && [ "$(wc -l < "$list")" -eq "$count" ]
 }
+# The count alone is no proof (another
+# new file could stand in for a lost
+# image), so the tests that failed run
+# once more, now against the images just
+# drawn, with nothing passed over: each
+# must find its image and match it. Its
+# log is build/again.log.
+again() {
+  local tests=() name
+  while IFS= read -r name; do
+    tests+=("-only-testing:$name")
+  done < <(sed -nE "s|^Test Case '-\[\
+([^. ]+)\.([^ ]+) ([^]]+)\]' failed.*\
+|\1/\2/\3|p" "$1" | sort -u)
+  if [ "${#tests[@]}" -eq 0 ]; then
+    return 1
+  fi
+  rm -rf build/again.xcresult
+  echo "Running again, against the new" \
+    "images: ${tests[*]}"
+  if ! xcodebuild test-without-building \
+    -xctestrun "$plan" \
+    -destination "id=$device" \
+    "${tests[@]}" \
+    -resultBundlePath build/again.xcresult \
+    > build/again.log 2>&1 \
+    || ! grep -qF \
+      '** TEST EXECUTE SUCCEEDED **' \
+      build/again.log; then
+    grep -E "($shown)" build/again.log \
+      || tail -n 60 build/again.log
+    echo "::error::The tests that drew" \
+      "new snapshot images failed when" \
+      "run again against them."
+    return 1
+  fi
+}
 drew=false
 if [ "$status" -eq 65 ] \
   && [ "$record" = missing ] \
@@ -620,11 +657,13 @@ if [ "$status" -eq 65 ] \
   && grep -qF '** TEST EXECUTE FAILED **' \
     "$log" \
   && recorded "$log" "$new" \
-  && drawn "$log"; then
+  && drawn "$log" \
+  && again "$log"; then
   count=$(grep -cF ": failed - $new" "$log")
   echo "::notice::Drew $count new" \
     "snapshot images; no other test" \
-    "failed. They are saved to the" \
+    "failed, and those tests pass" \
+    "against them. They are saved to the" \
     "branch if the rest of the job" \
     "passes too."
   echo "New snapshot images: $count" \

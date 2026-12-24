@@ -911,8 +911,11 @@ count by their steps.
   ("A new screen's images") has the rule
   and why it is safe.
   - The unit session passes when missing
-    images are its only failures, and
-    says how many it drew.
+    images are its only failures, each
+    has its new file, and the tests that
+    drew them pass when run once more
+    against them. It says how many it
+    drew.
   - The rest of `Build & Test` runs. If
     it passes, the Mac job leaves the
     images as an artifact and the new

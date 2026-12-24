@@ -658,7 +658,9 @@ Silence and green CI are not consent.
   with the snapshot app, a new screen
   costs one Mac run, not two: when
   missing images are the unit session's
-  only failures it passes ("Drew N new
+  only failures, the tests that drew
+  them run once more and must match
+  them; it then passes ("Drew N new
   snapshot images"), the UI tests and
   gates run, and if `Build & Test`
   passes, the `Save new images` job
@@ -671,10 +673,9 @@ Silence and green CI are not consent.
   them. Any other failure, a mismatch
   included, fails as before, and the
   images are then pushed at once and
-  the next run tests everything. A new
-  image is not compared until the screen
-  next changes: look at it in the
-  commit. Without the
+  the next run tests everything. Look
+  at a new image in the commit: it was
+  only compared with itself. Without the
   app's secrets (e.g. Dependabot PRs) it
   pushes with CI's own token and starts
   the run itself; GitHub then also holds a

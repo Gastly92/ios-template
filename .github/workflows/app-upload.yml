@@ -275,21 +275,14 @@ jobs:
 
     # Marks the uploaded commit, e.g.
     # v0.4.6-build12, so it's clear what each
-    # TestFlight build contains.
+    # TestFlight build contains. With the
+    # API, and never failing an uploaded
+    # build (tag-build.sh).
     - name: Tag the build
       if: inputs.upload
-      run: |
-        pattern='s/.*"([^"]+)".*/\1/'
-        key=MARKETING_VERSION
-        version=$(
-          grep -m1 "$key" project.yml \
-            | sed -E "$pattern"
-        )
-        num="$GITHUB_RUN_NUMBER"
-        tag="v$version-build$num"
-        git tag "$tag"
-        git push origin "$tag"
-        echo "TAG=$tag" >> "$GITHUB_ENV"
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: .ci/.github/scripts/tag-build.sh
 
     - name: Summary
       if: inputs.upload
@@ -298,7 +291,15 @@ jobs:
         {
           echo "Uploaded build $num to App" \
             "Store Connect."
-          echo "Tagged $TAG."
+          if [ "$TAGGED" = true ]; then
+            echo "Tagged $TAG."
+          else
+            echo "**Not tagged:** make the" \
+              "tag \`$TAG\` on commit" \
+              "\`$GITHUB_SHA\` by hand." \
+              "Don't run the job again:" \
+              "the build is uploaded."
+          fi
           echo "It appears in TestFlight" \
             "after Apple finishes" \
             "processing (usually 5–15 min)."

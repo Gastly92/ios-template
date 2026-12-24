@@ -60,13 +60,18 @@ differently, with the reason.
   a new screen's images cost one Mac
   run, not two. Apps with the snapshot
   app get it with the bump.
-- **Built, not released:** item 8: on
-  one Mac, `ui-tests`' classes run in
+- **Released in v2.14.0:** item 8 (#77):
+  on one Mac, `ui-tests`' classes run in
   the rest session, not one of their
   own. Apps get it with the bump.
+- **Built, not released:** the tag after
+  an upload, made with GitHub's API and
+  never failing an uploaded build. Not
+  yet shown on a real upload.
 - **Not built:** item 10,
-  the rest of item 7, the push-once
-  guideline, the tag after an upload
+  the rest of item 7 (its three stall
+  artifacts are read, below), the
+  push-once guideline
   and a strict jump in the package (item
   3: five apps have their own, in their
   UI tests).
@@ -1037,6 +1042,45 @@ count by their steps.
   tries still fail this way. Ending the
   app after every shard, the suspect
   below, is not built.
+- **Three artifacts read** (Dec 24; the
+  logs, not the result bundles): runs
+  51152331497, 51218167159 and
+  51472453070, all in this repo.
+  - The same stall each time:
+    `localization`, in the session's
+    first launch, "does not have a
+    process ID" after 196, 141 and 176
+    s. No other shard, no other sign.
+  - The app left running (the first
+    finding) is not the rule: in the
+    two runs since `run-tests.sh` ends
+    the app before the second try,
+    `simctl terminate` found "nothing
+    to terminate", and both second
+    tries passed (the test in 47 and
+    79 s).
+  - A stall costs about 7 minutes
+    before the second try starts (from
+    the end of the session before it
+    to the warning: 6 min 57 s and 7
+    min 23 s), though the launch wait
+    is only 2.5 to 3. The rest is
+    xcodebuild before the test starts
+    and after it fails.
+  - So the suspect below is neither
+    shown nor ruled out: nothing was
+    running by the time the first try
+    had failed, which says nothing
+    about the moment of the launch.
+    The next step that could tell is
+    cheap: log `simctl spawn ...
+    launchctl list` (or the app's
+    process) just before the
+    localization session, and read it
+    in the next stall. Not built.
+  - No stall artifact since Dec 24
+    02:09 UTC, across the Mac runs of
+    #76 and #77.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,
@@ -1059,7 +1103,7 @@ count by their steps.
 
 ### 8. `ui` classes in the main session
 
-- **Status:** built, not yet released.
+- **Status:** released in v2.14.0 (#77).
   It ships in `app-ci.yml` alone: the
   one-Mac job sets no `UI_TESTS`, so
   `run-tests.sh` skips no class in the
@@ -1193,9 +1237,24 @@ all.
 
 Found after the ranking, on Dec 21. Not
 ranked: it costs no Mac time, but it turns
-a good upload red. Not built: #64 wrote
-it down here, and `Tag the build` still
-uses `git push`.
+a good upload red. Built, not released:
+`Tag the build` runs `tag-build.sh`,
+which makes the tag with the API, takes
+a tag already on the commit as made,
+and otherwise warns and passes, the
+summary naming the tag and commit to
+make by hand (`test_tag.py`).
+
+Not shown on a real upload: whether the
+API takes a tag that `git push` refused.
+It can only be shown by an upload whose
+commit changed a workflow file since
+the last tag, so the first app upload
+after a release bump shows it. If the
+API refuses too, that upload passes
+untagged and says so, which is still
+better than today's red run, and the
+next thing to try is below.
 
 - **Change:** in `app-upload.yml`, `Tag the
   build` makes the tag with GitHub's API

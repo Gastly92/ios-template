@@ -698,6 +698,7 @@ jobs:
     # Snapshot tests are in the main shard.
     - &save-images
       name: Save snapshot images
+      id: save
       if: >-
         always() && env.MAIN_SHARD == 'true'
         && steps.tests.outcome != 'skipped'
@@ -716,6 +717,15 @@ jobs:
           .head.sha }}
         RECORD_ALL: ${{ inputs.record }}
         TESTS: ${{ steps.tests.outcome }}
+        # New screens' images in a job
+        # that passed (one Mac only: the
+        # unit session's `recorded`): left
+        # for Save new images to push, so
+        # this job ends green first.
+        DEFER: >-
+          ${{ steps.tests.outputs.recorded
+          == 'true'
+          && job.status == 'success' }}
       run: >-
         .ci/.github/scripts/save-snapshots.sh
 
@@ -880,6 +890,9 @@ jobs:
     permissions: *snapshot-access
     outputs:
       newer: ${{ steps.build.outputs.newer }}
+      # New screens' images to push.
+      images: >-
+        ${{ steps.save.outputs.deferred }}
     env:
       HAS_APP: *has-app
       MAIN_SHARD: 'true'
@@ -913,9 +926,25 @@ jobs:
     # its images here, and has no `ui`.
     # Move each result before the next
     # test clears build/test.xcresult.
+    # In a PR whose branch the snapshot
+    # app can push to (not a fork's), a
+    # session that only drew new screens'
+    # images passes (NEW_IMAGES,
+    # run-tests.sh). Not without the app:
+    # CI's own push starts a manual run,
+    # which reuses nothing, so failing
+    # fast here costs less.
     - name: Test (unit)
       id: tests
       timeout-minutes: 25
+      env:
+        NEW_IMAGES: >-
+          ${{ github.event_name
+          == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name
+          == github.repository
+          && env.HAS_APP == 'true'
+          && 'save' || '' }}
       run: |
         .ci/.github/scripts/run-tests.sh \
           test unit
@@ -1015,6 +1044,16 @@ jobs:
     - *save-images
     - *diffs
 
+    # The new images, for Save new images.
+    - uses: actions/upload-artifact@v7
+      if: >-
+        steps.save.outputs.deferred == 'true'
+      with:
+        name: new-snapshots
+        path: build/new-snapshots.tar
+        retention-days: 1
+        overwrite: true
+
     # A shard run once more after a stall
     # (run-tests.sh): the first try's log
     # and results, which the second
@@ -1032,6 +1071,92 @@ jobs:
         path: build/stalls
         if-no-files-found: ignore
         retention-days: 7
+
+  # A new screen's images, once Build &
+  # Test has passed with them (its unit
+  # session drew them and nothing else
+  # failed): pushed to the PR branch from
+  # here, not from the Mac job, so that
+  # job has ended green before the push
+  # starts the next run, which cancels
+  # this one. First this run's evidence
+  # is saved again with the images in its
+  # build inputs: the next run, on the
+  # commit that adds exactly them, then
+  # reuses this run's suite and starts no
+  # Mac (reuse.py). Only with the snapshot
+  # app, whose push starts that run.
+  images:
+    name: Save new images
+    needs: serial
+    if: needs.serial.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: *snapshot-access
+    env:
+      HAS_APP: *has-app
+    steps:
+    - uses: actions/checkout@v7
+    - *fetch-ci
+    - *unpack-ci
+
+    - uses: actions/download-artifact@v8
+      with:
+        name: new-snapshots
+        path: ${{ runner.temp }}
+
+    # None for a run that saved none (it
+    # couldn't read what it tests): only
+    # the push then.
+    - uses: actions/download-artifact@v8
+      id: evidence
+      continue-on-error: true
+      with:
+        name: ci-evidence
+        path: ${{ runner.temp }}/evidence
+
+    - name: Add the images to the evidence
+      if: steps.evidence.outcome == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: >-
+        .ci/.github/scripts/reuse.py recorded
+        "$RUNNER_TEMP/evidence/evidence.json"
+        "$RUNNER_TEMP/new-snapshots.tar"
+
+    - uses: actions/upload-artifact@v7
+      if: steps.evidence.outcome == 'success'
+      with:
+        name: ci-evidence
+        path: evidence.json
+        retention-days: 14
+        overwrite: true
+
+    - name: Snapshot app token
+      id: app
+      if: env.HAS_APP == 'true'
+      uses: actions/create-github-app-token@v3
+      with:
+        app-id: >-
+          ${{ secrets.SNAPSHOT_APP_ID }}
+        private-key: >-
+          ${{ secrets.SNAPSHOT_APP_KEY }}
+        permission-contents: write
+
+    # Last: its push ends this run.
+    - name: Push the images
+      env:
+        GH_TOKEN: ${{ github.token }}
+        APP_TOKEN: >-
+          ${{ steps.app.outputs.token }}
+        BRANCH: ${{ github.head_ref }}
+        PR: ${{ github.event.number }}
+        TESTED: >-
+          ${{ github.event.pull_request
+          .head.sha }}
+      run: >-
+        .ci/.github/scripts/save-snapshots.sh
+        push "$RUNNER_TEMP/new-snapshots.tar"
 
   # On main, when the runner has a newer iOS
   # than the snapshots: opens a PR moving

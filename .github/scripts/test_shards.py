@@ -51,6 +51,37 @@ if [ ! -e "$CALLS/stalled" ]; then
       exit 65 ;;
   esac
 fi
+# A new screen: the unit tests draw the
+# images NEW names, and fail for each.
+# With MISMATCH, another image differs.
+case " $* " in
+  *" -only-testing:SampleTests "*)
+    if [ -n "${NEW:-}" ]; then
+      test="-[SampleTests.SnapshotTests"
+      test+=" testEveryScreen]"
+      for name in $NEW; do
+        mkdir -p SampleTests/__Snapshots__
+        echo png > \
+          "SampleTests/__Snapshots__/$name"
+        echo "/x/S.swift:9: error: $test" \
+          ": failed - No reference was" \
+          "found on disk. Automatically" \
+          "recorded snapshot: ..."
+      done
+      if [ -n "${MISMATCH:-}" ]; then
+        echo "/x/S.swift:9: error: $test" \
+          ": failed - Snapshot does not" \
+          "match reference."
+      fi
+      echo "Test Case '$test' failed" \
+        "(0.1 seconds)."
+      echo "Test Suite" \
+        "'SampleTests.xctest' failed at" \
+        "2026-12-23 02:18:08."
+      echo "** TEST EXECUTE FAILED **"
+      exit 65
+    fi ;;
+esac
 for suite in $FAIL; do
   case " $* " in
     *" -skip-testing:$suite "*) ;;
@@ -154,7 +185,9 @@ class Run:
     def __init__(self, fail="", ui_tests="",
                  record=False,
                  classes=("ItemsTests",),
-                 stall=""):
+                 stall="", new="",
+                 mismatch="", event=EVENT,
+                 app="true"):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -197,7 +230,8 @@ class Run:
         path = os.environ["PATH"]
         self.env = dict(
             os.environ, FAIL=fail,
-            STALL=stall,
+            STALL=stall, NEW=new,
+            MISMATCH=mismatch,
             CALLS=str(self.calls),
             UI_TESTS=ui_tests,
             RECORD_ALL=str(record).lower(),
@@ -209,8 +243,9 @@ class Run:
             "inputs": {"record": record,
                        "ui-tests": ui_tests},
             "env": {"MAIN_SHARD": "true",
-                    "HAS_APP": "false"},
-            "github": {"event_name": EVENT},
+                    "HAS_APP": app},
+            "github": {"event_name": event},
+            "job": {"status": "success"},
             "steps": {"boot": {
                 "outcome": "success"}}}
         self.failed = False
@@ -397,7 +432,8 @@ class Order(unittest.TestCase):
         tests = run.context["steps"]["tests"]
         self.assertEqual(
             tests["outputs"],
-            {"ui": "true", "rest": "true"})
+            {"ui": "true", "rest": "true",
+             "recorded": "false"})
         self.assertFalse(run.failed)
         bundle = run.work / "build" \
             / "rest.xcresult"
@@ -435,6 +471,98 @@ class Order(unittest.TestCase):
         self.assertTrue(run.later(SAVE))
         self.assertTrue(run.later(
             "Upload snapshot diffs"))
+
+    def test_new_images_pass(self):
+        """A new screen: the unit session
+        draws its images and nothing else
+        fails, so every session and the
+        gates run, and the images are left
+        for the job that pushes them."""
+        run = self.run_job(new="b.png c.png")
+        self.assertEqual(run.ran, [
+            "Test (unit)", "Test (rest)",
+            "Test (localization)",
+            "Shut down the simulator",
+            "Merge the shards' results"])
+        self.assertFalse(run.failed)
+        tests = run.context["steps"]["tests"]
+        self.assertEqual(tests, {
+            "outcome": "success",
+            "outputs": {
+                "ui": "true", "rest": "true",
+                "recorded": "true"}})
+        self.assertIn(
+            "New snapshot images: 2",
+            run.summary.read_text())
+        self.assertTrue(
+            run.later("Coverage gate"))
+        self.assertEqual(
+            self.deferred(run), "true")
+
+    def deferred(self, run):
+        """DEFER, as the save step's `env`
+        gives it to save-snapshots.sh."""
+        save = next(
+            step for step in run.rest
+            if step.get("name") == SAVE)
+        self.assertTrue(run.later(SAVE))
+        run.context["job"]["status"] = (
+            "failure" if run.failed
+            else "success")
+        return test_jobs.text(
+            test_jobs.evaluate(
+                save["env"]["DEFER"],
+                run.context))
+
+    def test_new_image_and_mismatch(self):
+        """Another image differs: the
+        failure stands, and the images are
+        pushed at once, as before."""
+        run = self.run_job(
+            new="b.png", mismatch="1")
+        self.assertEqual(
+            run.sessions(), [UNIT])
+        self.assertTrue(run.failed)
+        self.assertEqual(
+            self.deferred(run), "false")
+
+    def test_new_images_outside_a_pr(self):
+        """Nothing saves them there (main,
+        a manual run): the run fails."""
+        for event in ("push",
+                      "workflow_dispatch"):
+            run = self.run_job(
+                new="b.png", event=event)
+            self.assertEqual(
+                run.sessions(), [UNIT])
+            self.assertTrue(run.failed)
+
+    def test_new_images_without_app(self):
+        """CI's own push starts a manual
+        run that tests everything: failing
+        fast costs less."""
+        run = self.run_job(
+            new="b.png", app="false")
+        self.assertEqual(
+            run.sessions(), [UNIT])
+        self.assertTrue(run.failed)
+
+    def test_new_images_then_ui_fails(self):
+        """The job failed after all: no
+        deferral, the images are pushed
+        from this job and the next run
+        tests everything."""
+        run = self.run_job(
+            new="b.png",
+            fail="SampleUITests")
+        self.assertTrue(run.failed)
+        self.assertEqual(
+            self.deferred(run), "false")
+
+    def test_no_new_images_no_deferral(self):
+        run = self.run_job()
+        self.assertEqual(
+            self.deferred(run), "false")
 
     def test_ui_failure_runs_siblings(self):
         """A failed UI session still lets

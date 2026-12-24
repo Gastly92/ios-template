@@ -6,6 +6,8 @@ test, so app-ci.yml's Mac jobs can skip.
 
   reuse.py pr    a PR's push
   reuse.py main  a push to main
+  reuse.py recorded <evidence> <tar>
+    a run that drew new screens' images
 
 A PR run saves what it tests as evidence
 (the `ci-evidence` artifact): the base
@@ -36,6 +38,21 @@ same evidence, whatever passed before it,
 a recording, and Re-run all jobs (on main
 too).
 
+A run whose unit session only drew new
+screens' images (run-tests.sh) passes the
+suite without them in its files. Before
+its Save new images job pushes them,
+`recorded` saves the run's evidence again
+with those images among its build inputs,
+each by path and content. So the run is
+proof for the commit that adds exactly
+them, which then starts no Mac, and for
+no tree without them. That evidence
+counts even if the run didn't end green:
+its own push starts the next run, which
+cancels it. Its suite jobs must still
+have passed.
+
 Needs GH_TOKEN, CI (the template's commit)
 and PARALLEL, UI_TESTS, COMPILED_STRINGS
 (the settings); `pr` also PR, HEAD, BRANCH
@@ -47,6 +64,7 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
 import zipfile
 
 VERSION = 1
@@ -119,19 +137,27 @@ def is_doc(path):
     return not rest and path.endswith(".md")
 
 
-def fingerprint(api, repo, tree):
-    """A hash of every file but docs."""
+def fingerprint(api, repo, tree, more=()):
+    """A hash of every file but docs, and
+    of `more`: files (path, mode, blob)
+    the tree doesn't have yet."""
     data = api.get(
         f"repos/{repo}/git/trees/{tree}",
         recursive=1)
     if data.get("truncated"):
         raise Skip("the file list is cut")
-    lines = sorted(
-        "\t".join(
-            [e["path"], e["mode"], e["sha"]])
+    files = [
+        (e["path"], e["mode"], e["sha"])
         for e in data["tree"]
         if e["type"] != "tree"
-        and not is_doc(e["path"]))
+        and not is_doc(e["path"])]
+    have = {path for path, _, _ in files}
+    for path, _, _ in more:
+        if path in have:
+            raise Skip(f"{path} isn't new")
+    lines = sorted(
+        "\t".join(file)
+        for file in files + list(more))
     text = "\n".join(lines).encode()
     return hashlib.sha256(text).hexdigest()
 
@@ -309,7 +335,11 @@ def find(api, mine, branch, notes):
                 raise Skip(why)
             passed(api, repo, run["id"],
                    mine["settings"])
-            if not green(run):
+            # A run that drew new images
+            # is cancelled by the run its
+            # own push of them starts.
+            drew = theirs.get("recorded")
+            if not (green(run) or drew):
                 raise Skip("it isn't green")
         except Skip as skip:
             notes.append((run, str(skip)))
@@ -319,8 +349,20 @@ def find(api, mine, branch, notes):
 {failed}, on the same inputs: older runs \
 don't count"""))
             return None
-        return run
+        return dict(
+            run,
+            recorded=theirs.get("recorded"))
     return None
+
+
+def since(run):
+    """How this run's files differ from
+    the reused run's, for the summary."""
+    if run.get("recorded"):
+        return """\
+Only docs and the new snapshot images that \
+run drew itself were added since it"""
+    return "Only docs changed since that run"
 
 
 def green(run):
@@ -384,8 +426,8 @@ same base, template and build inputs.""")
     # the tested run up again itself.
     mine["source"] = run["id"]
     return result(run, notes=notes,
-                  saved=mine, why="""\
-Only docs changed since that run passed \
+                  saved=mine, why=f"""\
+{since(run)} passed \
 the build, tests, Release build and \
 coverage in this PR, on the same base, \
 template and build inputs. They don't run \
@@ -494,8 +536,8 @@ none here.""")
 No run of PR #{number} passed the suite on \
 main's base, template and build inputs.""")
     return result(run, notes=notes, why=f"""\
-PR #{number}'s last push changed only docs \
-since that run passed the build, tests, \
+In PR #{number}: {since(run).lower()} \
+passed the build, tests, \
 Release build and coverage on main's base, \
 template and build inputs: none here.""")
 
@@ -658,6 +700,94 @@ coverage on the same template: none \
 here.""")
 
 
+IMAGES = "/__Snapshots__/"
+
+
+def blob(data):
+    """The content's git blob ID."""
+    head = b"blob %d\0" % len(data)
+    return hashlib.sha1(
+        head + data).hexdigest()
+
+
+def drawn(path):
+    """The files of the tar of new images,
+    as git will have them: (path, mode,
+    blob). Only regular files in a
+    snapshot folder."""
+    found = []
+    with tarfile.open(path) as tar:
+        for item in tar:
+            if item.isdir():
+                continue
+            name = item.name
+            parts = name.split("/")
+            if (not item.isfile()
+                    or name.startswith("/")
+                    or ".." in parts
+                    or IMAGES not in name
+                    or is_doc(name)):
+                raise Skip(
+                    f"{name} is no image")
+            mode = "100644"
+            if item.mode & 0o111:
+                mode = "100755"
+            data = tar.extractfile(item)
+            found.append(
+                (name, mode,
+                 blob(data.read())))
+    if not found:
+        raise Skip("no image")
+    return found
+
+
+def recorded(api, env, saved, images):
+    """A run's evidence with the images it
+    drew among its build inputs. Raises
+    Skip if the evidence isn't this run's
+    or the images aren't new files."""
+    repo = env["GITHUB_REPOSITORY"]
+    sha = env["GITHUB_SHA"]
+    run = int(env["GITHUB_RUN_ID"])
+    if (saved.get("run") != run
+            or saved.get("merge") != sha
+            or saved.get("version")
+            != VERSION):
+        raise Skip("not this run's evidence")
+    commit = api.get(
+        f"repos/{repo}/commits/{sha}")
+    tree = commit["commit"]["tree"]["sha"]
+    if saved.get("inputs") != fingerprint(
+            api, repo, tree):
+        raise Skip("other build inputs")
+    return dict(
+        saved, recorded=len(images),
+        inputs=fingerprint(
+            api, repo, tree, images))
+
+
+def record(evidence, images):
+    """`reuse.py recorded`: fails unless
+    the new evidence is written."""
+    with open(evidence,
+              encoding="utf-8") as file:
+        saved = json.load(file)
+    try:
+        found = recorded(
+            Api(), os.environ, saved,
+            drawn(images))
+    except Skip as skip:
+        sys.exit(f"::error::Couldn't add "
+                 f"the images to the "
+                 f"evidence: {skip}.")
+    with open(FILE, "w",
+              encoding="utf-8") as file:
+        json.dump(found, file)
+    print(f"{found['recorded']} new images "
+          "are now among this run's build "
+          "inputs.")
+
+
 def decide(mode, api, env):
     """Never fails: an error is a full
     run."""
@@ -700,6 +830,9 @@ def summary(found):
 
 def main():
     mode = sys.argv[1]
+    if mode == "recorded":
+        record(*sys.argv[2:4])
+        return
     env = os.environ
     found = decide(mode, Api(), env)
     text = summary(found)

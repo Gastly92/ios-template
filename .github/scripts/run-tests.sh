@@ -508,6 +508,22 @@ fi
 # test]"): the app's log can say "error"
 # too, e.g. Core Data on a migration. A run
 # cut short keeps its status.
+# The same holds for a new screen's
+# images, on one Mac (the unit session,
+# with NEW_IMAGES=save: a PR whose images
+# CI can save): a snapshot test with no
+# image to compare draws it and fails
+# ("No reference was found"). When those
+# are the only failures, the session
+# passes and writes the step output
+# `recorded`: the UI sessions and the
+# gates run, and if they pass too,
+# save-snapshots.sh leaves the images for
+# the job that pushes them, whose commit
+# then reuses this run (reuse.py) rather
+# than run it all again. Any other
+# failure, a mismatch included, stands.
+# $2 is the notice that counts.
 recorded() {
   local arg suite
   if grep -qE "$runner" "$1"; then
@@ -528,10 +544,10 @@ recorded() {
       return 1
     fi
   done
-  awk '
+  awk -v notice="$2" '
     /: error: -\[/ {
       errors++
-      if ($0 !~ /Record mode is on/) other++
+      if (index($0, notice) == 0) other++
       else if (match($0, /-\[[^]]*\]/))
         rec[substr($0, RSTART, RLENGTH)] = 1
     }
@@ -557,10 +573,31 @@ if [ "$status" -eq 65 ] \
   && [ "$record" = all ] \
   && grep -qF '** TEST EXECUTE FAILED **' \
     "$log" \
-  && recorded "$log"; then
+  && recorded "$log" 'Record mode is on'
+then
   echo "::notice::Recorded every" \
     "snapshot; no other test failed."
   status=0
+fi
+new='No reference was found on disk.'
+drew=false
+if [ "$status" -eq 65 ] \
+  && [ "$record" = missing ] \
+  && [ "$shard" = unit ] \
+  && [ "${NEW_IMAGES:-}" = save ] \
+  && grep -qF '** TEST EXECUTE FAILED **' \
+    "$log" \
+  && recorded "$log" "$new"; then
+  count=$(grep -cF ": failed - $new" "$log")
+  echo "::notice::Drew $count new" \
+    "snapshot images; no other test" \
+    "failed. They are saved to the" \
+    "branch if the rest of the job" \
+    "passes too."
+  echo "New snapshot images: $count" \
+    >> "$summary"
+  status=0
+  drew=true
 fi
 
 grep -E "($shown)" build/test.log || true
@@ -598,6 +635,7 @@ if [ "$shard" = unit ] \
     {
       echo "ui=true"
       echo "rest=$rest"
+      echo "recorded=$drew"
     } >> "${GITHUB_OUTPUT:-/dev/null}"
   else
     echo "::notice::The unit tests" \

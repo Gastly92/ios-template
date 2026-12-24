@@ -28,7 +28,8 @@ when all of this holds for an earlier
 run:
 
 - the same workflow, on the same PR;
-- completed and green;
+- completed and green (but for a run
+  that drew new images, below);
 - the same evidence, saved by that run
   for the commit it ran on;
 - its own suite jobs ran once and
@@ -73,6 +74,73 @@ The quick checks, `CI Gate` and
 `Snapshots` report on every commit. The
 run summary names the run reused, with a
 link, or says why each newer run wasn't.
+
+## A new screen's images
+
+On one Mac, with the snapshot app, a PR
+that adds a screen costs one Mac run. Its
+snapshot tests have no image to compare,
+so they draw one and fail. When those are
+the unit session's only failures,
+`run-tests.sh` passes it, and the UI
+tests, coverage and both gates run as
+usual. If `Build & Test` passes, the
+`Save new images` job:
+
+- saves the run's evidence again, with
+  the new images among its build inputs,
+  each by its path and content
+  (`reuse.py recorded`);
+- then pushes them to the PR branch, as
+  the commit "Record snapshot images".
+
+That push starts the next run, which
+cancels this one. Its files are the
+tested ones plus exactly those images, so
+its evidence is the same and it reuses
+the suite: only the quick checks run.
+
+What makes this safe:
+
+- The evidence is proof only for a tree
+  that has those very images. The same
+  files without them (the push was lost,
+  or a force-push dropped it), with other
+  content, or with only some of them,
+  match nothing and run the suite.
+- Evidence saved again this way counts
+  though the run isn't green, as its own
+  push ends it. `Build & Test` itself
+  must still have passed, read from
+  GitHub like any other run's.
+- The push comes from a job after
+  `Build & Test`, so that job has ended
+  green before anything cancels the
+  run. A run cancelled before the
+  evidence was saved again has the old
+  evidence and isn't green: not reused.
+- If the push fails (the branch moved),
+  the job fails, and the newer commit's
+  run draws its own.
+- Any other failure in the unit session,
+  a mismatch included, fails it as
+  before. The images are then pushed
+  from the Mac job at once, and the next
+  run tests everything.
+
+What it gives up: a new image is not
+compared by a second run. It was drawn
+by the run that passed, from the same
+code, and is next compared when a later
+change runs the suite.
+
+Not with `parallel` (each shard has its
+own Mac there), on a fork's PR, on
+`main` or a manual run (nothing saves
+images there), or without the snapshot
+app (CI's own push starts a manual run,
+which reuses nothing, so failing fast is
+cheaper): all as before.
 
 ## After the merge
 
@@ -157,6 +225,16 @@ each case in the one-Mac flow and with
   older green one, in every way a job
   can fail; a cancelled or unfinished
   one doesn't;
+- a run that drew new images is reused
+  by the commit that adds exactly them,
+  by docs pushes after it and by `main`,
+  whether it ended cancelled, green or
+  still running; not without the images,
+  with other content, only some of them
+  or another file beside them, nor when
+  its `Build & Test` didn't pass, nor a
+  cancelled run whose evidence wasn't
+  saved again (`NewImages`);
 - a PR changing only a `.md` in the app
   or tests runs the suite, and a root,
   `docs/` or `site/` PR stays cheap (the

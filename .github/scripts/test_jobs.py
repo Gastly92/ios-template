@@ -660,6 +660,127 @@ class Checks(unittest.TestCase):
         self.assertNotIn("if", steps[at + 1])
 
 
+class NewImages(unittest.TestCase):
+    """A new screen's images are pushed by
+    a job of their own, after the Mac job
+    that drew them has passed."""
+
+    def steps(self, job):
+        return [step.get("name")
+                or step["uses"].split("@")[0]
+                for step
+                in JOBS[job]["steps"]]
+
+    def test_pushed_after_the_suite(self):
+        job = JOBS["images"]
+        self.assertEqual(
+            job["needs"], "serial")
+        self.assertEqual(
+            job["runs-on"], "ubuntu-latest")
+        self.assertIsNone(
+            STATUS.search(job["if"]))
+        for images, runs in (
+                ("true", True), ("", False)):
+            needs = {"serial": {"outputs": {
+                "images": images}}}
+            self.assertEqual(
+                truthy(evaluate(
+                    job["if"],
+                    {"needs": needs})),
+                runs)
+
+    def test_evidence_before_the_push(self):
+        """The push starts the run that
+        reads the evidence, and ends this
+        one: nothing comes after it."""
+        steps = self.steps("images")
+        self.assertEqual(
+            steps[-1], "Push the images")
+        added = steps.index(
+            "Add the images to the evidence")
+        self.assertEqual(
+            steps[added + 1],
+            "actions/upload-artifact")
+        upload = JOBS["images"][
+            "steps"][added + 1]["with"]
+        self.assertEqual(
+            upload["name"], reuse.ARTIFACT)
+        self.assertEqual(
+            upload["path"], reuse.FILE)
+        self.assertTrue(upload["overwrite"])
+
+    def test_mac_job_leaves_the_tar(self):
+        steps = JOBS["serial"]["steps"]
+        save = next(
+            index for index, step
+            in enumerate(steps)
+            if step.get("id") == "save")
+        upload = next(
+            step for step in steps[save:]
+            if step.get("with", {}).get(
+                "name") == "new-snapshots")
+        self.assertEqual(
+            upload["with"]["path"],
+            "build/new-snapshots.tar")
+        self.assertIn(
+            "steps.save.outputs.deferred",
+            upload["if"])
+        self.assertIn(
+            "steps.save.outputs.deferred",
+            JOBS["serial"]["outputs"]["images"])
+
+    def test_only_where_ci_can_push(self):
+        """Not on main or a manual run,
+        which save nothing, for a fork's
+        PR, whose branch CI can't push to,
+        or without the snapshot app, whose
+        push is what starts the run that
+        reuses this one."""
+        step = next(
+            step for step
+            in JOBS["serial"]["steps"]
+            if step.get("name")
+            == "Test (unit)")
+        source = step["env"]["NEW_IMAGES"]
+        for event, head, want, app in (
+            ("pull_request", "o/app",
+             "save", True),
+            ("pull_request", "o/app",
+             "", False),
+            ("pull_request", "fork/app",
+             "", True),
+            ("push", None, "", True),
+            ("workflow_dispatch", None,
+             "", True),
+        ):
+            env = {"HAS_APP":
+                   str(app).lower()}
+            repo = {"full_name": head}
+            github = {
+                "event_name": event,
+                "repository": "o/app",
+                "event": {"pull_request": {
+                    "head": {"repo": repo}}}}
+            self.assertEqual(
+                evaluate(source, {
+                    "github": github,
+                    "env": env}),
+                want, (event, head, app))
+
+    def test_parallel_saves_at_once(self):
+        """The matrix's main shard has no
+        `recorded` output: never deferred
+        there."""
+        names = [step.get("name")
+                 for step
+                 in JOBS["test"]["steps"]]
+        self.assertIn(
+            "Save snapshot images", names)
+        self.assertNotIn(
+            "new-snapshots",
+            str(JOBS["test"]["steps"]))
+
+
 class Lint(unittest.TestCase):
     """swiftlint.sh's modes for CI's cache
     of the image, with a stand-in

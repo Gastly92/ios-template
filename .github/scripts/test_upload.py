@@ -175,6 +175,12 @@ class Template(unittest.TestCase):
             always = "if" not in step
             if path == ".ci" and always:
                 fetched = True
+            # app-ci.yml's jobs unpack the
+            # copy its first job fetched.
+            unpacks = step.get("name") \
+                == "Unpack the template"
+            if unpacks and always:
+                fetched = True
             run = step.get("run", "")
             if "xcodegen generate" in run:
                 self.assertTrue(

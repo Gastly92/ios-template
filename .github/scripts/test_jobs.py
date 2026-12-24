@@ -7,9 +7,11 @@ and a push to main, in the one-Mac flow
 and with `parallel`.
 """
 import json
+import os
 import pathlib
 import re
 import subprocess
+import tempfile
 import unittest
 
 import reuse
@@ -34,10 +36,17 @@ TOKEN = re.compile(r"""\s*(?:
 STATUS = re.compile(
     r"\b(always|cancelled|failure|success)"
     r"\(")
-QUICK = {"lines", "strings", "scripts"}
-SWIFT = {"lint", "screens"}
+QUICK = {"checks"}
+# The checks only a code change gets, by
+# step name, when the cache has no image.
+SWIFT = {"SwiftLint image",
+         "actions/cache/restore",
+         "SwiftLint", "Pack the image",
+         "Screen list"}
 MAC = {"build", "test", "coverage",
        "release", "serial"}
+# The context of the last simulate().
+LAST = {}
 
 
 def truthy(value):
@@ -278,9 +287,34 @@ def simulate(event="pull_request",
 
     other = ("changes", "ios-update",
              "unhold")
+    LAST.clear()
+    LAST.update(context)
     return {name for name in JOBS
             if name not in other
             and runs(name)}
+
+
+def checks(**given):
+    """The names of the Quick checks steps
+    that run, when the job does and each
+    step before passed (a cache miss)."""
+    if "checks" not in simulate(**given):
+        return None
+    context = dict(LAST, steps={})
+    found = set()
+    for step in JOBS["checks"]["steps"]:
+        name = step.get("name") \
+            or step["uses"].split("@")[0]
+        ran = truthy(evaluate(
+            step.get("if", "true"), context))
+        if ran:
+            found.add(name)
+        if "id" in step:
+            context["steps"][step["id"]] = {
+                "outcome": "success"
+                if ran else "skipped",
+                "outputs": {}}
+    return found
 
 
 def pattern(glob):
@@ -363,8 +397,7 @@ class Jobs(unittest.TestCase):
             self.assertEqual(
                 simulate(parallel=parallel,
                          steps=CODE),
-                QUICK | SWIFT
-                | self.suite(parallel))
+                QUICK | self.suite(parallel))
 
     def test_reused_push(self):
         """No Mac job; every quick check
@@ -373,7 +406,7 @@ class Jobs(unittest.TestCase):
             self.assertEqual(
                 simulate(parallel=parallel,
                          steps=REUSE),
-                QUICK | SWIFT)
+                QUICK)
 
     def test_docs_only_pr(self):
         """The whole-PR filter, as before:
@@ -421,7 +454,7 @@ class Jobs(unittest.TestCase):
                 self.assertEqual(
                     simulate(parallel=parallel,
                              steps=steps),
-                    QUICK | SWIFT
+                    QUICK
                     | self.suite(parallel))
 
     def test_root_docs_only_pr(self):
@@ -450,7 +483,7 @@ class Jobs(unittest.TestCase):
                         **RECORD, **event)
                     self.assertEqual(
                         found,
-                        QUICK | SWIFT
+                        QUICK
                         | self.suite(
                             parallel, True))
 
@@ -472,16 +505,16 @@ class Jobs(unittest.TestCase):
                 parallel=parallel,
                 steps=REUSE)
             self.assertEqual(
-                found, QUICK | SWIFT
-                | self.suite(parallel))
+                found,
+                QUICK | self.suite(parallel))
 
     def test_main(self):
         for parallel in self.modes():
             found = simulate(
                 parallel=parallel, **MAIN)
             self.assertEqual(
-                found, QUICK | SWIFT
-                | self.suite(parallel))
+                found,
+                QUICK | self.suite(parallel))
 
     def test_main_tested(self):
         """Only the build, for the cache."""
@@ -491,7 +524,7 @@ class Jobs(unittest.TestCase):
                 steps=TESTED, **MAIN)
             self.assertEqual(
                 found,
-                QUICK | SWIFT | {"build"})
+                QUICK | {"build"})
 
     def test_main_docs_only(self):
         """No Mac job at all: the previous
@@ -501,7 +534,7 @@ class Jobs(unittest.TestCase):
                 parallel=parallel,
                 steps=DOCS_MAIN, **MAIN)
             self.assertEqual(
-                found, QUICK | SWIFT)
+                found, QUICK)
 
     def test_reuse_only_in_a_pr(self):
         """A branch's push is no PR: its
@@ -512,7 +545,179 @@ class Jobs(unittest.TestCase):
             steps=dict(TESTED, **REUSE))
         self.assertEqual(
             found,
-            QUICK | SWIFT | {"serial"})
+            QUICK | {"serial"})
+
+
+class Checks(unittest.TestCase):
+    """The one Linux job and the template
+    it and the others unpack."""
+
+    def needs(self, name):
+        """Every job the job waits for."""
+        needs = JOBS[name].get("needs", [])
+        if isinstance(needs, str):
+            needs = [needs]
+        found = set(needs)
+        for need in needs:
+            found |= self.needs(need)
+        return found
+
+    def test_macs_wait_for_checks(self):
+        """A Mac starts only once the
+        checks passed: no status function
+        lets one run after a failure."""
+        for name in MAC:
+            self.assertIn(
+                "checks", self.needs(name),
+                name)
+            self.assertIsNone(STATUS.search(
+                JOBS[name].get("if", "")),
+                name)
+
+    def test_swift_checks_need_code(self):
+        every = checks(steps=CODE)
+        self.assertLessEqual(SWIFT, every)
+        docs = checks(steps=DOCS)
+        self.assertEqual(
+            every - docs, SWIFT)
+        for name in ("Line length",
+                     "Test the scripts",
+                     "String catalog",
+                     "ShellCheck",
+                     "actionlint",
+                     "Runner labels"):
+            self.assertIn(name, docs)
+
+    def test_checks_on_main_and_record(self):
+        for given in (
+            MAIN, dict(steps=TESTED, **MAIN),
+            dict(steps=DOCS, labels=[LABEL],
+                 **RECORD),
+        ):
+            self.assertLessEqual(
+                SWIFT, checks(**given))
+
+    def test_each_check_runs_alone(self):
+        """A failed check doesn't hide the
+        next: each has its own condition,
+        which a failure doesn't stop."""
+        steps = JOBS["checks"]["steps"]
+        names = [step.get("name")
+                 for step in steps]
+        first = names.index("Line length")
+        for step in steps[first:]:
+            self.assertIn(
+                "!cancelled()", step["if"],
+                step.get("name"))
+
+    def test_one_fetch(self):
+        """Only Detect changes fetches the
+        template; every other job unpacks
+        its copy before a script runs or
+        the project (which lists the
+        Screens package there) is made."""
+        for name, job in JOBS.items():
+            steps = job["steps"]
+            fetches = [
+                step for step in steps
+                if "ios-template" in str(
+                    step.get("with", {}).get(
+                        "repository", ""))]
+            self.assertEqual(
+                len(fetches),
+                name == "changes", name)
+            if name == "changes":
+                continue
+            uses = [
+                index for index, step
+                in enumerate(steps)
+                if re.search(
+                    r"\.ci/|xcodegen",
+                    step.get("run", ""))]
+            unpack = [
+                index for index, step
+                in enumerate(steps)
+                if step.get("name")
+                == "Unpack the template"]
+            self.assertEqual(
+                len(unpack), 1, name)
+            self.assertLess(
+                unpack[0], uses[0], name)
+            got = steps[unpack[0] - 1]
+            self.assertEqual(
+                got["with"]["name"],
+                "ci-template", name)
+
+    def test_template_packed(self):
+        steps = JOBS["changes"]["steps"]
+        names = [step.get("name")
+                 for step in steps]
+        at = names.index("Pack the template")
+        self.assertEqual(
+            steps[at + 1]["with"]["name"],
+            "ci-template")
+        self.assertNotIn("if", steps[at])
+        self.assertNotIn("if", steps[at + 1])
+
+
+class Lint(unittest.TestCase):
+    """swiftlint.sh's modes for CI's cache
+    of the image, with a stand-in
+    docker."""
+
+    def run_script(self, *args, have=True):
+        with tempfile.TemporaryDirectory() \
+                as folder:
+            docker = pathlib.Path(
+                folder) / "docker"
+            docker.write_text(f"""#!/bin/sh
+case "$1" in
+  info) exit 0;;
+  image) exit {0 if have else 1};;
+  save) echo image > "$3";;
+esac
+""")
+            docker.chmod(0o755)
+            out = pathlib.Path(
+                folder) / "out"
+            args = [
+                str(out) if a == "OUT" else a
+                for a in args]
+            path = folder + os.pathsep \
+                + os.environ["PATH"]
+            done = subprocess.run(
+                [str(HERE / "swiftlint.sh"),
+                 *args],
+                capture_output=True,
+                text=True, check=True,
+                env=dict(os.environ,
+                         PATH=path))
+            return (done.stdout.strip(),
+                    out.exists())
+
+    def test_key_names_the_pin(self):
+        pin = HERE.parent / "swiftlint" \
+            / "Dockerfile"
+        version = re.search(
+            r"^FROM .*:(.+)$",
+            pin.read_text(), re.M).group(1)
+        key, _ = self.run_script("--key")
+        self.assertRegex(
+            key,
+            r"^key=swiftlint-[a-z0-9.-]+$")
+        self.assertTrue(
+            key.endswith("-" + version), key)
+
+    def test_save(self):
+        self.assertEqual(
+            self.run_script("--save", "OUT"),
+            ("saved=true", True))
+
+    def test_save_without_the_image(self):
+        self.assertEqual(
+            self.run_script(
+                "--save", "OUT", have=False),
+            ("", False))
 
 
 class Expressions(unittest.TestCase):

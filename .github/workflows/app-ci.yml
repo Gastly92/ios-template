@@ -94,9 +94,6 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      # This workflow's commit, for the
-      # scripts.
-      ci: ${{ steps.ci.outputs.sha }}
       # Not when the label came off by hand:
       # that only cancels the recording.
       run: ${{ steps.run.outputs.run }}
@@ -195,6 +192,26 @@ jobs:
         sparse-checkout: /.github/
         sparse-checkout-cone-mode: false
 
+    # The run's only fetch of them: every
+    # other job takes this copy, so none
+    # waits on github.com for it again. A
+    # tar, as artifacts drop the scripts'
+    # permissions and hidden folders. Kept
+    # as long as a run can be re-run:
+    # Re-run failed jobs doesn't run this
+    # job again.
+    - name: Pack the template
+      run: >-
+        tar -cf "$RUNNER_TEMP/ci.tar"
+        -C .ci .github
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ci-template
+        path: ${{ runner.temp }}/ci.tar
+        retention-days: 30
+        overwrite: true
+
     # A push that only changed docs since
     # a run of this PR passed the suite
     # (the build, each shard, the Release
@@ -255,87 +272,73 @@ jobs:
       run: >-
         .ci/.github/scripts/reuse.py main
 
-  # Docs, YAML and scripts fit in 45
-  # characters too (Swift is SwiftLint's).
-  # Runs on every PR, docs-only ones too.
-  lines:
-    name: Line length
+  # Every check that needs no Mac, in one
+  # job, on every PR (docs-only ones too,
+  # without the two for Swift). The Mac
+  # jobs need it: a push that fails here
+  # starts no Mac, which it would only
+  # hold for a result already red. Each
+  # check runs whatever the others found,
+  # so one run names every failure.
+  checks:
+    name: Quick checks
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@v7
 
     # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
+    # only), at this workflow's version:
+    # the copy Detect changes fetched.
+    # Outside the checkout until unpacked
+    # into .ci, which git ignores.
+    - &fetch-ci
+      uses: actions/download-artifact@v8
       with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+        name: ci-template
+        path: ${{ runner.temp }}
 
-    - name: Check line length
+    - &unpack-ci
+      name: Unpack the template
+      id: ci
+      run: |
+        mkdir -p .ci
+        tar -xf "$RUNNER_TEMP/ci.tar" -C .ci
+
+    # Docs, YAML and scripts fit in 45
+    # characters too (Swift is SwiftLint's).
+    - name: Line length
+      if: &ready >-
+        !cancelled()
+        && steps.ci.outcome == 'success'
       run: .ci/.github/scripts/check-lines.py
-
-  # Every String Catalog key is still used
-  # by some Swift string.
-  strings:
-    name: String catalog
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
 
     # The scripts' own cases (test_*.py:
     # the string checks, app-upload.yml's
     # release lookup).
     - name: Test the scripts
+      if: *ready
       run: >-
         python3 -m unittest discover
         -s .ci/.github/scripts
         -p 'test_*.py'
 
-    - name: Check for unused keys
+    # Every String Catalog key is still
+    # used by some Swift string.
+    - name: String catalog
+      if: *ready
       run: >-
         .ci/.github/scripts/check-strings.py
 
-  # Static checks for the workflows
-  # (actionlint) and shell scripts
-  # (ShellCheck), so a broken TestFlight
-  # workflow shows up before it's run.
-  # Pinned; same versions run locally.
-  scripts:
-    name: Workflows & scripts
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
-
+    # Static checks for the workflows
+    # (actionlint) and shell scripts
+    # (ShellCheck), so a broken TestFlight
+    # workflow shows up before it's run.
+    # Pinned; same versions run locally.
     - name: Install checkers
+      if: *ready
       run: |
         venv="$RUNNER_TEMP/venv"
         python3 -m venv "$venv"
@@ -346,6 +349,7 @@ jobs:
 
     # Every shell script in the repo.
     - name: ShellCheck
+      if: *ready
       run: |
         git ls-files -z '*.sh' \
           | xargs -0 -r shellcheck
@@ -353,6 +357,7 @@ jobs:
     # Also runs ShellCheck on each `run:`
     # block.
     - name: actionlint
+      if: *ready
       run: |
         actionlint
         # Moved into workflows by setup.
@@ -364,55 +369,83 @@ jobs:
     # Labels actionlint has learned since
     # they were listed in actionlint.yaml.
     - name: Runner labels
+      if: *ready
       run: >-
         .ci/.github/scripts/runner-labels.sh
 
-  lint:
-    name: SwiftLint
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
+    # SwiftLint's image, from this repo's
+    # cache when it has the pinned one:
+    # ghcr.io is then reached only when
+    # the pin moves (a pull there timed
+    # out now and then). A miss just
+    # pulls, as before.
+    - name: SwiftLint image
+      id: image
+      if: &swift >-
+        !cancelled()
+        && steps.ci.outcome == 'success'
+        && needs.changes.outputs.code
+        == 'true'
+      run: >-
+        .ci/.github/scripts/swiftlint.sh
+        --key >> "$GITHUB_OUTPUT"
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
+    - uses: actions/cache/restore@v6
+      id: cached
+      if: *swift
       with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+        path: ${{ runner.temp }}/lint.tar
+        key: ${{ steps.image.outputs.key }}
+
+    - name: Load the image
+      if: >-
+        !cancelled()
+        && steps.cached.outputs.cache-hit
+        == 'true'
+      continue-on-error: true
+      run: >-
+        docker load -q
+        -i "$RUNNER_TEMP/lint.tar"
 
     # The same script Claude runs before
     # pushing; the version is pinned in
     # .github/swiftlint/Dockerfile.
-    - name: Lint
+    - name: SwiftLint
+      id: lint
+      if: *swift
       run: .ci/.github/scripts/swiftlint.sh
 
-  # Every screen must be in the screen list
-  # (ScreenID / ScreenHost), so snapshot
-  # and localization tests cover it.
-  screens:
-    name: Screen list
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
+    # Only a pulled image is saved: no
+    # file when the pull failed too.
+    - name: Pack the image
+      id: pack
+      if: >-
+        !cancelled()
+        && steps.lint.outcome != 'skipped'
+        && steps.cached.outputs.cache-hit
+        != 'true'
+      continue-on-error: true
+      run: >-
+        .ci/.github/scripts/swiftlint.sh
+        --save "$RUNNER_TEMP/lint.tar"
+        >> "$GITHUB_OUTPUT"
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
+    - uses: actions/cache/save@v6
+      if: >-
+        !cancelled()
+        && steps.pack.outputs.saved
+        == 'true'
+      continue-on-error: true
       with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+        path: ${{ runner.temp }}/lint.tar
+        key: ${{ steps.image.outputs.key }}
 
-    - name: Check every screen is listed
+    # Every screen must be in the screen
+    # list (ScreenID / ScreenHost), so
+    # snapshot and localization tests
+    # cover it.
+    - name: Screen list
+      if: *swift
       run: >-
         .ci/.github/scripts/check-screens.sh
 
@@ -423,7 +456,7 @@ jobs:
   # The serial job shares the steps below.
   build:
     name: Build for testing
-    needs: changes
+    needs: [changes, checks]
     if: >-
       needs.changes.outputs.ios == 'true'
       && (inputs.parallel ||
@@ -440,16 +473,8 @@ jobs:
     - &checkout-app
       uses: actions/checkout@v7
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - &checkout-ci
-      uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+    - *fetch-ci
+    - *unpack-ci
 
     - &toolchain
       name: Show toolchain
@@ -610,15 +635,8 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+    - *fetch-ci
+    - *unpack-ci
 
     - &boot
       name: Boot the simulator
@@ -763,15 +781,8 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+    - *fetch-ci
+    - *unpack-ci
 
     - uses: actions/download-artifact@v8
       with:
@@ -816,7 +827,7 @@ jobs:
   # built it.
   release:
     name: Release build
-    needs: changes
+    needs: [changes, checks]
     if: >-
       inputs.parallel &&
       needs.changes.outputs.ios == 'true'
@@ -827,15 +838,8 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+    - *fetch-ci
+    - *unpack-ci
 
     - name: Install XcodeGen
       run: brew install xcodegen
@@ -865,7 +869,7 @@ jobs:
   # unit session, which draws the images.
   serial:
     name: Build & Test
-    needs: changes
+    needs: [changes, checks]
     if: >-
       !inputs.parallel
       && needs.changes.outputs.ios == 'true'
@@ -883,7 +887,8 @@ jobs:
       RECORD_ALL: ${{ inputs.record }}
     steps:
     - *checkout-app
-    - *checkout-ci
+    - *fetch-ci
+    - *unpack-ci
     - *toolchain
     - *install
     - *generate
@@ -1081,16 +1086,18 @@ jobs:
       with:
         token: ${{ steps.app.outputs.token }}
 
-    # The template's scripts (its .github
-    # only), at this workflow's version.
-    - uses: actions/checkout@v7
+    # The template's scripts, as above.
+    - uses: actions/download-artifact@v8
       if: env.HAS_APP == 'true'
       with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+        name: ci-template
+        path: ${{ runner.temp }}
+
+    - name: Unpack the template
+      if: env.HAS_APP == 'true'
+      run: |
+        mkdir -p .ci
+        tar -xf "$RUNNER_TEMP/ci.tar" -C .ci
 
     # A failure (e.g. the app lacks the
     # pull requests permission) shows on
@@ -1121,11 +1128,7 @@ jobs:
     name: Release the merge
     needs:
     - changes
-    - lines
-    - strings
-    - scripts
-    - lint
-    - screens
+    - checks
     - build
     - test
     - coverage
@@ -1142,13 +1145,8 @@ jobs:
       pull-requests: write
       statuses: write
     steps:
-    - uses: actions/checkout@v7
-      with:
-        repository: Gastly92/ios-template
-        ref: ${{ needs.changes.outputs.ci }}
-        path: .ci
-        sparse-checkout: /.github/
-        sparse-checkout-cone-mode: false
+    - *fetch-ci
+    - *unpack-ci
 
     - name: Set the Snapshots status
       env:

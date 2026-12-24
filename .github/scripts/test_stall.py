@@ -1,7 +1,7 @@
 """Cases for launch-stall.py (when
 run-tests.sh runs a shard again after an
 app launch stalled), run by CI's
-String catalog job with the other
+Quick checks job with the other
 test_*.py. The lines are as xcodebuild
 logs them."""
 import importlib.util

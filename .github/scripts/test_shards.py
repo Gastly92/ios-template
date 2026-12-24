@@ -51,6 +51,72 @@ if [ ! -e "$CALLS/stalled" ]; then
       exit 65 ;;
   esac
 fi
+# A new screen: the unit tests draw the
+# images NEW names, and fail for each,
+# the path cut off as in a real log. The
+# one LOST names isn't left on disk; one
+# starting with / is drawn outside the
+# snapshots.
+# With MISMATCH, another image differs.
+# EXTRA is another file that appears in
+# the snapshots. Run again on their own,
+# those tests pass if each image is there
+# (and AGAIN isn't `fails`), and draw the
+# missing ones and fail otherwise.
+shots=SampleTests/__Snapshots__
+case " $* " in
+  *" -only-testing:SampleTests/"*)
+    bad=${AGAIN:-}
+    for name in $NEW; do
+      if [ ! -e "$shots/${name#/}" ]; then
+        echo png > "$shots/${name#/}"
+        bad=fails
+      fi
+    done
+    if [ -n "$bad" ]; then
+      echo "/x/S.swift:9: error: failed"
+      echo "** TEST EXECUTE FAILED **"
+      exit 65
+    fi
+    echo "** TEST EXECUTE SUCCEEDED **"
+    exit 0 ;;
+esac
+case " $* " in
+  *" -only-testing:SampleTests "*)
+    if [ -n "${NEW:-}" ]; then
+      test="-[SampleTests.SnapshotTests"
+      test+=" testEveryScreen]"
+      for name in $NEW; do
+        at=SampleTests/__Snapshots__
+        mkdir -p "$at"
+        case "$name" in
+          /*) at=Sample ;;
+        esac
+        if [ "$name" != "${LOST:-}" ]; then
+          echo png > "$at/${name#/}"
+        fi
+        echo "/x/S.swift:9: error: $test" \
+          ": failed - No reference was" \
+          "found on disk. Automatically" \
+          "recorded snapshot: ..."
+      done
+      if [ -n "${EXTRA:-}" ]; then
+        echo x > "$shots/$EXTRA"
+      fi
+      if [ -n "${MISMATCH:-}" ]; then
+        echo "/x/S.swift:9: error: $test" \
+          ": failed - Snapshot does not" \
+          "match reference."
+      fi
+      echo "Test Case '$test' failed" \
+        "(0.1 seconds)."
+      echo "Test Suite" \
+        "'SampleTests.xctest' failed at" \
+        "2026-12-23 02:18:08."
+      echo "** TEST EXECUTE FAILED **"
+      exit 65
+    fi ;;
+esac
 for suite in $FAIL; do
   case " $* " in
     *" -skip-testing:$suite "*) ;;
@@ -154,7 +220,10 @@ class Run:
     def __init__(self, fail="", ui_tests="",
                  record=False,
                  classes=("ItemsTests",),
-                 stall=""):
+                 stall="", new="",
+                 mismatch="", event=EVENT,
+                 app="true", lost="",
+                 extra="", again=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -197,7 +266,10 @@ class Run:
         path = os.environ["PATH"]
         self.env = dict(
             os.environ, FAIL=fail,
-            STALL=stall,
+            STALL=stall, NEW=new,
+            MISMATCH=mismatch,
+            LOST=lost,
+            EXTRA=extra, AGAIN=again,
             CALLS=str(self.calls),
             UI_TESTS=ui_tests,
             RECORD_ALL=str(record).lower(),
@@ -209,8 +281,9 @@ class Run:
             "inputs": {"record": record,
                        "ui-tests": ui_tests},
             "env": {"MAIN_SHARD": "true",
-                    "HAS_APP": "false"},
-            "github": {"event_name": EVENT},
+                    "HAS_APP": app},
+            "github": {"event_name": event},
+            "job": {"status": "success"},
             "steps": {"boot": {
                 "outcome": "success"}}}
         self.failed = False
@@ -302,6 +375,10 @@ class Run:
         self.root.cleanup()
 
 
+# The tests that drew new images, run
+# again against them.
+AGAIN = ["-only-testing:SampleTests/"
+         "SnapshotTests/testEveryScreen"]
 UNIT = ["-only-testing:SampleTests"]
 CHECK = "SampleUITests/LocalizationTests"
 REST = ["-only-testing:SampleUITests",
@@ -397,7 +474,8 @@ class Order(unittest.TestCase):
         tests = run.context["steps"]["tests"]
         self.assertEqual(
             tests["outputs"],
-            {"ui": "true", "rest": "true"})
+            {"ui": "true", "rest": "true",
+             "recorded": "false"})
         self.assertFalse(run.failed)
         bundle = run.work / "build" \
             / "rest.xcresult"
@@ -435,6 +513,149 @@ class Order(unittest.TestCase):
         self.assertTrue(run.later(SAVE))
         self.assertTrue(run.later(
             "Upload snapshot diffs"))
+
+    def test_new_images_pass(self):
+        """A new screen: the unit session
+        draws its images and nothing else
+        fails, so every session and the
+        gates run, and the images are left
+        for the job that pushes them."""
+        run = self.run_job(new="b.png c.png")
+        self.assertEqual(run.ran, [
+            "Test (unit)", "Test (rest)",
+            "Test (localization)",
+            "Shut down the simulator",
+            "Merge the shards' results"])
+        self.assertFalse(run.failed)
+        tests = run.context["steps"]["tests"]
+        self.assertEqual(tests, {
+            "outcome": "success",
+            "outputs": {
+                "ui": "true", "rest": "true",
+                "recorded": "true"}})
+        self.assertIn(
+            "New snapshot images: 2",
+            run.summary.read_text())
+        self.assertTrue(
+            run.later("Coverage gate"))
+        self.assertEqual(
+            self.deferred(run), "true")
+        shots = "SampleTests/__Snapshots__"
+        listed = run.work / "build" \
+            / "new-images.txt"
+        self.assertEqual(
+            listed.read_text(),
+            f"{shots}/b.png\n"
+            f"{shots}/c.png\n")
+
+    def test_another_file_balances(self):
+        """Two failures, one image lost
+        and an unrelated new file in the
+        snapshots: the count balances,
+        but the test run again finds no
+        image, so the failure stands."""
+        run = self.run_job(
+            new="b.png c.png", lost="c.png",
+            extra="other.txt")
+        self.assertEqual(
+            run.sessions(), [UNIT, AGAIN])
+        self.assertTrue(run.failed)
+        self.assertEqual(
+            self.deferred(run), "false")
+
+    def test_new_images_then_differ(self):
+        """Run again, the tests don't
+        match the images they just drew
+        (a screen that draws differently
+        each time)."""
+        run = self.run_job(
+            new="b.png", again="fails")
+        self.assertEqual(
+            run.sessions(), [UNIT, AGAIN])
+        self.assertTrue(run.failed)
+
+    def test_new_image_not_there(self):
+        """Two failures but one image
+        left in the snapshots (the other
+        removed, drawn elsewhere, or the
+        same file twice): no image for
+        each failure, so they stand."""
+        for options in (
+                dict(new="b.png c.png",
+                     lost="c.png"),
+                dict(new="b.png /c.png"),
+                dict(new="b.png b.png")):
+            run = self.run_job(**options)
+            self.assertEqual(
+                run.sessions(), [UNIT])
+            self.assertTrue(run.failed)
+            self.assertEqual(
+                self.deferred(run), "false")
+
+    def deferred(self, run):
+        """DEFER, as the save step's `env`
+        gives it to save-snapshots.sh."""
+        save = next(
+            step for step in run.rest
+            if step.get("name") == SAVE)
+        self.assertTrue(run.later(SAVE))
+        run.context["job"]["status"] = (
+            "failure" if run.failed
+            else "success")
+        return test_jobs.text(
+            test_jobs.evaluate(
+                save["env"]["DEFER"],
+                run.context))
+
+    def test_new_image_and_mismatch(self):
+        """Another image differs: the
+        failure stands, and the images are
+        pushed at once, as before."""
+        run = self.run_job(
+            new="b.png", mismatch="1")
+        self.assertEqual(
+            run.sessions(), [UNIT])
+        self.assertTrue(run.failed)
+        self.assertEqual(
+            self.deferred(run), "false")
+
+    def test_new_images_outside_a_pr(self):
+        """Nothing saves them there (main,
+        a manual run): the run fails."""
+        for event in ("push",
+                      "workflow_dispatch"):
+            run = self.run_job(
+                new="b.png", event=event)
+            self.assertEqual(
+                run.sessions(), [UNIT])
+            self.assertTrue(run.failed)
+
+    def test_new_images_without_app(self):
+        """CI's own push starts a manual
+        run that tests everything: failing
+        fast costs less."""
+        run = self.run_job(
+            new="b.png", app="false")
+        self.assertEqual(
+            run.sessions(), [UNIT])
+        self.assertTrue(run.failed)
+
+    def test_new_images_then_ui_fails(self):
+        """The job failed after all: no
+        deferral, the images are pushed
+        from this job and the next run
+        tests everything."""
+        run = self.run_job(
+            new="b.png",
+            fail="SampleUITests")
+        self.assertTrue(run.failed)
+        self.assertEqual(
+            self.deferred(run), "false")
+
+    def test_no_new_images_no_deferral(self):
+        run = self.run_job()
+        self.assertEqual(
+            self.deferred(run), "false")
 
     def test_ui_failure_runs_siblings(self):
         """A failed UI session still lets

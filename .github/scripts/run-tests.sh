@@ -45,6 +45,15 @@ app=$(sed -n 's/^name: *//p' project.yml)
 # rather than record on an older iOS.
 model="iPhone 17"
 saved="${app}Tests/__Snapshots__/iOS.txt"
+# The snapshot files there are now, to
+# tell which ones a session drew.
+images() {
+  { find "${app}Tests/__Snapshots__" \
+    -type f 2> /dev/null || true; } \
+    | LC_ALL=C sort
+}
+before=$(mktemp)
+images > "$before"
 pick() {
   local runtimes devices id version udid
   local list want newest chosen
@@ -508,6 +517,30 @@ fi
 # test]"): the app's log can say "error"
 # too, e.g. Core Data on a migration. A run
 # cut short keeps its status.
+# The same holds for a new screen's
+# images, on one Mac (the unit session,
+# with NEW_IMAGES=save: a PR whose images
+# CI can save): a snapshot test with no
+# image to compare draws it and fails
+# ("No reference was found"). When those
+# are the only failures, the session
+# passes and writes the step output
+# `recorded`: the UI sessions and the
+# gates run, and if they pass too,
+# save-snapshots.sh leaves the images for
+# the job that pushes them, whose commit
+# then reuses this run (reuse.py) rather
+# than run it all again. Any other
+# failure, a mismatch included, stands.
+# So does a failure whose image can't be
+# found: the log cuts the path off, so
+# drawn() lists the files new in the
+# snapshots since the session began
+# (build/new-images.txt) and needs one
+# for each failure. save-snapshots.sh
+# then saves nothing unless every one is
+# a new file it is about to save.
+# $2 is the notice that counts.
 recorded() {
   local arg suite
   if grep -qE "$runner" "$1"; then
@@ -528,10 +561,10 @@ recorded() {
       return 1
     fi
   done
-  awk '
+  awk -v notice="$2" '
     /: error: -\[/ {
       errors++
-      if ($0 !~ /Record mode is on/) other++
+      if (index($0, notice) == 0) other++
       else if (match($0, /-\[[^]]*\]/))
         rec[substr($0, RSTART, RLENGTH)] = 1
     }
@@ -557,10 +590,86 @@ if [ "$status" -eq 65 ] \
   && [ "$record" = all ] \
   && grep -qF '** TEST EXECUTE FAILED **' \
     "$log" \
-  && recorded "$log"; then
+  && recorded "$log" 'Record mode is on'
+then
   echo "::notice::Recorded every" \
     "snapshot; no other test failed."
   status=0
+fi
+new='No reference was found on disk.'
+# The images the session drew: the files
+# in the snapshots that weren't there when
+# it began. One for each such failure, or
+# this fails: an image written elsewhere
+# or removed again would leave a test
+# without its reference.
+drawn() {
+  local count list=build/new-images.txt
+  count=$(grep -cF ": failed - $new" "$1")
+  images | LC_ALL=C comm -13 "$before" - \
+    | { grep -vxF "$saved" || true; } \
+    > "$list"
+  [ "$count" -gt 0 ] \
+    && [ "$(wc -l < "$list")" -eq "$count" ]
+}
+# The count alone is no proof (another
+# new file could stand in for a lost
+# image), so the tests that failed run
+# once more, now against the images just
+# drawn, with nothing passed over: each
+# must find its image and match it. Its
+# log is build/again.log.
+again() {
+  local tests=() name
+  while IFS= read -r name; do
+    tests+=("-only-testing:$name")
+  done < <(sed -nE "s|^Test Case '-\[\
+([^. ]+)\.([^ ]+) ([^]]+)\]' failed.*\
+|\1/\2/\3|p" "$1" | sort -u)
+  if [ "${#tests[@]}" -eq 0 ]; then
+    return 1
+  fi
+  rm -rf build/again.xcresult
+  echo "Running again, against the new" \
+    "images: ${tests[*]}"
+  if ! xcodebuild test-without-building \
+    -xctestrun "$plan" \
+    -destination "id=$device" \
+    "${tests[@]}" \
+    -resultBundlePath build/again.xcresult \
+    > build/again.log 2>&1 \
+    || ! grep -qF \
+      '** TEST EXECUTE SUCCEEDED **' \
+      build/again.log; then
+    grep -E "($shown)" build/again.log \
+      || tail -n 60 build/again.log
+    echo "::error::The tests that drew" \
+      "new snapshot images failed when" \
+      "run again against them."
+    return 1
+  fi
+}
+drew=false
+if [ "$status" -eq 65 ] \
+  && [ "$record" = missing ] \
+  && [ "$shard" = unit ] \
+  && [ "${NEW_IMAGES:-}" = save ] \
+  && grep -qF '** TEST EXECUTE FAILED **' \
+    "$log" \
+  && recorded "$log" "$new" \
+  && drawn "$log" \
+  && again "$log"; then
+  count=$(grep -cF ": failed - $new" "$log")
+  echo "::notice::Drew $count new" \
+    "snapshot images; no other test" \
+    "failed, and those tests pass" \
+    "against them. They are saved to the" \
+    "branch if the rest of the job" \
+    "passes too."
+  echo "New snapshot images: $count" \
+    >> "$summary"
+  status=0
+  drew=true
 fi
 
 grep -E "($shown)" build/test.log || true
@@ -598,6 +707,7 @@ if [ "$shard" = unit ] \
     {
       echo "ui=true"
       echo "rest=$rest"
+      echo "recorded=$drew"
     } >> "${GITHUB_OUTPUT:-/dev/null}"
   else
     echo "::notice::The unit tests" \

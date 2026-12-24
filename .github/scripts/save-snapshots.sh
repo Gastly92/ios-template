@@ -16,7 +16,25 @@
 # (the commit the tests ran on); in a
 # recording, RECORD_ALL and TESTS (the test
 # step's outcome).
+# With DEFER (a job that passed, its unit
+# session having only drawn new screens'
+# images: run-tests.sh), the images aren't
+# pushed here: they are left in
+# build/new-snapshots.tar and the step
+# output `deferred` is written, for the
+# Save new images job, which runs
+#   save-snapshots.sh push <that tar>
+# once this job has ended green. The
+# commit then reuses this run (reuse.py).
+# Only when every image the unit session
+# passed on (build/new-images.txt, from
+# run-tests.sh) is a new file among those
+# saved, and none is a changed one:
+# otherwise this fails, as a test would
+# still lack its image.
 set -euo pipefail
+
+mode=${1:-save}
 
 repo=$GITHUB_REPOSITORY
 here=$(dirname "$(readlink -f "$0")")
@@ -93,6 +111,11 @@ fi
 
 app=$(sed -n 's/^name: *//p' project.yml)
 dir="${app}Tests/__Snapshots__"
+saved=$(mktemp -d)
+if [ "$mode" = push ]; then
+  cp "${2:?the images}" "$saved/new.tar"
+  tar -tf "$saved/new.tar"
+else
 # Only the images the tests recorded (new
 # or changed). Not the whole folder: the
 # tests ran on the PR merged into main,
@@ -108,6 +131,15 @@ list=$(mktemp)
 } > "$list"
 if [ ! -s "$list" ]; then
   echo "No new snapshot images."
+  # The unit session passed only because
+  # it drew some: without them nothing
+  # shows those tests ran.
+  if [ "${DEFER:-false}" = true ]; then
+    echo "::error::The unit tests drew" \
+      "new snapshot images, but none is" \
+      "in $dir."
+    exit 1
+  fi
   # Recorded all, none changed: done with
   # the label all the same (its release job
   # then passes the push's CI Gate).
@@ -130,9 +162,45 @@ if [ ! -s "$list" ]; then
 fi
 tr '\0' '\n' < "$list"
 
-# Put them on the PR branch itself.
-saved=$(mktemp -d)
 xargs -0 tar -cf "$saved/new.tar" < "$list"
+if [ "${DEFER:-false}" = true ]; then
+  drew=build/new-images.txt
+  if [ ! -s "$drew" ]; then
+    echo "::error::No list of the images" \
+      "the unit tests drew ($drew)."
+    exit 1
+  fi
+  fresh=$(git ls-files --others \
+    --exclude-standard -- "$dir")
+  while IFS= read -r image; do
+    if [ ! -f "$image" ] \
+      || ! grep -qxF -- "$image" \
+        <<< "$fresh"; then
+      echo "::error::A test passed on" \
+        "drawing $image, which isn't a" \
+        "new file to save (missing," \
+        "ignored or outside $dir)."
+      exit 1
+    fi
+  done < "$drew"
+  changed=$(git diff --name-only \
+    --diff-filter=M -- "$dir")
+  if [ -n "$changed" ]; then
+    echo "::error::Changed, not new:" \
+      "$changed"
+    exit 1
+  fi
+  mkdir -p build
+  mv "$saved/new.tar" build/new-snapshots.tar
+  echo "deferred=true" \
+    >> "${GITHUB_OUTPUT:-/dev/null}"
+  echo "Left for Save new images, which" \
+    "pushes them once this job passed."
+  exit 0
+fi
+fi
+
+# Put them on the PR branch itself.
 # (Undo them here first; the folder may not
 # be in git yet.)
 if [ -n "$(git ls-files -- "$dir")" ]; then
@@ -163,6 +231,15 @@ if [ "$head" != "$TESTED" ]; then
       "setting its status."
     finish "$head"
     exit 0
+  fi
+  # Not green for it, when the job passed
+  # on the strength of these images.
+  if [ "$mode" = push ]; then
+    echo "::error::$BRANCH moved past" \
+      "$TESTED; its images aren't saved." \
+      "The newer commit's run draws its" \
+      "own."
+    exit 1
   fi
   echo "::notice::$BRANCH moved past" \
     "$TESTED; its images aren't saved."

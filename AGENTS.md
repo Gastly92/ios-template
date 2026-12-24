@@ -654,7 +654,28 @@ Silence and green CI are not consent.
   to the PR branch (pull before pushing
   again), pushing with the snapshot app's
   token so CI runs on the new commit
-  (`docs/SNAPSHOT-APP.md`). Without the
+  (`docs/SNAPSHOT-APP.md`). On one Mac
+  with the snapshot app, a new screen
+  costs one Mac run, not two: when
+  missing images are the unit session's
+  only failures, the tests that drew
+  them run once more and must match
+  them; it then passes ("Drew N new
+  snapshot images"), the UI tests and
+  gates run, and if `Build & Test`
+  passes, the `Save new images` job
+  pushes them. That push starts the next
+  run, which cancels this one (its
+  `CI Gate` never reports) and reuses
+  its suite: only the quick checks run
+  on the images' commit, and `Detect
+  changes` links the run that drew
+  them. Any other failure, a mismatch
+  included, fails as before, and the
+  images are then pushed at once and
+  the next run tests everything. Look
+  at a new image in the commit: it was
+  only compared with itself. Without the
   app's secrets (e.g. Dependabot PRs) it
   pushes with CI's own token and starts
   the run itself; GitHub then also holds a

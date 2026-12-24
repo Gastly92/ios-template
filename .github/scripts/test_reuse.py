@@ -11,6 +11,8 @@ import io
 import json
 import re
 import subprocess
+import tarfile
+import tempfile
 import unittest
 import zipfile
 
@@ -33,6 +35,10 @@ FILES = {
     SHOTS + "a.png": "1",
     "Tests/Fixtures/case.md": "1",
 }
+# A new screen's image, and its content
+# (as bytes: its ID is git's own).
+NEW = SHOTS + "b.png"
+PNG = "png:b"
 DOC = {"README.md": "2"}
 MORE = {"README.md": "3"}
 CODE = {SWIFT: "2"}
@@ -283,7 +289,9 @@ class Hub:
         tree += [
             dict(path=path, type="blob",
                  mode="100644",
-                 sha=sha(text))
+                 sha=reuse.blob(text.encode())
+                 if text.startswith("png:")
+                 else sha(text))
             for path, text
             in self.trees[name].items()]
         return {"tree": tree,
@@ -615,6 +623,226 @@ different build inputs""")
             hub.down = True
             self.runs(hub.push(DOC),
                       "CalledProcessError")
+
+
+def tar_of(files, mode=0o644):
+    """A tar as save-snapshots.sh makes
+    it, in a temporary file."""
+    file = tempfile.NamedTemporaryFile(
+        suffix=".tar")
+    with tarfile.open(file.name, "w") as tar:
+        for name, text in files.items():
+            data = text.encode()
+            item = tarfile.TarInfo(name)
+            item.size = len(data)
+            item.mode = mode
+            tar.addfile(item,
+                        io.BytesIO(data))
+    return file
+
+
+class NewImages(Case):
+    """A run whose unit session drew a new
+    screen's images: its evidence, saved
+    again with them, is proof for the
+    commit that adds exactly them."""
+
+    def drew(self, hub, files=None,
+             ends="cancelled"):
+        """A code push whose run drew
+        `files`, saved its evidence again
+        and was cancelled by its own push
+        of them. Its number."""
+        found = hub.push({SWIFT: "3"})
+        self.runs(found)
+        saved = found["evidence"]
+        run = hub.runs[-1]
+        with tar_of(files
+                    or {NEW: PNG}) as tar:
+            images = reuse.drawn(tar.name)
+        new = reuse.recorded(
+            hub, self.job(saved), saved,
+            images)
+        self.assertEqual(
+            new["recorded"], len(images))
+        hub.saved[run["id"]] = zipped(
+            json.dumps(new))
+        run["conclusion"] = ends
+        return run["run_number"]
+
+    def job(self, saved):
+        return {
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_SHA": saved["merge"],
+            "GITHUB_RUN_ID":
+                str(saved["run"])}
+
+    def hub(self):
+        hub = Hub()
+        self.runs(hub.push(CODE))
+        return hub
+
+    def test_images_commit_reuses(self):
+        for ends in ("cancelled", "success",
+                     "failure"):
+            hub = self.hub()
+            number = self.drew(
+                hub, ends=ends)
+            found = hub.push({NEW: PNG})
+            self.reuses(found, number)
+            self.assertIn(
+                "new snapshot images that "
+                "run drew itself",
+                reuse.summary(found))
+
+    def test_run_still_ending(self):
+        """The next run can start before
+        the cancelled one has ended."""
+        hub = self.hub()
+        number = self.drew(hub)
+        hub.runs[-1].update(
+            status="in_progress",
+            conclusion=None)
+        self.reuses(
+            hub.push({NEW: PNG}), number)
+
+    def test_docs_after_the_images(self):
+        hub = self.hub()
+        number = self.drew(hub)
+        hub.push({NEW: PNG})
+        self.reuses(hub.push(DOC), number)
+        self.reuses(hub.push(MORE), number)
+
+    def test_merge(self):
+        hub = self.hub()
+        number = self.drew(hub)
+        self.reuses(
+            hub.push({NEW: PNG}), number)
+        self.reuses(hub.merge(), number)
+
+    def test_without_the_images(self):
+        """The same files but the images
+        (the push of them was lost): the
+        run proves nothing there."""
+        hub = self.hub()
+        self.drew(hub)
+        self.runs(hub.push(DOC))
+
+    def test_other_content(self):
+        hub = self.hub()
+        self.drew(hub)
+        self.runs(hub.push({NEW: "png:c"}))
+
+    def test_another_file_too(self):
+        hub = self.hub()
+        self.drew(hub)
+        change = {NEW: PNG, SWIFT: "4"}
+        self.runs(hub.push(change))
+
+    def test_only_some_images(self):
+        hub = self.hub()
+        other = SHOTS + "c.png"
+        self.drew(
+            hub, {NEW: PNG, other: "png:c"})
+        self.runs(hub.push({NEW: PNG}))
+
+    def test_suite_job_must_pass(self):
+        for end in ("failure", "cancelled",
+                    None):
+            hub = self.hub()
+            self.drew(hub)
+            job = hub.jobs[101][1]
+            self.assertEqual(
+                job["name"],
+                "Checks / Build & Test")
+            job["conclusion"] = end
+            self.runs(hub.push({NEW: PNG}))
+
+    def test_unrecorded_cancelled_run(self):
+        """Only evidence saved again lets
+        a run that isn't green count."""
+        hub = self.hub()
+        self.runs(hub.push({SWIFT: "3"}))
+        hub.runs[-1]["conclusion"] = \
+            "cancelled"
+        self.runs(hub.push(DOC))
+
+    def test_not_new(self):
+        """An image the files already have
+        would change, not add: refused."""
+        hub = self.hub()
+        with self.assertRaises(reuse.Skip):
+            self.drew(
+                hub, {SHOTS + "a.png": PNG})
+
+    def test_other_evidence(self):
+        hub = self.hub()
+        found = hub.push({SWIFT: "3"})
+        saved = found["evidence"]
+        with tar_of({NEW: PNG}) as tar:
+            images = reuse.drawn(tar.name)
+        for change in (
+                dict(run=1),
+                dict(merge="other"),
+                dict(version=0),
+                dict(inputs="other")):
+            with self.assertRaises(
+                    reuse.Skip):
+                reuse.recorded(
+                    hub, self.job(saved),
+                    dict(saved, **change),
+                    images)
+
+    def test_only_snapshot_files(self):
+        for name in (
+                SWIFT, "project.yml",
+                "../" + NEW, "/" + NEW,
+                "docs/__Snapshots__/b.png"):
+            with tar_of({name: PNG}) as tar:
+                with self.assertRaises(
+                        reuse.Skip):
+                    reuse.drawn(tar.name)
+        with tar_of({}) as tar:
+            with self.assertRaises(
+                    reuse.Skip):
+                reuse.drawn(tar.name)
+
+    def test_every_image_drawn(self):
+        """Each image a test passed on
+        drawing must be among those saved,
+        or no evidence is written."""
+        other = SHOTS + "c.png"
+        with tar_of({NEW: PNG}) as tar:
+            images = reuse.drawn(tar.name)
+        self.assertEqual(
+            reuse.complete(images, [NEW]),
+            images)
+        for wanted in ([NEW, other],
+                       [other], [], [""]):
+            with self.assertRaises(
+                    reuse.Skip):
+                reuse.complete(
+                    images, wanted)
+
+    def test_files_as_git_has_them(self):
+        data = b"\x89PNG image"
+        want = subprocess.run(
+            ["git", "hash-object",
+             "--stdin"],
+            input=data, capture_output=True,
+            check=True).stdout.decode()
+        self.assertEqual(
+            reuse.blob(data), want.strip())
+        with tar_of({NEW: PNG}) as tar:
+            self.assertEqual(
+                reuse.drawn(tar.name),
+                [(NEW, "100644",
+                  reuse.blob(PNG.encode()))])
+        with tar_of(
+                {NEW: PNG}, 0o755) as tar:
+            found = reuse.drawn(tar.name)
+            self.assertEqual(
+                found[0][1], "100755")
 
 
 class Main(Case):

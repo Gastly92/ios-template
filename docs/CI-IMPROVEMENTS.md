@@ -49,14 +49,18 @@ differently, with the reason.
   one-very-last-story haven't yet. Its
   section has the rest, and one follow-up
   (captions of two lines).
-- **Built, not released:** item 5 (#75):
+- **Released in v2.12.0:** item 5 (#75):
   one Linux job for the quick checks,
   which the Mac jobs wait for; one fetch
   of the template a run; SwiftLint's
   image from the Actions cache. Apps get
   it with the bump and no PR of their
   own.
-- **Not built:** items 6, 8 and 10,
+- **Built, not released:** item 6: a new
+  screen's images cost one Mac run, not
+  two. Apps with the snapshot app get it
+  with the bump.
+- **Not built:** items 8 and 10,
   the rest of item 7, the push-once
   guideline, the tag after an upload
   and a strict jump in the package (item
@@ -799,8 +803,8 @@ count by their steps.
 
 ### 5. One Linux check job, one fetch
 
-- **Status:** built in #75, not yet
-  released. It ships in `app-ci.yml` and
+- **Status:** released in v2.12.0 (#75).
+  It ships in `app-ci.yml` and
   `swiftlint.sh` alone, so an app needs
   only Dependabot's bump.
   - `Quick checks` is the one Linux job:
@@ -898,6 +902,65 @@ count by their steps.
 
 ### 6. New snapshots: no second run
 
+- **Status:** built, not yet released.
+  It ships in `app-ci.yml`,
+  `run-tests.sh`, `save-snapshots.sh`
+  and `reuse.py`, so an app needs only
+  Dependabot's bump. One Mac and the
+  snapshot app only; `docs/CI-REUSE.md`
+  ("A new screen's images") has the rule
+  and why it is safe.
+  - The unit session passes when missing
+    images are its only failures, each
+    has its new file, and the tests that
+    drew them pass when run once more
+    against them. It says how many it
+    drew.
+  - The rest of `Build & Test` runs. If
+    it passes, the Mac job leaves the
+    images as an artifact and the new
+    `Save new images` job saves the
+    evidence again with them, then
+    pushes them.
+  - That push's run reuses the suite:
+    quick checks only, no Mac.
+- **What changed since the ranking:**
+  item 2 already cut the first run to
+  the build and the unit session. So
+  this saves less than the 17 to 20
+  minutes forecast: the first run is now
+  a full one, and the second costs no
+  Mac. The saving is the first run's
+  build, Release build and unit session,
+  and one Mac start fewer for each new
+  screen.
+- **The run that drew the images ends
+  cancelled**, by the run its own push
+  starts, so its `CI Gate` never
+  reports. The images' commit carries
+  the green `CI Gate`.
+- **Result** (#76): one image was
+  deleted in the PR so CI had to draw
+  it. Run 51496108451: the unit session
+  said "Drew 1 new snapshot images; no
+  other test failed" and passed, all
+  four sessions and both gates ran,
+  `Build & Test` passed in 16 min 11 s,
+  and `Save new images` (22 s) saved
+  the evidence again and pushed the
+  image. Its `CI Gate` was cancelled 3 s
+  later by run 51498806337 on the
+  images' commit, which reused the
+  suite ("Only docs and the new snapshot
+  images that run drew itself were
+  added"): no Mac job, `CI Gate` and
+  `Snapshots` green. The image drawn was
+  byte for byte main's.
+- **Measure in apps, after the
+  release:** for each "Record snapshot
+  images" commit, whether its run
+  reused the suite, and the Mac minutes
+  of the run that drew them.
 - **Change:** when a run's only failures are
   "No reference was found" for images it just
   recorded, count the suite as passed, save

@@ -892,6 +892,14 @@ Silence and green CI are not consent.
   cloud-signs with an App Store Connect
   API key, uploads to TestFlight, and tags
   the commit (e.g. `v0.4.6-build12`).
+  The tag is made with GitHub's API
+  (`tag-build.sh`) and never fails an
+  uploaded build: if it can't be made,
+  the job passes with a warning and the
+  summary names the tag and commit to
+  make by hand. Don't run that job
+  again: App Store Connect refuses a
+  build number twice.
 - One-time setup (bundle ID, App Store
   Connect app, an API key, and the repo
   secrets `APPLE_TEAM_ID`,

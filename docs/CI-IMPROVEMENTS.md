@@ -64,13 +64,17 @@ differently, with the reason.
   on one Mac, `ui-tests`' classes run in
   the rest session, not one of their
   own. Apps get it with the bump.
-- **Built, not released:** the tag after
-  an upload, made with GitHub's API and
-  never failing an uploaded build. Not
-  yet shown on a real upload.
+- **Released in v2.14.1:** the tag after
+  an upload (#78), made with GitHub's
+  API and never failing an uploaded
+  build. Not yet shown on a real upload.
+- **Built, not released:** item 7's next
+  step: what the simulator held before
+  each test session, logged and saved
+  with a stalled try.
 - **Not built:** item 10,
-  the rest of item 7 (its three stall
-  artifacts are read, below), the
+  a fix for item 7's stall (its cause
+  isn't known yet), the
   push-once guideline
   and a strict jump in the package (item
   3: five apps have their own, in their
@@ -1077,7 +1081,25 @@ count by their steps.
     launchctl list` (or the app's
     process) just before the
     localization session, and read it
-    in the next stall. Not built.
+    in the next stall.
+- **Built, not released:** before each
+  try of a session, `run-tests.sh`
+  (`seen`) reads the simulator's
+  services and the Mac's load. The log
+  gets one line every time ("Before the
+  localization session: app running:
+  no; load: ..."), so a stall has tries
+  that didn't to compare with, and a
+  stalled try's `stalls` artifact gets
+  the whole of it
+  (`<shard>.before.txt`: the services
+  and the Mac's 20 busiest processes).
+  It only reads, takes 20 s at most and
+  can't fail a run. **To read at the
+  next stall:** was the app running
+  before the try that stalled, and was
+  the load higher than before tries
+  that didn't.
   - No stall artifact since Dec 24
     02:09 UTC, across the Mac runs of
     #76 and #77.
@@ -1237,7 +1259,8 @@ all.
 
 Found after the ranking, on Dec 21. Not
 ranked: it costs no Mac time, but it turns
-a good upload red. Built, not released:
+a good upload red. Released in v2.14.1
+(#78):
 `Tag the build` runs `tag-build.sh`,
 which makes the tag with the API, takes
 a tag already on the commit as made,

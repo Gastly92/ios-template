@@ -136,6 +136,9 @@ echo "** TEST EXECUTE SUCCEEDED **"
 
 # One iPhone 17 on one iOS; any other call
 # (boot, shutdown, merge) is only noted.
+# The simulator's services (SPAWN:
+# `running` when the app is among them,
+# `fails` when they can't be read).
 XCRUN = r"""#!/usr/bin/env bash
 echo "$*" >> "$CALLS/xcrun"
 id=com.apple.CoreSimulator.SimRuntime.iOS-27
@@ -146,6 +149,14 @@ case "$*" in
   "simctl list devices"*)
     echo "{\"devices\": {\"$id\": [{\"name\":
       \"iPhone 17\", \"udid\": \"A1\"}]}}" ;;
+  "simctl spawn"*)
+    case "${SPAWN:-}" in
+      fails) exit 1 ;;
+      running)
+        echo "9 0 UIKitApplication:"\
+"com.x.sample[1][rb-legacy]" ;;
+    esac
+    echo "1 0 com.apple.springboard" ;;
   "xcresulttool merge"*)
     for arg in "$@"; do
       case "$arg" in
@@ -223,7 +234,8 @@ class Run:
                  stall="", new="",
                  mismatch="", event=EVENT,
                  app="true", lost="",
-                 extra="", again=""):
+                 extra="", again="",
+                 spawn=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -270,6 +282,7 @@ class Run:
             MISMATCH=mismatch,
             LOST=lost,
             EXTRA=extra, AGAIN=again,
+            SPAWN=spawn,
             CALLS=str(self.calls),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
@@ -710,8 +723,19 @@ class Order(unittest.TestCase):
         self.assertEqual(
             sorted(path.name for path
                    in kept.iterdir()),
-            ["localization.log",
+            ["localization.before.txt",
+             "localization.log",
              "localization.xcresult"])
+        # What the simulator held before
+        # the try that stalled.
+        before = kept / \
+            "localization.before.txt"
+        self.assertIn(
+            "App com.x.sample running: no",
+            before.read_text())
+        self.assertIn(
+            "com.apple.springboard",
+            before.read_text())
         self.assertIn(
             "build/localization.xcresult",
             job.merged())
@@ -723,6 +747,34 @@ class Order(unittest.TestCase):
         self.assertEqual(job.quits(), [
             "simctl terminate A1"
             " com.x.sample"])
+
+    def before(self, job):
+        return (job.work / "build"
+                / "before.txt").read_text()
+
+    def test_app_still_running_is_seen(self):
+        """The leading suspect for a
+        stalled launch: the app left
+        running by the session before."""
+        job = self.run_job(spawn="running")
+        self.assertFalse(job.failed)
+        self.assertIn(
+            "App com.x.sample running: yes",
+            self.before(job))
+        job = self.run_job()
+        self.assertIn(
+            "App com.x.sample running: no",
+            self.before(job))
+
+    def test_unread_simulator_passes(self):
+        """Looking never fails a run."""
+        job = self.run_job(spawn="fails")
+        self.assertFalse(job.failed)
+        self.assertEqual(
+            len(job.sessions()), 3)
+        self.assertIn(
+            "running: unknown",
+            self.before(job))
 
     def test_no_stall_keeps_nothing(self):
         job = self.run_job(fail=CHECK)

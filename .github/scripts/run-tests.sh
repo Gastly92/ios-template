@@ -274,7 +274,52 @@ export \
 # a shard needs no Xcode project.
 plan=$(find build/test/Build/Products \
   -name '*.xctestrun' | head -1)
+# The built app's bundle ID, if found.
+bundle() {
+  local plist
+  plist=$(find build/test/Build/Products \
+    -path "*/$app.app/Info.plist" | head -1)
+  [ -n "$plist" ] || return 1
+  plutil -extract CFBundleIdentifier \
+    raw "$plist"
+}
+# What the simulator and the Mac held just
+# before a try, to find why a launch now
+# and then stalls (docs/CI-IMPROVEMENTS.md,
+# item 7): the leading suspect is the app
+# still running from the session before.
+# One line in the log every time, so a
+# stall has tries that didn't to compare
+# with; the whole of it in
+# build/before.txt, which keep() saves
+# with a stalled try. It only reads, takes
+# 20 s at most and never fails a run.
+seen() {
+  local id running=unknown found load
+  id=$(bundle) || id=""
+  found=$(perl -e 'alarm 20; exec @ARGV' \
+    xcrun simctl spawn "$device" \
+    launchctl list 2> /dev/null) \
+    && running=no
+  if [ -n "$id" ] \
+    && grep -qF "$id" <<< "$found"; then
+    running=yes
+  fi
+  load=$(uptime | sed 's/.*averages*: *//')
+  echo "Before the $shard session: app" \
+    "running: $running; load: $load"
+  {
+    date -u
+    echo "App $id running: $running"
+    echo "Load: $load"
+    echo "The simulator's services:"
+    echo "$found"
+    echo "The Mac's busiest processes:"
+    ps -Ao pcpu,etime,comm -r | head -n 20
+  } > build/before.txt 2>&1 || true
+}
 run() {
+  seen || true
   rm -rf build/test.xcresult
   status=0
   xcodebuild test-without-building \
@@ -445,6 +490,9 @@ keep() {
   mkdir -p build/stalls
   rm -rf "$kept.xcresult"
   cp "$log" "$kept.log"
+  if [ -f build/before.txt ]; then
+    cp build/before.txt "$kept.before.txt"
+  fi
   if [ -d build/test.xcresult ]; then
     mv build/test.xcresult "$kept.xcresult"
   fi
@@ -459,12 +507,8 @@ keep() {
 # most 30 s, and no matter if it isn't
 # running.
 quit() {
-  local plist id
-  plist=$(find build/test/Build/Products \
-    -path "*/$app.app/Info.plist" | head -1)
-  if [ -z "$plist" ]; then return 0; fi
-  id=$(plutil -extract CFBundleIdentifier \
-    raw "$plist") || return 0
+  local id
+  id=$(bundle) || return 0
   perl -e 'alarm 30; exec @ARGV' \
     xcrun simctl terminate "$device" "$id" \
     || true

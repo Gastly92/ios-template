@@ -318,7 +318,23 @@ Silence and green CI are not consent.
   shows how long building and each shard
   took. Docs-only
   PRs (root `*.md`, `docs/`, `site/`)
-  skip the macOS jobs. `CI Gate` is the
+  skip the macOS jobs. The checks that
+  need no Mac are one Linux job, `Quick
+  checks`, a step each (`Line length`,
+  `Test the scripts`, `String catalog`,
+  `ShellCheck`, `actionlint`, `Runner
+  labels`, and for code `SwiftLint` and
+  `Screen list`). Each step runs whatever
+  the others found, so one run names
+  every failure. The Mac jobs wait for
+  it and start only when it passes: a
+  push that fails a check gets no build
+  or test result, so run the local
+  checks before pushing. `Detect changes`
+  fetches the template's `.github` once
+  and saves it as the run's `ci-template`
+  artifact, which every other job
+  unpacks into `.ci`. `CI Gate` is the
   single pass/fail check for a PR; the
   repo's
   `main` ruleset requires it and
@@ -349,7 +365,7 @@ Silence and green CI are not consent.
   `Sample/Views/ScreenHost.swift`,
   which UI tests open directly with
   `-showScreen <id>`. CI's `Screen list`
-  job fails if a screen in
+  check fails if a screen in
   `Views/Screens/` isn't in `ScreenHost`.
   `Build & Test`'s `Screen list gate`
   (`unpictured.sh`) fails on view code no
@@ -385,7 +401,7 @@ Silence and green CI are not consent.
     `Sample/Localizable.xcstrings`;
     edit its JSON by hand (no Xcode
     here).
-  - CI's `String catalog` job
+  - CI's `String catalog` check
     (`check-strings.py`) fails on catalog
     keys no Swift string uses any more
     (delete them with the code), and on
@@ -413,14 +429,17 @@ Silence and green CI are not consent.
   off in `.swiftlint.yml` with a reason.
   Run `.github/scripts/swiftlint.sh`
   before pushing Swift changes: CI's
-  SwiftLint job runs the same script, in
-  Docker with the version pinned in
+  `SwiftLint` check runs the same script,
+  in Docker with the version pinned in
   `.github/swiftlint/Dockerfile` (the
-  session start hook prepares it).
+  session start hook prepares it). CI
+  keeps the image in the repo's Actions
+  cache, keyed on that pin, and pulls
+  from ghcr.io only on a miss.
 - Lines max 45 chars, so a diff line fits
   a phone in portrait without wrapping.
   This covers docs, YAML and scripts too:
-  CI's `Line length` job runs
+  CI's `Line length` check runs
   `check-lines.py` (it skips URLs, single
   unbreakable words, Markdown tables and
   code blocks, and `uses:` lines). It
@@ -766,7 +785,8 @@ Silence and green CI are not consent.
   (release notes); the user merges. If
   snapshots change, re-record them before
   merging.
-- CI's `Workflows & scripts` job runs
+- CI's `actionlint` and `ShellCheck`
+  checks run
   actionlint on `.github/workflows/` and
   ShellCheck on every `*.sh`. The session
   start hook installs both (versions in

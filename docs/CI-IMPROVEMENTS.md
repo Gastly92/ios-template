@@ -49,10 +49,16 @@ differently, with the reason.
   one-very-last-story haven't yet. Its
   section has the rest, and one follow-up
   (captions of two lines).
-- **Not built:** items 5, 6, 8 and 10,
+- **Built, not released:** item 5 (#75):
+  one Linux job for the quick checks,
+  which the Mac jobs wait for; one fetch
+  of the template a run; SwiftLint's
+  image from the Actions cache. Apps get
+  it with the bump and no PR of their
+  own.
+- **Not built:** items 6, 8 and 10,
   the rest of item 7, the push-once
-  guideline, the tag after an upload,
-  caching the SwiftLint image (item 5)
+  guideline, the tag after an upload
   and a strict jump in the package (item
   3: five apps have their own, in their
   UI tests).
@@ -793,6 +799,62 @@ count by their steps.
 
 ### 5. One Linux check job, one fetch
 
+- **Status:** built in #75, not yet
+  released. It ships in `app-ci.yml` and
+  `swiftlint.sh` alone, so an app needs
+  only Dependabot's bump.
+  - `Quick checks` is the one Linux job:
+    a step each for `Line length`, `Test
+    the scripts`, `String catalog`,
+    `ShellCheck`, `actionlint`, `Runner
+    labels`, and for code `SwiftLint` and
+    `Screen list`. Each runs whatever the
+    others found, so one run names every
+    failure.
+  - `Build & Test` (with `parallel`:
+    `Build for testing` and `Release
+    build`) needs it: a failed check
+    starts no Mac. A recording with a
+    failed check records nothing and
+    keeps its label.
+  - `Detect changes` saves the
+    template's `.github` as the run's
+    `ci-template` artifact (a tar, 30
+    days); every other job unpacks it
+    into `.ci`. A run reaches github.com
+    for the template once, not once a
+    job.
+  - The image: `swiftlint.sh --key` names
+    the cache key from the pin, the job
+    loads the image from the cache on a
+    hit, and on a miss pulls as before
+    and saves it (`--save`). A PR's own
+    save serves only that PR; the first
+    run on `main` after a pin moves
+    serves every PR.
+- **Result** (#75, run 51472015729, a
+  cache miss): `Quick checks` took 44 s
+  (script tests 12 s, checkers 6 s,
+  SwiftLint with its pull 10 s, saving
+  the image 7 s). `Build & Test` was
+  queued 52 s after `Detect changes`
+  ended; before, it was queued in the
+  same second. That is the cost on every
+  passing run, close to the 40 s
+  forecast. Linux jobs a code run starts:
+  2, from 6.
+- **Not shown on a real run:** a failed
+  check skipping the Mac job, which
+  would take a red run. `test_jobs.py`
+  checks the wiring: each Mac job needs
+  `Quick checks`, and none has a status
+  function that would run it after a
+  failure.
+- **Measure in apps, after the
+  release:** pushes whose `Quick checks`
+  failed (each one a Mac job not
+  started), and runs lost to a template
+  or image download.
 - **Change:** fold `Line length`, `String
   catalog`, `Workflows & scripts`,
   `SwiftLint` and `Screen list` into one

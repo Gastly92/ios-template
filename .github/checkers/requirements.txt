@@ -1,5 +1,5 @@
 # Lint tools for workflows and scripts,
-# pinned. CI's `Workflows & scripts` job and
+# pinned. CI's `Quick checks` job and
 # the cloud session start hook
 # (session-start.sh) both install these.
 # Dependabot bumps them (a requirements

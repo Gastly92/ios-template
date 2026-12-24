@@ -48,7 +48,8 @@ green run counts after it. Runs of every
 state are read for this. A cancelled or
 unfinished run tested nothing and is
 passed over, like one whose quick checks
-failed.
+failed: the macOS jobs wait for them, so
+that run started none.
 
 Docs here are root `*.md`, `docs/` and
 `site/`. A `.md` inside the app, its

@@ -330,7 +330,7 @@ git add -A
 
 # The template's lines fit a name of up to
 # 13 letters; a longer one can push some
-# past 45 characters. CI's Line length job
+# past 45 characters. CI's Line length check
 # would fail on them, so name them now.
 lines=.ci/.github/scripts/check-lines.py
 if ! python3 "$lines"; then

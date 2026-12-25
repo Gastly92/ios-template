@@ -547,7 +547,11 @@ Silence and green CI are not consent.
   before any test ran; it adds a warning
   and a summary line, keeps the first
   try's log and results in a `stalls`
-  artifact, and ends the app that try
+  artifact, with what the simulator
+  held before it (each session logs
+  "Before the ... session: app running:
+  ...; load: ..."), and ends the app
+  that try
   may have left running. One UI test taps
   first on purpose, so the stall path
   runs every time. App Store posters

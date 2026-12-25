@@ -136,6 +136,12 @@ echo "** TEST EXECUTE SUCCEEDED **"
 
 # One iPhone 17 on one iOS; any other call
 # (boot, shutdown, merge) is only noted.
+# The simulator's services (SPAWN), in
+# the shape a real run printed: `running`
+# when the app is among them with a
+# process, `idle` with none, `near` when
+# only apps whose IDs start the same run,
+# `fails` when the list breaks off.
 XCRUN = r"""#!/usr/bin/env bash
 echo "$*" >> "$CALLS/xcrun"
 id=com.apple.CoreSimulator.SimRuntime.iOS-27
@@ -146,6 +152,20 @@ case "$*" in
   "simctl list devices"*)
     echo "{\"devices\": {\"$id\": [{\"name\":
       \"iPhone 17\", \"udid\": \"A1\"}]}}" ;;
+  "simctl spawn"*)
+    label="UIKitApplication:com.x.sample"
+    end="[1][rb-legacy]"
+    row() { printf '%s\t0\t%s\n' "$@"; }
+    case "${SPAWN:-}" in
+      fails) row 9 "$label$end"; exit 1 ;;
+      running) row 9 "$label$end" ;;
+      idle) row - "$label$end"
+        row 0 "$label$end" ;;
+      near) row 9 "${label}2$end"
+        row 9 "$label.widget$end"
+        row 9 "com.x.sample" ;;
+    esac
+    row 1 com.apple.springboard ;;
   "xcresulttool merge"*)
     for arg in "$@"; do
       case "$arg" in
@@ -155,8 +175,12 @@ case "$*" in
 esac
 """
 
-# The built app's bundle ID.
-PLUTIL = "#!/bin/sh\necho com.x.sample\n"
+# The built app's bundle ID, unless it
+# can't be read (NO_ID).
+PLUTIL = """#!/bin/sh
+[ -z "$NO_ID" ] || exit 1
+echo com.x.sample
+"""
 
 PLAN = """name: Sample
 targets:
@@ -223,7 +247,8 @@ class Run:
                  stall="", new="",
                  mismatch="", event=EVENT,
                  app="true", lost="",
-                 extra="", again=""):
+                 extra="", again="",
+                 spawn="", no_id=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -270,6 +295,7 @@ class Run:
             MISMATCH=mismatch,
             LOST=lost,
             EXTRA=extra, AGAIN=again,
+            SPAWN=spawn, NO_ID=no_id,
             CALLS=str(self.calls),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
@@ -710,8 +736,19 @@ class Order(unittest.TestCase):
         self.assertEqual(
             sorted(path.name for path
                    in kept.iterdir()),
-            ["localization.log",
+            ["localization.before.txt",
+             "localization.log",
              "localization.xcresult"])
+        # What the simulator held before
+        # the try that stalled.
+        before = kept / \
+            "localization.before.txt"
+        self.assertIn(
+            "App com.x.sample running: no",
+            before.read_text())
+        self.assertIn(
+            "com.apple.springboard",
+            before.read_text())
         self.assertIn(
             "build/localization.xcresult",
             job.merged())
@@ -723,6 +760,59 @@ class Order(unittest.TestCase):
         self.assertEqual(job.quits(), [
             "simctl terminate A1"
             " com.x.sample"])
+
+    def before(self, job):
+        return (job.work / "build"
+                / "before.txt").read_text()
+
+    def test_app_still_running_is_seen(self):
+        """The leading suspect for a
+        stalled launch: the app left
+        running by the session before."""
+        job = self.run_job(spawn="running")
+        self.assertFalse(job.failed)
+        self.assertIn(
+            "App com.x.sample running: yes",
+            self.before(job))
+        job = self.run_job()
+        self.assertIn(
+            "App com.x.sample running: no",
+            self.before(job))
+
+    def test_unread_simulator_passes(self):
+        """Looking never fails a run, and
+        a list that broke off settles
+        nothing, though it names the
+        app."""
+        job = self.run_job(spawn="fails")
+        self.assertFalse(job.failed)
+        self.assertEqual(
+            len(job.sessions()), 3)
+        self.assertIn(
+            "running: unknown",
+            self.before(job))
+
+    def test_no_id_is_unknown(self):
+        """Without the app's ID, a list
+        can't say the app isn't there."""
+        job = self.run_job(
+            spawn="running", no_id="1")
+        self.assertFalse(job.failed)
+        self.assertIn(
+            "running: unknown",
+            self.before(job))
+
+    def test_only_a_process_is_running(self):
+        """The app's label with no
+        process, and other apps whose IDs
+        start the same, aren't the app
+        running."""
+        for spawn in ("idle", "near"):
+            job = self.run_job(spawn=spawn)
+            self.assertIn(
+                "App com.x.sample"
+                " running: no",
+                self.before(job), spawn)
 
     def test_no_stall_keeps_nothing(self):
         job = self.run_job(fail=CHECK)

@@ -16,7 +16,7 @@ why it sits where it does; propose a
 different priority where you see it
 differently, with the reason.
 
-## Where things stand (Dec 23, 2026)
+## Where things stand (Dec 25, 2026)
 
 - **Built and released:** item 1 (v2.7.0,
   #60), item 3 (v2.9.0, #63) and item 2
@@ -72,9 +72,19 @@ differently, with the reason.
   step (#79): what the simulator held
   before each test session, logged and
   saved with a stalled try.
-- **Built, not released:** item 10: a
-  push while the label is on takes one
-  Mac, not two.
+- **Released in v2.15.0:** item 10
+  (#80): a push while the label is on
+  takes one Mac, not two. Apps get it
+  with the bump.
+- **Released in v2.15.1:** item 7's
+  trial (#81): on one Mac the
+  localization session runs before
+  `rest`.
+- **Owed:** the trial's count (item 7,
+  "Still to do"). Nothing is scheduled
+  to run it: ask an agent for it once
+  the apps have run on v2.15.1 for a
+  few days.
 - **Not built:**
   a fix for item 7's stall (its cause
   isn't known yet), the
@@ -83,12 +93,12 @@ differently, with the reason.
   3: five apps have their own, in their
   UI tests).
 - **App pins** (`ios-build.yml` on each
-  default branch), read Dec 23:
-  program-flies, hold-the-exif,
-  less-money and one-very-last-story
-  v2.11.0, novarena v2.10.1 and
-  one-hundo v2.9.0. A pin is not
-  adoption; the next point is.
+  default branch), read Dec 25:
+  novarena and less-money v2.14.1,
+  one-very-last-story v2.12.0,
+  program-flies and hold-the-exif
+  v2.11.0 and one-hundo v2.9.0. A pin
+  is not adoption; the next point is.
 - **Adoption** (each default branch's
   `project.yml` and tests, read Dec 23;
   none of it measured here, the numbers
@@ -1182,7 +1192,8 @@ count by their steps.
   and then hangs, done by the second
   try), or its place (last, on a Mac
   loaded the longest).
-- **Trial, built, not released:** on
+- **Trial, released in v2.15.1 (#81,
+  Dec 25, 21:33 UTC):** on
   one Mac the localization session
   runs before `rest`. Nothing else
   changes: the same sessions, tests
@@ -1228,6 +1239,31 @@ count by their steps.
     stalls clearly stay with
     `localization`; if they move or
     spread, look at the place first.
+  - **Still to do: the count.** Not
+    run yet, and nothing is scheduled
+    to run it. When: once the apps
+    have run on v2.15.1 for a few
+    days. This repo ran the new order
+    from the merge (`19184f0`, Dec 25,
+    21:12 UTC); each app from the
+    commit that moves its pin to
+    v2.15.1 or later, so "before" and
+    "after" are per app, not one date.
+    On Dec 25 no app had it (pins from
+    v2.9.0 to v2.14.1, in Where things
+    stand), and Dependabot opens the
+    bumps on weekdays. Where: the six
+    repos of the rate above and
+    novarena, which that rate left
+    out. How: as in "How to read it",
+    from each job's "once more"
+    warning and its log (the warning
+    names the session; the log, or the
+    `stalls` artifact for 7 days, says
+    which kind of retry). Write the
+    two rates for each session here,
+    with the number of jobs behind
+    each.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,
@@ -1326,7 +1362,8 @@ count by their steps.
 
 ### 10. One Mac per push while recording
 
-- **Status:** built, not released. Of
+- **Status:** released in v2.15.0
+  (#80). Of
   the two ways below, the second: the
   suite waits for the recording.
   - A push while the label is on starts

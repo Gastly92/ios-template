@@ -177,6 +177,21 @@ esac
 
 # The built app's bundle ID, unless it
 # can't be read (NO_ID).
+# The Mac's processes, busiest first: a
+# long path, and a name with a space.
+INDEXER = "/System/Library/Frameworks" \
+    "/Metadata.framework/Support" \
+    "/mdworker_shared"
+HELPER = "/Applications/Xcode_27.1.app" \
+    "/Contents/Some Helper"
+PS = f"""#!/bin/sh
+[ -z "$NO_PS" ] || exit 1
+echo ' %CPU ELAPSED COMM'
+echo ' 15.7   11:05 /var/T/provjobd27'
+echo '  6.4   00:21 {INDEXER}'
+echo '  3.0 1-02:03:04 {HELPER}'
+echo '  0.0   00:01 launchd'
+"""
 PLUTIL = """#!/bin/sh
 [ -z "$NO_ID" ] || exit 1
 echo com.x.sample
@@ -248,7 +263,8 @@ class Run:
                  mismatch="", event=EVENT,
                  app="true", lost="",
                  extra="", again="",
-                 spawn="", no_id=""):
+                 spawn="", no_id="",
+                 no_ps=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -283,6 +299,7 @@ class Run:
         for name, text in (
                 ("xcodebuild", XCODEBUILD),
                 ("xcrun", XCRUN),
+                ("ps", PS),
                 ("plutil", PLUTIL)):
             (tools / name).write_text(text)
             (tools / name).chmod(0o755)
@@ -296,6 +313,7 @@ class Run:
             LOST=lost,
             EXTRA=extra, AGAIN=again,
             SPAWN=spawn, NO_ID=no_id,
+            NO_PS=no_ps,
             CALLS=str(self.calls),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
@@ -320,6 +338,8 @@ class Run:
             test_jobs.text(named)
         self.failed = False
         self.ran = []
+        # Each step's log, by its name.
+        self.logs = {}
         names = [step.get("name")
                  for step in SERIAL]
         first = names.index("Test (unit)")
@@ -348,6 +368,8 @@ class Run:
                 cwd=self.work, env=env,
                 capture_output=True,
                 text=True)
+            self.logs[step["name"]] = \
+                done.stdout
             lines = self.written \
                 .read_text().split()
             outputs = dict(
@@ -841,6 +863,54 @@ class Order(unittest.TestCase):
                 "App com.x.sample"
                 " running: no",
                 self.before(job), spawn)
+
+    def test_busiest_are_logged(self):
+        """Every session, stalled or not,
+        logs the Mac's busiest processes,
+        folded and by name, so a stall's
+        have others to compare with."""
+        job = self.run_job()
+        self.assertFalse(job.failed)
+        for step, shard in (
+                ("Test (unit)", "unit"),
+                ("Test (localization)",
+                 "localization"),
+                ("Test (rest)", "rest")):
+            log = job.logs[step]
+            head = "::group::The Mac's" \
+                " busiest processes before" \
+                f" the {shard} session\n"
+            self.assertIn(head, log)
+            folded = log.split(head)[1] \
+                .split("::endgroup::")[0]
+            self.assertEqual(
+                folded.splitlines(), [
+                    " %CPU ELAPSED COMM",
+                    " 15.7      11:05"
+                    " provjobd27",
+                    "  6.4      00:21"
+                    " mdworker_shared",
+                    "  3.0 1-02:03:04"
+                    " Some Helper",
+                    "  0.0      00:01"
+                    " launchd"])
+        # The file keeps the whole paths.
+        self.assertIn(
+            "Support/mdworker_shared",
+            self.before(job))
+
+    def test_unread_processes_pass(self):
+        """Looking never fails a run."""
+        job = self.run_job(no_ps="1")
+        self.assertFalse(job.failed)
+        self.assertEqual(
+            len(job.sessions()), 3)
+        self.assertIn(
+            "::group::The Mac's busiest",
+            job.logs["Test (unit)"])
+        self.assertIn(
+            "App com.x.sample running: no",
+            self.before(job))
 
     def test_no_stall_keeps_nothing(self):
         job = self.run_job(fail=CHECK)

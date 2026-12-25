@@ -292,8 +292,15 @@ bundle() {
 # stall has tries that didn't to compare
 # with; the whole of it in
 # build/before.txt, which keep() saves
-# with a stalled try. It only reads, takes
-# 20 s at most and never fails a run.
+# with a stalled try. The Mac's busiest
+# processes also go in the log every
+# time, folded: a stall's were only ever
+# seen beside no others (in the first one
+# read, Spotlight's indexers were busy;
+# nothing said whether they always are).
+# By name, as the paths are long. It only
+# reads, takes 20 s at most and never
+# fails a run.
 # "yes" and "no" are only said when both
 # the app's ID and the whole list were
 # read; anything less is "unknown". The
@@ -305,6 +312,7 @@ bundle() {
 # ID only starts the same.
 seen() {
   local id running=unknown found="" load
+  local busy
   id=$(bundle) || id=""
   if found=$(perl -e \
     'alarm 20; exec @ARGV' \
@@ -322,6 +330,8 @@ seen() {
   load=$(uptime | sed 's/.*averages*: *//')
   echo "Before the $shard session: app" \
     "running: $running; load: $load"
+  busy=$(ps -Ao pcpu,etime,comm -r \
+    2> /dev/null | head -n 21) || true
   {
     date -u
     echo "App $id running: $running"
@@ -329,8 +339,18 @@ seen() {
     echo "The simulator's services:"
     echo "$found"
     echo "The Mac's busiest processes:"
-    ps -Ao pcpu,etime,comm -r | head -n 20
+    echo "$busy"
   } > build/before.txt 2>&1 || true
+  echo "::group::The Mac's busiest" \
+    "processes before the $shard session"
+  awk 'NR == 1 { print; next }
+    {
+      name = $0
+      sub(/^ *[^ ]+ +[^ ]+ +/, "", name)
+      sub(/.*\//, "", name)
+      printf "%5s %10s %s\n", $1, $2, name
+    }' <<< "$busy" || true
+  echo "::endgroup::"
 }
 run() {
   seen || true

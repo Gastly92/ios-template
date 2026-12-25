@@ -1262,6 +1262,45 @@ count by their steps.
     recording, then one suite, where
     push-then-label ran a suite that
     failed on the old images first.
+- **Shown on real runs (PR #80,
+  Dec 25):** each with the label on,
+  then a push.
+  - Nothing changed (`c71587a`): `iOS`
+    run 51718652952 cancelled itself in
+    `Detect changes` (`CI Gate`:
+    cancelled; PR blocked). Recording
+    51718653019 found no new image, took
+    the label off and ran that run
+    again: attempt 2 ran the suite and
+    passed. `Snapshots` was green from
+    the recording's end and the PR
+    stayed blocked until `CI Gate`
+    passed.
+  - Label off by hand (`184b767`): run
+    51723603726 cancelled itself; the
+    label's removal cancelled the
+    recording, and the `unlabeled` run
+    (51723744964) started attempt 2,
+    which tested (cut short by the next
+    push).
+  - Images changed (`2ccfae4`, one image
+    replaced by a wrong one on purpose):
+    run 51723992499 cancelled itself;
+    recording 51723992493 put the right
+    image back in `473e952`, whose run
+    51736560724 ran the suite and
+    passed. One Mac run, not two.
+  - Recording failed (the same
+    recording's first attempt, cancelled
+    waiting for a Mac): the label stayed
+    on, `Snapshots` pending, `CI Gate`
+    cancelled, PR blocked, until Re-run
+    failed jobs an hour later.
+- **Not shown:** parallel mode (the same
+  `Detect changes`; script tests only),
+  an app (apps get it with a release),
+  and a PR without the snapshot app's
+  secrets.
 - **Change:** with the label on, each push
   starts the `iOS` run and the recording at
   once. Do both in one Mac job, or skip the
@@ -1411,6 +1450,18 @@ next thing to try is below.
   by artifact id). If it lands, pass the
   upload's `artifact_id` in
   `app-pages.yml`.
+- A recording saves every image that
+  differs by a byte, so now and then one
+  that only differs by a runner's
+  rendering: in PR #80's third trial it
+  also saved an App Store poster (5,003
+  of 3.8 million pixels, each at most 3
+  levels of 255 off, in one strip). The
+  comparison's precision lets such an
+  image pass; a recording has no such
+  allowance. Harmless, but a commit to
+  look at; saving only images past the
+  precision would avoid it. Not built.
 - Periphery warns on every run that Homebrew
   disables it on 2027-08-12. Plan its removal
   or replacement before then.

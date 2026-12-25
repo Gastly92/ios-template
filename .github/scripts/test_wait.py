@@ -339,6 +339,29 @@ class Resume(unittest.TestCase):
             "The record-snapshots label"
             " is back on", labels=[ON])
 
+    def test_cancelled_before_detect(self):
+        """A run cancelled before its
+        Detect changes began, or with no
+        job listed at all: nobody saw it
+        wait, so it isn't started."""
+        why = f"The iOS run on {HEAD} (9)"
+        for unseen in (
+                {"jobs": []},
+                jobs("queued", None, None),
+                jobs("in_progress", None,
+                     "")):
+            calls = self.left(
+                why, jobs=[unseen])
+            self.assertEqual(
+                calls.count("/jobs"), 7)
+
+    def test_detect_listed_late(self):
+        """The run reads completed a
+        moment before its job does."""
+        busy = jobs("in_progress", None, "")
+        self.started(
+            jobs=[busy, busy, jobs()])
+
     def test_still_not_ended(self):
         """Says so, and how to start the
         tests by hand."""
@@ -352,6 +375,15 @@ class Resume(unittest.TestCase):
         self.assertNotIn("rerun", calls)
         self.assertIn(
             "Re-run all jobs", done.stdout)
+        # Never listed, then never ended:
+        # no proof either way.
+        done, _, calls = run(
+            "resume",
+            runs=[listed(a_run(
+                "queued", None))],
+            jobs=[{"jobs": []}])
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn("rerun", calls)
 
     def test_a_failed_call_fails(self):
         """Never reads as nothing to

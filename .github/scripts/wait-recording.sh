@@ -170,6 +170,10 @@ left() {
 # off.
 id=""
 unsure=0
+# Set only on seeing the run cancelled in
+# the step that waits: without it, no
+# run is started.
+proof=0
 for look in $(seq 96); do
   run=$(found)
   read -r id status conclusion <<< "$run"
@@ -182,6 +186,16 @@ for look in $(seq 96); do
   job=$(detect "$id")
   read -r doing ended waited <<< "$job"
   if [ "${doing:-}" != completed ]; then
+    # A run that ended with that job
+    # unlisted or unfinished (cancelled
+    # before it began) never waited:
+    # looked at a few times more, then
+    # left.
+    if [ "$status" = completed ]; then
+      [ "$unsure" -lt 6 ] \
+        || left "The iOS run on $head ($id)"
+      unsure=$((unsure + 1))
+    fi
     sleep "$pause"
     continue
   fi
@@ -205,13 +219,16 @@ for look in $(seq 96); do
     || [ "$waited" != cancelled ]; then
     left "The iOS run on $head ($id)"
   fi
+  proof=1
   [ "$status" != completed ] || break
   sleep "$pause"
 done
-if [ "${status:-}" != completed ]; then
+if [ "$proof" != 1 ] \
+  || [ "${status:-}" != completed ]; then
   echo "::error::The iOS run on $head" \
-    "($id) hasn't ended, so its tests" \
-    "weren't started: choose Re-run all" \
+    "($id) wasn't seen to end waiting," \
+    "so its tests weren't started: if" \
+    "it is cancelled, choose Re-run all" \
     "jobs on it."
   exit 1
 fi

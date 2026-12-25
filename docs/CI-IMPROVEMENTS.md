@@ -16,7 +16,7 @@ why it sits where it does; propose a
 different priority where you see it
 differently, with the reason.
 
-## Where things stand (Dec 23, 2026)
+## Where things stand (Dec 25, 2026)
 
 - **Built and released:** item 1 (v2.7.0,
   #60), item 3 (v2.9.0, #63) and item 2
@@ -72,9 +72,19 @@ differently, with the reason.
   step (#79): what the simulator held
   before each test session, logged and
   saved with a stalled try.
-- **Built, not released:** item 10: a
-  push while the label is on takes one
-  Mac, not two.
+- **Released in v2.15.0:** item 10
+  (#80): a push while the label is on
+  takes one Mac, not two. Apps get it
+  with the bump.
+- **Released in v2.15.1:** item 7's
+  trial (#81): on one Mac the
+  localization session runs before
+  `rest`.
+- **Owed:** the trial's count (item 7,
+  "Still to do"). Nothing is scheduled
+  to run it: ask an agent for it once
+  the apps have run on v2.15.1 for a
+  few days.
 - **Not built:**
   a fix for item 7's stall (its cause
   isn't known yet), the
@@ -83,12 +93,13 @@ differently, with the reason.
   3: five apps have their own, in their
   UI tests).
 - **App pins** (`ios-build.yml` on each
-  default branch), read Dec 23:
-  program-flies, hold-the-exif,
-  less-money and one-very-last-story
-  v2.11.0, novarena v2.10.1 and
-  one-hundo v2.9.0. A pin is not
-  adoption; the next point is.
+  default branch), read Dec 25, 22:20
+  UTC: hold-the-exif v2.15.0,
+  one-very-last-story v2.14.2,
+  novarena and less-money v2.14.1,
+  program-flies v2.11.0 and one-hundo
+  v2.9.0. A pin is not adoption; the
+  next point is.
 - **Adoption** (each default branch's
   `project.yml` and tests, read Dec 23;
   none of it measured here, the numbers
@@ -1182,7 +1193,8 @@ count by their steps.
   and then hangs, done by the second
   try), or its place (last, on a Mac
   loaded the longest).
-- **Trial, built, not released:** on
+- **Trial, released in v2.15.1 (#81,
+  Dec 25, 21:33 UTC):** on
   one Mac the localization session
   runs before `rest`. Nothing else
   changes: the same sessions, tests
@@ -1201,9 +1213,11 @@ count by their steps.
     with the order.
   - **How to read it:** for each
     session, first-launch stalls per
-    one-Mac job that ran it, before and
-    after an app's pin moves, in the
-    same apps. Count only first-launch
+    one-Mac job that ran it, in jobs
+    that ran the old order and jobs
+    that ran the new (read from each
+    job, below), in the same apps.
+    Count only first-launch
     stalls ("does not have a process
     ID", the launch timeout, "Failed to
     terminate" in a session's first
@@ -1228,6 +1242,48 @@ count by their steps.
     stalls clearly stay with
     `localization`; if they move or
     spread, look at the place first.
+  - **Still to do: the count.** Not
+    run yet, and nothing is scheduled
+    to run it. When: once the apps
+    have run on v2.15.1 for a few
+    days. Where: the six repos of the
+    rate above and novarena, which
+    that rate left out.
+  - **Which order a job ran** is read
+    from the job, never from a date:
+    in its steps (the jobs API lists
+    them in the order they ran), `Test
+    (localization)` before `Test
+    (rest)` is the new order, after it
+    the old. A date would mix the two:
+    #81's own runs (51829956613,
+    51832456440) ran the new order
+    before the merge, a bump PR runs
+    v2.15.1 before it merges, and an
+    older branch or a re-run still
+    runs the old order afterwards.
+    Leave out a job that ran only one
+    of the two sessions, or neither
+    (unit failed, cancelled, an app
+    with no `rest`).
+  - **Landmarks, not the split:** this
+    repo's `main` has the new order
+    from `19184f0` (Dec 25, 21:12
+    UTC), and v2.15.1 was published at
+    21:33 UTC. On Dec 25, 22:20 UTC,
+    no app's default branch had it
+    (pins from v2.9.0 to v2.15.0, in
+    Where things stand); Dependabot
+    opens the bumps on weekdays.
+  - **How:** as in "How to read it",
+    from each job's "once more"
+    warning and its log (the warning
+    names the session; the log, or the
+    `stalls` artifact for 7 days, says
+    which kind of retry). Write the
+    two rates for each session here,
+    old order and new, with the number
+    of jobs behind each, repo by repo.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,
@@ -1326,7 +1382,8 @@ count by their steps.
 
 ### 10. One Mac per push while recording
 
-- **Status:** built, not released. Of
+- **Status:** released in v2.15.0
+  (#80). Of
   the two ways below, the second: the
   suite waits for the recording.
   - A push while the label is on starts

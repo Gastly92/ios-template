@@ -18,8 +18,16 @@ HERE = pathlib.Path(__file__).parent
 SCRIPT = HERE / "save-snapshots.sh"
 SHOTS = "SampleTests/__Snapshots__"
 NEW = f"{SHOTS}/T/b.png"
+# gh: notes its calls. The PR's head is
+# TIP, if set; listing the iOS runs fails
+# with NO_RUNS.
 GH = """#!/bin/sh
 echo "$*" >> "$CALLS"
+case "$*" in
+  *"/pulls/"*) echo "$TIP" ;;
+  *"/ios-build.yml/runs"*)
+    [ -z "$NO_RUNS" ] || exit 1 ;;
+esac
 """
 TAR = "build/new-snapshots.tar"
 
@@ -80,6 +88,7 @@ class Repo:
             GITHUB_RUN_ID="5",
             GITHUB_OUTPUT=str(self.output),
             BRANCH="topic", PR="7",
+            PAUSE="0",
             GH_TOKEN="t", TESTED=self.tested)
 
     def tip(self):
@@ -292,6 +301,50 @@ class Save(unittest.TestCase):
             done.returncode, 0, done.stderr)
         self.assertIn(
             "moved past", done.stdout)
+
+    def recorded_nothing(self, **env):
+        """A recording that changed no
+        image, on the head."""
+        repo = self.repo
+        mac = repo.checkout("mac")
+        done = repo.save(
+            mac, RECORD_ALL="true",
+            TESTS="success",
+            TIP=repo.tested, **env)
+        self.assertEqual(
+            done.returncode, 0, done.stderr)
+        calls = repo.calls.read_text()
+        self.assertIn(
+            "-X DELETE repos/o/app/issues"
+            "/7/labels/record-snapshots",
+            calls)
+        return done, calls
+
+    def test_recorded_nothing_starts_tests(
+            self):
+        """No new commit follows, so the
+        tests that waited for the
+        recording start
+        (wait-recording.sh), once the
+        label is off."""
+        done, calls = self.recorded_nothing()
+        off = calls.index("-X DELETE")
+        runs = calls.index(
+            "/ios-build.yml/runs")
+        self.assertLess(off, runs)
+        self.assertIn(
+            "no tests waited", done.stdout)
+
+    def test_tests_not_started_warns(self):
+        """The recording still ends: the
+        commit can't merge without its
+        tests, and the run says how to
+        start them."""
+        done, _ = self.recorded_nothing(
+            NO_RUNS="1")
+        self.assertIn(
+            "::warning::Couldn't start",
+            done.stdout)
 
     def test_nothing_new(self):
         repo = self.repo

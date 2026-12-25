@@ -18,7 +18,11 @@ on:
 
 # A recording (record-snapshots.yml) has a
 # group of its own: it and the push's run
-# never cancel each other.
+# never cancel each other. A push while
+# its label is on waits for it: this run
+# cancels itself in Detect changes, and
+# is run again if the recording leaves no
+# new commit (wait-recording.sh).
 concurrency:
   group: ios-build-${{ github.ref }}
   cancel-in-progress: true

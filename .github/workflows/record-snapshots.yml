@@ -16,9 +16,12 @@ name: Record snapshots
 # merge mid-recording; a recording's end
 # sets it again. A push meanwhile is
 # recorded afresh (`synchronize`),
-# cancelling the older commit's recording.
-# Removing the label by hand cancels a
-# recording and releases the merge.
+# cancelling the older commit's recording,
+# and its `iOS` suite waits for the
+# recording (wait-recording.sh): one Mac,
+# not two. Removing the label by hand
+# cancels a recording, releases the merge
+# and starts a suite that waited.
 on:
   pull_request:
     types: [labeled, unlabeled, synchronize]

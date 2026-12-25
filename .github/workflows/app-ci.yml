@@ -1028,11 +1028,13 @@ jobs:
     # other UI tests, as a trial: every
     # launch stall read so far (6, in two
     # repos) was this session's first
-    # launch, when it ran last. If stalls
-    # stay with it here, its launch is
-    # the cause (the pseudo-language); if
-    # they move to the last session, it
-    # is the Mac's load by then
+    # launch, when it ran last. Evidence,
+    # not proof: stalls that stay with it
+    # here point at its own launch (the
+    # only one in the pseudo-language),
+    # stalls that move to the last
+    # session at its place. Read as each
+    # session's rate before and after
     # (docs/CI-IMPROVEMENTS.md, item 7).
     - name: Test (localization)
       if: >-

@@ -726,6 +726,26 @@ class Order(unittest.TestCase):
         self.assertTrue(run.failed)
         self.assertEqual(run.merged(), [])
 
+    def test_failed_check_runs_rest(self):
+        """The other direction, now that
+        the localization check is first:
+        when it fails, the rest session
+        still runs, and the job fails."""
+        run = self.run_job(fail=CHECK)
+        self.assertEqual(run.ran, [
+            "Test (unit)",
+            "Test (localization)",
+            "Test (rest)",
+            "Shut down the simulator"])
+        self.assertEqual(run.sessions(), [
+            UNIT,
+            [f"-only-testing:{CHECK}"],
+            REST])
+        self.assertTrue(run.failed)
+        self.assertEqual(run.merged(), [])
+        self.assertFalse(
+            run.later("Coverage gate"))
+
     def test_stalled_try_is_kept(self):
         """A shard run once more leaves
         its first try's log and results

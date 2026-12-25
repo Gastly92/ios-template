@@ -1187,17 +1187,47 @@ count by their steps.
   runs before `rest`. Nothing else
   changes: the same sessions, tests
   and time, and a failed one still
-  lets the other run. If the stalls
-  stay with `localization`, its launch
-  is the cause, and a throwaway launch
-  in the pseudo-language before the
-  session is the fix to try (10 to 15
-  s a run, less than the stalls cost
-  at this rate). If they move to
-  `rest`, it is the place. Read the
-  "once more" warnings, which name the
-  session, after a release: at this
-  rate, a few days.
+  lets the other run.
+  - **What it can show:** evidence, not
+    the cause. Stalls that stay with
+    `localization` point at its own
+    launch; stalls that move to `rest`
+    point at its place. Neither names
+    the mechanism, and the place is not
+    simply load: in #81's own run the
+    load was 521 before `unit`, 547
+    before `localization` and 442
+    before `rest`, so it need not rise
+    with the order.
+  - **How to read it:** for each
+    session, first-launch stalls per
+    one-Mac job that ran it, before and
+    after an app's pin moves, in the
+    same apps. Count only first-launch
+    stalls ("does not have a process
+    ID", the launch timeout, "Failed to
+    terminate" in a session's first
+    launch): leave out the retries for
+    a runner that didn't start or a
+    simulator that dropped out, and a
+    UI query that timed out inside a
+    test, which is no retry at all. The
+    11% above counts every "once more"
+    warning and doesn't split by
+    session, so it is not that
+    baseline: count it again this way
+    from the same weeks' logs when the
+    trial is read. Leave out parallel
+    mode, where the order doesn't
+    change.
+  - **What follows:** nothing is
+    decided by it alone. A throwaway
+    launch in the pseudo-language
+    before the session (10 to 15 s a
+    run) is worth trying only if the
+    stalls clearly stay with
+    `localization`; if they move or
+    spread, look at the place first.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

@@ -294,16 +294,30 @@ bundle() {
 # build/before.txt, which keep() saves
 # with a stalled try. It only reads, takes
 # 20 s at most and never fails a run.
+# "yes" and "no" are only said when both
+# the app's ID and the whole list were
+# read; anything less is "unknown". The
+# app runs when its own label has a
+# process ID, as a real run showed it
+# ("12088 0 UIKitApplication:<id>[beec]
+# [rb-legacy]"): not a label with no
+# process ("-"), nor another app's whose
+# ID only starts the same.
 seen() {
-  local id running=unknown found load
+  local id running=unknown found="" load
   id=$(bundle) || id=""
-  found=$(perl -e 'alarm 20; exec @ARGV' \
+  if found=$(perl -e \
+    'alarm 20; exec @ARGV' \
     xcrun simctl spawn "$device" \
     launchctl list 2> /dev/null) \
-    && running=no
-  if [ -n "$id" ] \
-    && grep -qF "$id" <<< "$found"; then
-    running=yes
+    && [ -n "$id" ]; then
+    running=no
+    if awk -v "app=UIKitApplication:${id}[" '
+      $1 ~ /^[0-9]+$/ && $1 > 0 &&
+        index($3, app) == 1 { hit = 1 }
+      END { exit !hit }' <<< "$found"; then
+      running=yes
+    fi
   fi
   load=$(uptime | sed 's/.*averages*: *//')
   echo "Before the $shard session: app" \

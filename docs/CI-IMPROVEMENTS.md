@@ -80,6 +80,10 @@ differently, with the reason.
   trial (#81): on one Mac the
   localization session runs before
   `rest`.
+- **Built, not released:** each
+  session logs the Mac's busiest
+  processes (item 7), to compare a
+  stall's with.
 - **Owed:** the trial's count (item 7,
   "Still to do"). Nothing is scheduled
   to run it: ask an agent for it once
@@ -1154,6 +1158,23 @@ count by their steps.
     at 06:33:12 UTC, its first line at
     06:36:43; then the launch got no
     process ID for 156 s.
+- **Built, not released: the Mac's
+  busiest processes, every session.** In
+  that stall they were Spotlight's
+  indexers (seven `mdworker_shared`,
+  started 20 s before) and two Mac
+  services just started, but a stalled
+  try was the only one whose processes
+  were kept, so nothing says whether
+  they always are. Each session's log
+  now has them, folded ("The Mac's
+  busiest processes before the ...
+  session": 20, by name, with CPU and
+  time running); the artifact keeps
+  the whole paths. To read with the
+  trial's count: what a stalled try has
+  that the same session's other tries
+  don't.
 - **Six stalls side by side** (this
   repo's four artifacts and
   one-very-last-story's two, Dec 22 to

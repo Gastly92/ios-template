@@ -551,7 +551,8 @@ Silence and green CI are not consent.
   artifact, with what the simulator
   held before it (each session logs
   "Before the ... session: app running:
-  ...; load: ..."), and ends the app
+  ...; load: ..." and, folded, the Mac's
+  busiest processes), and ends the app
   that try
   may have left running. One UI test taps
   first on purpose, so the stall path

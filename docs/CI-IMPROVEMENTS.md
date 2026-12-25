@@ -68,11 +68,14 @@ differently, with the reason.
   an upload (#78), made with GitHub's
   API and never failing an uploaded
   build. Not yet shown on a real upload.
-- **Built, not released:** item 7's next
-  step: what the simulator held before
-  each test session, logged and saved
-  with a stalled try.
-- **Not built:** item 10,
+- **Released in v2.14.2:** item 7's next
+  step (#79): what the simulator held
+  before each test session, logged and
+  saved with a stalled try.
+- **Built, not released:** item 10: a
+  push while the label is on takes one
+  Mac, not two.
+- **Not built:**
   a fix for item 7's stall (its cause
   isn't known yet), the
   push-once guideline
@@ -1082,7 +1085,8 @@ count by their steps.
     process) just before the
     localization session, and read it
     in the next stall.
-- **Built, not released:** before each
+- **Released in v2.14.2 (#79):** before
+  each
   try of a session, `run-tests.sh`
   (`seen`) reads the simulator's
   services and the Mac's load. The log
@@ -1095,7 +1099,10 @@ count by their steps.
   (`<shard>.before.txt`: the services
   and the Mac's 20 busiest processes).
   It only reads, takes 20 s at most and
-  can't fail a run. **Shown on real
+  can't fail a run. Since #79, "yes"
+  needs the app's own label with a
+  process ID, and "no" both the app's
+  ID and the whole list. **Shown on real
   runs (PR #79):** with the app not
   running, each session says "no" (run
   51638299504); with the app launched
@@ -1217,6 +1224,44 @@ count by their steps.
 
 ### 10. One Mac per push while recording
 
+- **Status:** built, not released. Of
+  the two ways below, the second: the
+  suite waits for the recording.
+  - A push while the label is on starts
+    a recording, as before. Its `iOS`
+    run now cancels itself in `Detect
+    changes` (`wait-recording.sh wait`),
+    before any Mac job. `CI Gate` then
+    reads cancelled, which the ruleset
+    doesn't take: the commit can't merge
+    untested, whatever `Snapshots` says.
+    The hold logic is untouched.
+  - Images changed: the recording pushes
+    them, and that commit's run tests
+    them, as before. One Mac run saved.
+  - Nothing changed, or the label taken
+    off by hand: no commit follows, so
+    the waiting run is run again
+    (`wait-recording.sh resume`, from
+    `save-snapshots.sh` and from the
+    `unlabeled` run). Only a first
+    attempt waits, so it tests then, as
+    does Re-run all jobs at any time.
+  - A recording that fails keeps the
+    label, and the commit stays
+    untested and unmergeable until a
+    push, or the label coming off.
+  - It waits only where the same event
+    starts a recording (`synchronize`
+    with the label), the suite would
+    run (code, nothing to reuse) and
+    the PR isn't a fork's.
+  - The gain needs a push with the
+    label already on. So add the label
+    first, then push a visual change:
+    recording, then one suite, where
+    push-then-label ran a suite that
+    failed on the old images first.
 - **Change:** with the label on, each push
   starts the `iOS` run and the recording at
   once. Do both in one Mac job, or skip the

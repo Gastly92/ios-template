@@ -717,7 +717,22 @@ Silence and green CI are not consent.
   nothing else failed. A recording saves
   images only onto the commit it tested;
   a push while the label is on records
-  that commit afresh. The label comes off
+  that commit afresh, and its tests wait
+  for that recording, so it takes one
+  Mac, not two: its `iOS` run cancels
+  itself in `Detect changes`
+  (`wait-recording.sh`), so its `CI Gate`
+  reads cancelled and the commit can't
+  merge untested. If the images change,
+  the commit that saves them is tested.
+  If they don't, or the label comes off
+  by hand, the waiting run starts again
+  and tests. Only a first attempt waits:
+  Re-run all jobs tests at once. So for
+  an intended visual change, add the
+  label first, then push: the tests run
+  once, on the new images. The label
+  comes off
   when a recording finishes (images
   changed or not) and stays on if it
   fails, so the merge stays held. The

@@ -216,7 +216,8 @@ def simulate(event="pull_request",
              ref="refs/pull/7/merge",
              action="synchronize",
              labels=(), label=None,
-             steps=None, **inputs):
+             steps=None, attempt=1,
+             fork=False, **inputs):
     """The jobs that run. `steps` are the
     outputs Detect changes' steps would
     write, if they run."""
@@ -230,14 +231,20 @@ def simulate(event="pull_request",
             name.replace("-", "_"),
             input_["default"])
     assert not inputs, inputs
+    head = "them/app" if fork else "me/app"
     github = {
         "event_name": event, "ref": ref,
+        "repository": "me/app",
+        "run_attempt": str(attempt),
         "event": {
             "action": action,
             "label": {"name": label},
-            "pull_request": {"labels": [
-                {"name": name}
-                for name in labels]},
+            "pull_request": {
+                "labels": [
+                    {"name": name}
+                    for name in labels],
+                "head": {"repo": {
+                    "full_name": head}}},
         },
     }
     context = {"inputs": given,
@@ -246,11 +253,15 @@ def simulate(event="pull_request",
     changes = JOBS["changes"]
     # Each step's outputs, when its `if`
     # lets it run.
+    ran = set()
     for step in changes["steps"]:
         name = step.get("id")
-        if not name or not truthy(evaluate(
+        if not truthy(evaluate(
                 step.get("if", "true"),
                 context)):
+            continue
+        ran.add(step.get("name") or name)
+        if not name:
             continue
         outputs = dict(
             (steps or {}).get(name, {}))
@@ -288,7 +299,7 @@ def simulate(event="pull_request",
     other = ("changes", "ios-update",
              "unhold")
     LAST.clear()
-    LAST.update(context)
+    LAST.update(context, ran=ran)
     return {name for name in JOBS
             if name not in other
             and runs(name)}
@@ -546,6 +557,119 @@ class Jobs(unittest.TestCase):
         self.assertEqual(
             found,
             QUICK | {"serial"})
+
+
+WAIT = "Wait for the recording"
+START = "Start the waiting tests"
+
+
+class Waiting(unittest.TestCase):
+    """A push while the label is on: the
+    suite waits for the recording
+    (wait-recording.sh), one Mac, not
+    two."""
+
+    def ran(self, **given):
+        simulate(**given)
+        return LAST["ran"]
+
+    def test_push_with_the_label_waits(self):
+        for parallel in (False, True):
+            self.assertIn(WAIT, self.ran(
+                labels=[LABEL], steps=CODE,
+                parallel=parallel))
+
+    def test_it_is_the_recorded_event(self):
+        """Waits exactly when the same
+        event starts a recording."""
+        for event in (
+                dict(labels=[LABEL]),
+                dict(labels=["lgtm:dot"]),
+                dict(),
+                dict(action="opened",
+                     labels=[LABEL]),
+                dict(action="reopened",
+                     labels=[LABEL])):
+            waits = WAIT in self.ran(
+                steps=CODE, **event)
+            records = bool(simulate(
+                steps=CODE, **RECORD,
+                **event))
+            self.assertEqual(
+                waits, records, event)
+
+    def test_nothing_to_wait_with(self):
+        """No Mac would run anyway: docs
+        only, or a run to reuse."""
+        for steps in (DOCS, REUSE):
+            self.assertNotIn(WAIT, self.ran(
+                labels=[LABEL], steps=steps))
+
+    def test_a_rerun_tests(self):
+        """Only a first attempt waits:
+        the recording's end, or Re-run all
+        jobs, runs the suite."""
+        given = dict(labels=[LABEL],
+                     steps=CODE, attempt=2)
+        self.assertNotIn(
+            WAIT, self.ran(**given))
+        self.assertEqual(
+            simulate(**given),
+            QUICK | {"serial"})
+
+    def test_others_never_wait(self):
+        for given in (
+                dict(fork=True),
+                dict(event="workflow_dispatch",
+                     ref="refs/heads/topic"),
+                dict(**MAIN),
+                dict(**RECORD)):
+            self.assertNotIn(WAIT, self.ran(
+                labels=[LABEL], steps=CODE,
+                **given), given)
+
+    def test_waits_before_any_mac(self):
+        """In Detect changes, which every
+        other job needs, and it may cancel
+        the run."""
+        changes = JOBS["changes"]
+        names = [step.get("name") for step
+                 in changes["steps"]]
+        self.assertIn(WAIT, names)
+        self.assertEqual(
+            changes["permissions"]["actions"],
+            "write")
+        step = changes["steps"][
+            names.index(WAIT)]
+        self.assertIn(
+            "wait-recording.sh wait",
+            step["run"])
+
+    def test_label_off_by_hand_starts(self):
+        """No recording ends then, so
+        its run starts the tests."""
+        off = dict(action="unlabeled",
+                   steps=CODE, **RECORD)
+        self.assertIn(START, self.ran(
+            label=LABEL, **off))
+        other = dict(label="lgtm:dot")
+        for given in (
+                dict(**other, **off),
+                dict(action="labeled",
+                     label=LABEL,
+                     steps=CODE, **RECORD),
+                dict(action="unlabeled",
+                     label=LABEL,
+                     steps=CODE)):
+            self.assertNotIn(
+                START, self.ran(**given))
+        names = [step.get("name") for step
+                 in JOBS["changes"]["steps"]]
+        step = JOBS["changes"]["steps"][
+            names.index(START)]
+        self.assertIn(
+            "wait-recording.sh resume",
+            step["run"])
 
 
 class Checks(unittest.TestCase):

@@ -66,6 +66,21 @@ unlabel() {
     exit 1
   fi
 }
+# A recording that changed no image leaves
+# no new commit, so the tests of this one,
+# if they waited for it
+# (wait-recording.sh), start now. Failing
+# to start them fails nothing: the commit
+# can't merge without them, and its run
+# says how to start them.
+resume() {
+  "$here/wait-recording.sh" resume \
+    && return
+  echo "::warning::Couldn't start the" \
+    "tests that waited for this" \
+    "recording: open the PR's iOS run" \
+    "and choose Re-run all jobs."
+}
 # After a push with CI's own token, which
 # starts no run: starts CI on the commit,
 # then sets its Snapshots status (CI first,
@@ -157,6 +172,7 @@ if [ ! -s "$list" ]; then
     unlabel
     head=$(tip)
     [ "$head" = "$TESTED" ] || relabel
+    resume
   fi
   exit 0
 fi

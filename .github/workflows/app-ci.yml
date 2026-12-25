@@ -92,8 +92,11 @@ jobs:
       'record-snapshots'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # actions: write to cancel this run, or
+    # run a waiting one again (the steps
+    # with wait-recording.sh).
     permissions:
-      actions: read
+      actions: write
       contents: read
       pull-requests: read
     outputs:
@@ -258,6 +261,62 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
         overwrite: true
+
+    # A push while the record-snapshots
+    # label is on is being recorded
+    # (record-snapshots.yml, on the same
+    # event and labels), every image drawn
+    # again: its suite would mostly test
+    # images about to change, on a second
+    # Mac. So this run cancels itself
+    # here, and CI Gate reads cancelled:
+    # the commit can't merge untested. If
+    # the images change, their commit is
+    # tested; if not, the recording's end
+    # runs this run again (below, and
+    # save-snapshots.sh), and only a first
+    # attempt waits, so Re-run all jobs
+    # tests at once. Only where the suite
+    # would run (code, nothing to reuse),
+    # and not for a fork, which CI can't
+    # record.
+    - name: Wait for the recording
+      id: wait
+      if: >-
+        github.event_name == 'pull_request'
+        && !inputs.record
+        && github.event.action
+        == 'synchronize'
+        && contains(
+        github.event.pull_request.labels.*.name,
+        'record-snapshots')
+        && github.run_attempt == '1'
+        && steps.filter.outputs.code
+        == 'true'
+        && steps.reuse.outputs.run == '' &&
+        github.event.pull_request.head.repo.full_name
+        == github.repository
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: >-
+        .ci/.github/scripts/wait-recording.sh
+        wait
+
+    # The label came off by hand: no
+    # recording ends for this commit, so
+    # its waiting tests start here.
+    - name: Start the waiting tests
+      if: >-
+        inputs.hold
+        && github.event.action == 'unlabeled'
+        && github.event.label.name
+        == 'record-snapshots'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+      run: >-
+        .ci/.github/scripts/wait-recording.sh
+        resume
 
     # The merged PR's last commit has these
     # files, and its run passed the suite,

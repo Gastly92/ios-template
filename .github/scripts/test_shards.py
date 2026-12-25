@@ -427,13 +427,15 @@ class Order(unittest.TestCase):
     def test_all_pass(self):
         run = self.run_job()
         self.assertEqual(run.ran, [
-            "Test (unit)", "Test (rest)",
+            "Test (unit)",
             "Test (localization)",
+            "Test (rest)",
             "Shut down the simulator",
             "Merge the shards' results"])
         self.assertEqual(run.sessions(), [
-            UNIT, REST,
-            [f"-only-testing:{CHECK}"]])
+            UNIT,
+            [f"-only-testing:{CHECK}"],
+            REST])
         self.assertEqual(run.merged(), [
             "build/unit.xcresult",
             "build/rest.xcresult",
@@ -450,13 +452,15 @@ class Order(unittest.TestCase):
         their own, none skipped."""
         run = self.run_job(ui_tests="A B")
         self.assertEqual(run.ran, [
-            "Test (unit)", "Test (rest)",
+            "Test (unit)",
             "Test (localization)",
+            "Test (rest)",
             "Shut down the simulator",
             "Merge the shards' results"])
         self.assertEqual(run.sessions(), [
-            UNIT, REST,
-            [f"-only-testing:{CHECK}"]])
+            UNIT,
+            [f"-only-testing:{CHECK}"],
+            REST])
         self.assertEqual(run.merged(), [
             "build/unit.xcresult",
             "build/rest.xcresult",
@@ -470,13 +474,15 @@ class Order(unittest.TestCase):
         run = self.run_job(
             ui_tests="FlowTests", classes=())
         self.assertEqual(run.ran, [
-            "Test (unit)", "Test (rest)",
+            "Test (unit)",
             "Test (localization)",
+            "Test (rest)",
             "Shut down the simulator",
             "Merge the shards' results"])
         self.assertEqual(run.sessions(), [
-            UNIT, REST,
-            [f"-only-testing:{CHECK}"]])
+            UNIT,
+            [f"-only-testing:{CHECK}"],
+            REST])
 
     def test_no_rest_tests(self):
         """An app whose only UI test class
@@ -570,8 +576,9 @@ class Order(unittest.TestCase):
         for the job that pushes them."""
         run = self.run_job(new="b.png c.png")
         self.assertEqual(run.ran, [
-            "Test (unit)", "Test (rest)",
+            "Test (unit)",
             "Test (localization)",
+            "Test (rest)",
             "Shut down the simulator",
             "Merge the shards' results"])
         self.assertFalse(run.failed)
@@ -712,11 +719,32 @@ class Order(unittest.TestCase):
             fail="SampleUITests",
             ui_tests="A")
         self.assertEqual(run.ran, [
-            "Test (unit)", "Test (rest)",
+            "Test (unit)",
             "Test (localization)",
+            "Test (rest)",
             "Shut down the simulator"])
         self.assertTrue(run.failed)
         self.assertEqual(run.merged(), [])
+
+    def test_failed_check_runs_rest(self):
+        """The other direction, now that
+        the localization check is first:
+        when it fails, the rest session
+        still runs, and the job fails."""
+        run = self.run_job(fail=CHECK)
+        self.assertEqual(run.ran, [
+            "Test (unit)",
+            "Test (localization)",
+            "Test (rest)",
+            "Shut down the simulator"])
+        self.assertEqual(run.sessions(), [
+            UNIT,
+            [f"-only-testing:{CHECK}"],
+            REST])
+        self.assertTrue(run.failed)
+        self.assertEqual(run.merged(), [])
+        self.assertFalse(
+            run.later("Coverage gate"))
 
     def test_stalled_try_is_kept(self):
         """A shard run once more leaves
@@ -859,11 +887,15 @@ class Steps(unittest.TestCase):
         steps = self.sessions(SERIAL)[1:]
         self.assertEqual(
             [step["name"] for step in steps],
-            ["Test (rest)",
-             "Test (localization)"])
+            ["Test (localization)",
+             "Test (rest)"])
         self.assertIn(
             "steps.tests.outputs.rest",
-            steps[0]["if"])
+            steps[1]["if"])
+        # A failed localization check
+        # still lets the rest run.
+        self.assertIn(
+            "!cancelled()", steps[1]["if"])
         for step in steps:
             name = step["name"]
             with self.subTest(name):

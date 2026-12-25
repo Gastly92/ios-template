@@ -1024,16 +1024,41 @@ jobs:
         mv build/test.xcresult \
           build/unit.xcresult
 
+    # The localization check before the
+    # other UI tests, as a trial: every
+    # launch stall read so far (6, in two
+    # repos) was this session's first
+    # launch, when it ran last. Evidence,
+    # not proof: stalls that stay with it
+    # here point at its own launch (the
+    # only one in the pseudo-language),
+    # stalls that move to the last
+    # session at its place. Read as each
+    # session's rate before and after
+    # (docs/CI-IMPROVEMENTS.md, item 7).
+    - name: Test (localization)
+      if: >-
+        steps.tests.outputs.ui == 'true'
+      timeout-minutes: 25
+      run: |
+        .ci/.github/scripts/run-tests.sh \
+          test localization
+        mv build/test.xcresult \
+          build/localization.xcresult
+
     # Every UI test but the localization
     # check, `ui-tests`' classes included.
     # Not when run-tests.sh found no class
     # for it (an app whose only UI test
     # class is LocalizationTests): the
     # unit session writes `rest` with
-    # `ui`, false only for none.
+    # `ui`, false only for none. As in
+    # the matrix, a failed UI shard fails
+    # the job but its siblings run.
     - name: Test (rest)
       if: >-
-        steps.tests.outputs.ui == 'true'
+        !cancelled()
+        && steps.tests.outputs.ui == 'true'
         && steps.tests.outputs.rest
         != 'false'
       timeout-minutes: 25
@@ -1042,19 +1067,6 @@ jobs:
           test rest
         mv build/test.xcresult \
           build/rest.xcresult
-
-    # As in the matrix, a failed UI shard
-    # fails the job but its siblings run.
-    - name: Test (localization)
-      if: >-
-        !cancelled()
-        && steps.tests.outputs.ui == 'true'
-      timeout-minutes: 25
-      run: |
-        .ci/.github/scripts/run-tests.sh \
-          test localization
-        mv build/test.xcresult \
-          build/localization.xcresult
 
     # The booted simulator keeps the
     # runner busy: the gates below (no

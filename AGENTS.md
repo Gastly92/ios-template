@@ -253,7 +253,8 @@ Silence and green CI are not consent.
   On one Mac, `main` is two sessions:
   `unit` (the unit test target: unit,
   snapshot and App Store tests) first,
-  then `rest` (every UI test but the
+  and after the localization check
+  `rest` (every UI test but the
   localization check, `ui-tests`'
   classes included, as a session of
   their own cost a runner start and a

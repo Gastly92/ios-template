@@ -1126,6 +1126,78 @@ count by their steps.
   - No stall artifact since Dec 24
     02:09 UTC, across the Mac runs of
     #76 and #77.
+- **Read with the logging (Dec 25):**
+  the first stall since v2.14.2, run
+  51738662379 (`32c140b`, #80).
+  - The app was not running before the
+    try that stalled ("app running: no",
+    and no entry of it among the
+    simulator's services). The leading
+    suspect, the last session's app
+    still running, is ruled out for
+    this stall.
+  - The load was the usual (350 before
+    the stalled try, 300 before the
+    second, which passed in 78 s).
+  - xcodebuild itself was slow: started
+    at 06:33:12 UTC, its first line at
+    06:36:43; then the launch got no
+    process ID for 156 s.
+- **Six stalls side by side** (this
+  repo's four artifacts and
+  one-very-last-story's two, Dec 22 to
+  25): every one is the `localization`
+  session, in its first launch (five
+  "does not have a process ID" after
+  141 to 196 s, one launch that took
+  188 s and then "Failed to
+  terminate"); every second try
+  passed. None in `unit` or `rest`,
+  though `rest` also begins with a
+  launch and makes many more. Two were
+  at the same time in two repos (Dec
+  25, 06:31 and 06:33 UTC).
+- **The rate (Dec 18 to 25,** jobs with
+  the "once more" warning, which also
+  counts the rarer runner and simulator
+  retries): 53 of 485 Mac test jobs,
+  11%.
+
+  | Repo | Jobs | Stalled |
+  | --- | --- | --- |
+  | ios-template | 51 | 7 |
+  | one-very-last-story | 88 | 15 |
+  | program-flies | 59 | 14 |
+  | hold-the-exif | 62 | 6 |
+  | less-money | 217 | 10 |
+  | one-hundo | 8 | 1 |
+
+  At 2.5 to 4 minutes each, two to
+  three hours of Mac time a week.
+  novarena was not counted.
+- **Two suspects now:** the session's
+  launch itself (the only one in the
+  pseudo-language: its first launch may
+  make the simulator do work that now
+  and then hangs, done by the second
+  try), or its place (last, on a Mac
+  loaded the longest).
+- **Trial, built, not released:** on
+  one Mac the localization session
+  runs before `rest`. Nothing else
+  changes: the same sessions, tests
+  and time, and a failed one still
+  lets the other run. If the stalls
+  stay with `localization`, its launch
+  is the cause, and a throwaway launch
+  in the pseudo-language before the
+  session is the fix to try (10 to 15
+  s a run, less than the stalls cost
+  at this rate). If they move to
+  `rest`, it is the place. Read the
+  "once more" warnings, which name the
+  session, after a release: at this
+  rate, a few days.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

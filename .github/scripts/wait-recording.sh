@@ -16,6 +16,11 @@
 # whatever the Snapshots status says. A
 # recording that changes images pushes
 # them, and that commit's run tests them.
+# Only if the label is still on and the
+# commit still the PR's head, read now:
+# the event that started the run may be
+# minutes old. Needs PR and COMMIT (the
+# run's commit).
 #
 #   wait-recording.sh resume
 # When the label comes off and no new
@@ -23,9 +28,19 @@
 # nothing, or the label removed by hand):
 # runs the waiting run again, which then
 # tests (only a first attempt waits).
-# Nothing waited: does nothing.
-# Needs GH_TOKEN (actions: write); resume
-# also PR.
+# Nothing waited: does nothing. Needs PR.
+#
+# The two can't miss each other. `wait`
+# reads the label after its run began;
+# `resume` runs once the label is off. So
+# a `wait` that cancels read the label
+# before it came off, and its run is
+# there for `resume`, which follows it to
+# the end of its Detect changes before
+# deciding. A run that isn't there yet,
+# or hasn't got that far, reads the label
+# later: off, so it doesn't wait.
+# Both need GH_TOKEN (actions: write).
 set -euo pipefail
 
 repo=$GITHUB_REPOSITORY
@@ -33,16 +48,52 @@ runs="repos/$repo/actions/runs"
 web="$GITHUB_SERVER_URL/$repo"
 web+="/actions/runs"
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
+label=record-snapshots
 # The step that waits, as resume finds it.
 step="Wait for the recording"
 # Seconds between looks (tests: none).
 pause=${PAUSE:-5}
+# Whether the PR has the label now.
+# Called in an `if`, where set -e is off:
+# a failed read returns 2 itself, never
+# "no label".
+labelled() {
+  local names
+  names=$(gh api \
+    "repos/$repo/issues/$PR/labels" \
+    --jq '.[].name') || return 2
+  grep -qx "$label" <<< "$names"
+}
+# The PR's head commit now.
+tip() {
+  gh api "repos/$repo/pulls/$PR" \
+    --jq .head.sha
+}
 
 if [ "${1:-}" = wait ]; then
+  # Anything but "on, and still the
+  # head" tests now: the safe side, as a
+  # run that doesn't wait needs nobody
+  # to start it again.
+  on=0
+  labelled || on=$?
+  if [ "$on" != 0 ]; then
+    echo "::notice::The $label label is" \
+      "off now (or couldn't be read):" \
+      "the tests run."
+    exit 0
+  fi
+  head=$(tip) || head=""
+  if [ "$head" != "$COMMIT" ]; then
+    echo "::notice::$COMMIT isn't the PR's" \
+      "head now (or it couldn't be" \
+      "read): the tests run."
+    exit 0
+  fi
   {
     echo "### Tests wait for the recording"
     echo
-    echo "The \`record-snapshots\` label" \
+    echo "The \`$label\` label" \
       "is on: this push is being recorded." \
       "This run cancels itself: if the" \
       "images change, the commit that" \
@@ -73,59 +124,118 @@ fi
 
 # A failed call fails the script (each
 # read is assigned on its own line).
-head=$(gh api "repos/$repo/pulls/$PR" \
-  --jq .head.sha)
-# The head's newest `iOS` run on the PR:
+head=$(tip)
+# This PR's newest `iOS` run on its head:
 # the caller's file, by its name in every
 # app (save-snapshots.sh starts it by that
-# name too).
+# name too). By the PR's number, as
+# another PR can have the same commit.
 list="repos/$repo/actions/workflows"
 list+="/ios-build.yml/runs"
 found() {
   gh api -X GET "$list" \
     -f head_sha="$head" \
     -f event=pull_request \
-    -f per_page=1 --jq '.workflow_runs[0]
-    | select(.)
+    -f per_page=100 --jq "
+    [.workflow_runs[] | select(any(
+      .pull_requests[]?; .number == $PR))]
+    | .[0] | select(.)
     | [.id, .status, .conclusion]
-    | map(tostring) | join(" ")'
+    | map(tostring) | join(\" \")"
 }
-# A run still ending (the label came off
-# just after the push) is looked at again.
-for _ in $(seq 24); do
+# Its Detect changes: the job's status and
+# conclusion, and how the step that waits
+# ended (`none`: not there, or not yet).
+detect() {
+  gh api -X GET "$runs/$1/jobs" \
+    -f per_page=100 --jq "
+    [.jobs[] | select(.name
+      | endswith(\"Detect changes\"))]
+    | .[0] | select(.)
+    | [.status, .conclusion,
+      ([.steps[]?
+        | select(.name == \"$step\")
+        | .conclusion][0] // \"none\")]
+    | map(tostring) | join(\" \")"
+}
+left() {
+  echo "$1: no tests waited."
+  exit 0
+}
+# Follows the run until its Detect changes
+# has ended and, if it waited, the run
+# has too: 8 minutes at most (the job has
+# 10). A run that isn't listed within a
+# minute started after the label came
+# off.
+id=""
+unsure=0
+for look in $(seq 96); do
   run=$(found)
   read -r id status conclusion <<< "$run"
-  [ "${status:-}" != completed ] || break
-  [ -n "${id:-}" ] || break
+  if [ -z "${id:-}" ]; then
+    [ "$look" -lt 12 ] \
+      || left "No iOS run of #$PR on $head"
+    sleep "$pause"
+    continue
+  fi
+  job=$(detect "$id")
+  read -r doing ended waited <<< "$job"
+  if [ "${doing:-}" != completed ]; then
+    sleep "$pause"
+    continue
+  fi
+  # A cancelled job whose step shows no
+  # end yet: looked at a few times more,
+  # in case the step's end is listed
+  # after the job's.
+  if [ "$ended" = cancelled ] \
+    && [ "$unsure" -lt 6 ] \
+    && { [ "$waited" = none ] \
+      || [ "$waited" = null ]; }; then
+    unsure=$((unsure + 1))
+    sleep "$pause"
+    continue
+  fi
+  # Cancelled in the step that waits: by
+  # itself. Any other end didn't wait (a
+  # run that tests, one a person
+  # cancelled before the step).
+  if [ "$ended" != cancelled ] \
+    || [ "$waited" != cancelled ]; then
+    left "The iOS run on $head ($id)"
+  fi
+  [ "$status" != completed ] || break
   sleep "$pause"
 done
-if [ -z "${id:-}" ]; then
-  echo "No iOS run on $head: no tests" \
-    "waited."
-  exit 0
+if [ "${status:-}" != completed ]; then
+  echo "::error::The iOS run on $head" \
+    "($id) hasn't ended, so its tests" \
+    "weren't started: choose Re-run all" \
+    "jobs on it."
+  exit 1
 fi
-if [ "$status" != completed ] \
-  || [ "$conclusion" != cancelled ]; then
-  echo "The iOS run on $head ($id) is" \
-    "$status ($conclusion): no tests" \
-    "waited."
-  exit 0
+[ "$conclusion" = cancelled ] \
+  || left "The iOS run on $head ($id)"
+# Not for a commit that is no longer the
+# head (its push has a run of its own),
+# nor with the label back on: that
+# recording's end starts the tests.
+now=$(tip)
+if [ "$now" != "$head" ]; then
+  left "#$PR moved past $head"
 fi
-# Cancelled by itself, not by a person or
-# a newer push: its Detect changes got to
-# the step that waits.
-waited=$(gh api -X GET "$runs/$id/jobs" \
-  -f per_page=100 --jq "[.jobs[]
-  | select(.name
-    | endswith(\"Detect changes\"))
-  | .steps[]? | select(.name == \"$step\")
-  | .conclusion] | join(\" \")")
-if [ -z "$waited" ] \
-  || [ "$waited" = skipped ]; then
-  echo "The iOS run on $head ($id) was" \
-    "cancelled, but not to wait for a" \
-    "recording: left as it is."
-  exit 0
+on=0
+labelled || on=$?
+if [ "$on" = 2 ]; then
+  echo "::error::Couldn't read #$PR's" \
+    "labels, so the tests of $head" \
+    "weren't started: choose Re-run all" \
+    "jobs on its iOS run."
+  exit 1
+fi
+if [ "$on" = 0 ]; then
+  left "The $label label is back on"
 fi
 gh api -X POST "$runs/$id/rerun" \
   > /dev/null

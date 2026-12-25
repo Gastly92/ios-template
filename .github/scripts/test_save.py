@@ -88,6 +88,7 @@ class Repo:
             GITHUB_RUN_ID="5",
             GITHUB_OUTPUT=str(self.output),
             BRANCH="topic", PR="7",
+            PAUSE="0",
             GH_TOKEN="t", TESTED=self.tested)
 
     def tip(self):

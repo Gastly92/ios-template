@@ -1256,6 +1256,20 @@ count by their steps.
     with the label), the suite would
     run (code, nothing to reuse) and
     the PR isn't a fork's.
+  - The two sides can't miss each other
+    (review of #80). Before it cancels,
+    `wait` reads the label and the PR's
+    head again, as its event may be
+    minutes old: off, or moved, and the
+    tests run. `resume` runs once the
+    label is off, and follows this PR's
+    run (by PR number: two PRs can share
+    a commit) to the end of its `Detect
+    changes` before deciding, so a run
+    still cancelling is started again
+    and one that didn't wait is left.
+    Before starting it, the head and the
+    label are read once more.
   - The gain needs a push with the
     label already on. So add the label
     first, then push a visual change:

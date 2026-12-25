@@ -279,7 +279,9 @@ jobs:
     # tests at once. Only where the suite
     # would run (code, nothing to reuse),
     # and not for a fork, which CI can't
-    # record.
+    # record. The script reads the label
+    # and the head again first: this
+    # event may be minutes old.
     - name: Wait for the recording
       id: wait
       if: >-
@@ -298,6 +300,10 @@ jobs:
         == github.repository
       env:
         GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.number }}
+        COMMIT: >-
+          ${{ github.event.pull_request
+          .head.sha }}
       run: >-
         .ci/.github/scripts/wait-recording.sh
         wait

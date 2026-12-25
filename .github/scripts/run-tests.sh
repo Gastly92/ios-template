@@ -297,22 +297,6 @@ bundle() {
 seen() {
   local id running=unknown found load
   id=$(bundle) || id=""
-  # PROBE (temporary, removed before
-  # review): with the app running, does
-  # the check below say so on a real Mac?
-  if [ "$(uname)" = Darwin ] \
-    && [ "$shard" = localization ] \
-    && [ -n "$id" ]; then
-    xcrun simctl launch "$device" "$id" \
-      || true
-    sleep 5
-    echo "Probe: launched $id; ps:" \
-      "$(pgrep -fl "$app.app/$app" \
-        | head -n 3)"
-    echo "Probe: services: $(xcrun simctl \
-      spawn "$device" launchctl list \
-      | grep -F "$id" | head -n 5)"
-  fi
   found=$(perl -e 'alarm 20; exec @ARGV' \
     xcrun simctl spawn "$device" \
     launchctl list 2> /dev/null) \

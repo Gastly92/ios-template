@@ -1095,7 +1095,23 @@ count by their steps.
   (`<shard>.before.txt`: the services
   and the Mac's 20 busiest processes).
   It only reads, takes 20 s at most and
-  can't fail a run. **To read at the
+  can't fail a run. **Shown on real
+  runs (PR #79):** with the app not
+  running, each session says "no" (run
+  51638299504); with the app launched
+  on purpose before the localization
+  session (a probe commit, since
+  reverted), it says "yes" (run
+  51653464702: `UIKitApplication:` and
+  the bundle ID among the services).
+  Right after the boot, the simulator
+  once took over 20 s to answer:
+  "unknown", not "no". **One trial of
+  the suspect:** in that probe run the
+  app was running when the localization
+  session began, and the launch didn't
+  stall (one run: no proof either way).
+  **To read at the
   next stall:** was the app running
   before the try that stalled, and was
   the load higher than before tries

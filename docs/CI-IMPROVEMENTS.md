@@ -93,12 +93,13 @@ differently, with the reason.
   3: five apps have their own, in their
   UI tests).
 - **App pins** (`ios-build.yml` on each
-  default branch), read Dec 25:
+  default branch), read Dec 25, 22:20
+  UTC: hold-the-exif v2.15.0,
+  one-very-last-story v2.14.2,
   novarena and less-money v2.14.1,
-  one-very-last-story v2.12.0,
-  program-flies and hold-the-exif
-  v2.11.0 and one-hundo v2.9.0. A pin
-  is not adoption; the next point is.
+  program-flies v2.11.0 and one-hundo
+  v2.9.0. A pin is not adoption; the
+  next point is.
 - **Adoption** (each default branch's
   `project.yml` and tests, read Dec 23;
   none of it measured here, the numbers
@@ -1212,9 +1213,11 @@ count by their steps.
     with the order.
   - **How to read it:** for each
     session, first-launch stalls per
-    one-Mac job that ran it, before and
-    after an app's pin moves, in the
-    same apps. Count only first-launch
+    one-Mac job that ran it, in jobs
+    that ran the old order and jobs
+    that ran the new (read from each
+    job, below), in the same apps.
+    Count only first-launch
     stalls ("does not have a process
     ID", the launch timeout, "Failed to
     terminate" in a session's first
@@ -1243,27 +1246,44 @@ count by their steps.
     run yet, and nothing is scheduled
     to run it. When: once the apps
     have run on v2.15.1 for a few
-    days. This repo ran the new order
-    from the merge (`19184f0`, Dec 25,
-    21:12 UTC); each app from the
-    commit that moves its pin to
-    v2.15.1 or later, so "before" and
-    "after" are per app, not one date.
-    On Dec 25 no app had it (pins from
-    v2.9.0 to v2.14.1, in Where things
-    stand), and Dependabot opens the
-    bumps on weekdays. Where: the six
-    repos of the rate above and
-    novarena, which that rate left
-    out. How: as in "How to read it",
+    days. Where: the six repos of the
+    rate above and novarena, which
+    that rate left out.
+  - **Which order a job ran** is read
+    from the job, never from a date:
+    in its steps (the jobs API lists
+    them in the order they ran), `Test
+    (localization)` before `Test
+    (rest)` is the new order, after it
+    the old. A date would mix the two:
+    #81's own runs (51829956613,
+    51832456440) ran the new order
+    before the merge, a bump PR runs
+    v2.15.1 before it merges, and an
+    older branch or a re-run still
+    runs the old order afterwards.
+    Leave out a job that ran only one
+    of the two sessions, or neither
+    (unit failed, cancelled, an app
+    with no `rest`).
+  - **Landmarks, not the split:** this
+    repo's `main` has the new order
+    from `19184f0` (Dec 25, 21:12
+    UTC), and v2.15.1 was published at
+    21:33 UTC. On Dec 25, 22:20 UTC,
+    no app's default branch had it
+    (pins from v2.9.0 to v2.15.0, in
+    Where things stand); Dependabot
+    opens the bumps on weekdays.
+  - **How:** as in "How to read it",
     from each job's "once more"
     warning and its log (the warning
     names the session; the log, or the
     `stalls` artifact for 7 days, says
     which kind of retry). Write the
     two rates for each session here,
-    with the number of jobs behind
-    each.
+    old order and new, with the number
+    of jobs behind each, repo by repo.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

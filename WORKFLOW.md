@@ -88,7 +88,37 @@ and does every merge.
   re-review. Post only once the change
   is ready, not after a partial push.
   Never represent skipped or failed
-  checks as passed. In a repository with
+  checks as passed. When the head
+  legitimately reuses an earlier run's
+  result under the repo's CI (a docs
+  push after a tested head, images CI
+  saved), say so in the same comment:
+  the current SHA, the gates that passed
+  on it, each job skipped or reused,
+  and a link to the source run whose
+  own jobs tested and passed, with its
+  SHA:
+
+  ```
+  **Claude:** abc1234 is ready for
+  re-review. CI Gate and Snapshots pass.
+  Build & Test skipped: reused from
+  <run link> on def5678, where it passed.
+  ```
+
+  Read the reuse from the runs
+  themselves (the summary, and the
+  source run's jobs), not from a green
+  check or the source run's overall
+  result: one whose suite passed can
+  end cancelled by the push of images
+  it generated, and still be the proof
+  its CI policy accepts. Name those
+  images' commit then. Reuse reported
+  this way
+  is complete evidence; don't force a
+  Mac run only to avoid explaining it.
+  In a repository with
   the maintainer's Dot queue enabled, this
   is the initial review assignment or
   follow-up handoff to Dot. The queue
@@ -150,6 +180,9 @@ and does every merge.
   build. Don't force a full run just to
   test documentation, nor assume that
   a docs-only push always skips macOS.
+  When a run does reuse an earlier one,
+  report it as the readiness rule above
+  says; it needs no second Mac run.
 - Keep template implementation details
   in ios-template, not in agent-city.
   Update the relevant template docs

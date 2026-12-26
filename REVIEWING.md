@@ -109,6 +109,34 @@ review, answer and sign off, but never merge.
   report the actual status. Do not review
   stale or unannounced new heads, each
   partial push, or your own comments.
+  When the head's checks reuse an
+  earlier run, verify the reuse
+  yourself, not from the author's
+  comment. The source run is the same
+  PR's. The jobs the reuse stands in
+  for ran in it and passed: read those
+  jobs, not the run's overall result,
+  as a source run can rightly end
+  cancelled (by the push of images it
+  generated, say). The current head's
+  own run reports that reuse. And the
+  two heads match under the repo's CI
+  policy at the version it pins: the
+  evidence that CI compares is the
+  same, with any generated inputs it
+  recorded (images CI committed) the
+  very ones in the head. Read what was
+  committed and the run that made it.
+  A difference the policy doesn't cover
+  means the suite must run. Sound reuse
+  is a legitimate skip, not a finding:
+  don't ask for a redundant Mac run.
+  Report the reviewed SHA, the gates,
+  the reused jobs and the source run.
+  What counts as matching evidence
+  belongs to the CI's own docs at that
+  pin (for ios-template apps, its
+  `docs/CI-REUSE.md`), not to this file.
   Use the same independent review process;
   a readiness signal is not approval.
 - **Close the review loop.** Post findings

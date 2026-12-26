@@ -1387,13 +1387,22 @@ count by their steps.
       looks like.
     - Load before a session: 278 to
       645.
-    - Three in-test recoveries, none
-      counted: a long-press read as a
-      tap (one-very-last-story,
-      one-hundo), a lost field tap
-      (one-hundo) and a black poster
-      drawn again (less-money, which
-      still draws with its own copy).
+    - Five in-test recovery lines, of
+      three kinds, none a launch
+      stall and none counted. Three
+      "Long-press read as a tap": this
+      repo's #83 (23:14 UTC; here one
+      test taps first on purpose, so
+      every run has it),
+      one-very-last-story (00:44) and
+      one-hundo (02:24; whether those
+      two apps keep such a test was
+      not checked). One "Tap on a
+      field lost": one-hundo (02:24).
+      One "Poster came out black":
+      less-money (02:21), which still
+      draws with its own copy. The
+      other three jobs had none.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

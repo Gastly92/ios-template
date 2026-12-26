@@ -7,6 +7,8 @@
 These preferences apply to every agent.
 Follow REVIEWING.md and WORKFLOW.md for
 the corresponding PR responsibilities.
+Follow CONTINUITY.md for recording
+questions and handoffs.
 
 ## Time
 
@@ -31,7 +33,9 @@ the corresponding PR responsibilities.
 - Include a PR link, current or reviewed
   SHA, required-check status, and anything
   still unverified that matters. Say what
-  action is needed, if any.
+  action is needed, if any. For a
+  decision include its recorded location,
+  not just the question in chat.
 - Avoid routine progress, intermediate
   pushes, hourly allocation retry updates
   and duplicate alerts for the same event.
@@ -46,6 +50,8 @@ the corresponding PR responsibilities.
 
 The maintainer prefers patient hourly
 retries for macOS runner shortages rather
-than manual intervention. WORKFLOW.md
-defines eligibility, ownership, timing and
-stop conditions. Reviewers do not rerun CI.
+than manual intervention, including an
+explicitly requested TestFlight upload.
+WORKFLOW.md defines eligibility, ownership,
+timing and stop conditions. Reviewers do
+not rerun CI or uploads.

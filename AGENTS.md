@@ -911,10 +911,17 @@ Silence and green CI are not consent.
   into `.ci` (the template's `.github`
   at the release the app pins), which
   `.github/setup-ci.sh` makes and
-  `.gitignore` lists: git tracks nothing
-  in it, so a file added or edited there
-  never reaches a commit or CI, and is
-  gone with the next fetch. An app's own
+  `.gitignore` lists: the app's git
+  tracks nothing in it, so a file added
+  or edited there never reaches the
+  app's commits or CI. Locally it may
+  stay (a refresh of `.ci` fetches and
+  checks out the pin without cleaning,
+  so a stray file or an edited script
+  can skew later local checks or block
+  the checkout) or be lost when `.ci`
+  is made again: rely on neither, and
+  put nothing there. An app's own
   scripts live in tracked paths outside
   it (e.g. `.github/<name>.sh` or a
   folder of the app's own, such as

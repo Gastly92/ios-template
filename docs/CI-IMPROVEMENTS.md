@@ -1759,20 +1759,22 @@ behavior.
   nothing again and saved no `stalls`
   artifact, as it should. The check behaved
   as designed too: a failed jump fails
-  that screen and the rest get a fresh
-  launch. Keep it out of item 7's
-  count.
+  that screen, which alone gets a fresh
+  launch; the screens after it go on
+  by jumps within that app. Keep it out
+  of item 7's count.
 - **What the log holds:** `formats` is
   the second screen, so this was the
   session's first jump, within 20 s of
   the test's start, right after the
-  first launch (on `start`). The
-  activity log begins with what
-  followed: the check launched the app
-  again on `formats` at 20.4 s (ending
-  the first app, which was still
-  running), and every later jump in
-  that app worked, to the last screen.
+  first launch (on `start`, at 1.09 s).
+  The activity log shows what followed:
+  the check launched the app again on
+  `formats` at 20.44 s (ending the
+  first app, which was still running),
+  and every later screen was reached by
+  a jump in that second app, to the
+  last one. Two launches in all.
   What the failed jump itself did is
   not in the job log, and attempt 1's
   result bundle was not kept. Before

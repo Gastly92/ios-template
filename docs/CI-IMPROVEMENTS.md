@@ -1752,8 +1752,8 @@ behavior.
   160607606676), passed: the same test
   in 349.3 s.
 - **Not a launch stall:** the app had
-  launched and earlier screens were
-  checked; one jump inside it failed.
+  launched and its first screen was
+  checked; a jump inside it failed.
   None of `launch-stall.py`'s signs was
   in the log, so `run-tests.sh` ran
   nothing again and saved no `stalls`

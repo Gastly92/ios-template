@@ -24,6 +24,9 @@ and does every merge.
   status. Report genuine CI blockers
   separately from readiness; don't say
   failing or skipped checks passed.
+- Follow CONTINUITY.md for decisions and
+  durable handoffs, including after a PR
+  is ready or signed off.
 
 ## Watch and address feedback
 
@@ -135,6 +138,28 @@ and does every merge.
   before pushing. Avoid duplicate runs for
   the same head; use existing docs-only and
   shared CI paths.
+- Follow the repo's actual CI version.
+  If it uses Gastly92/ios-template, read
+  the workflow's pinned release (or its
+  commit for the template itself), its
+  relevant docs and release notes.
+  For CI reuse, read `docs/CI-REUSE.md`
+  in that template revision when present.
+  Follow its actual CI policy. A green
+  check alone is not proof of a tested
+  build. Don't force a full run just to
+  test documentation, nor assume that
+  a docs-only push always skips macOS.
+- Keep template implementation details
+  in ios-template, not in agent-city.
+  Update the relevant template docs
+  with changes to shared CI. Apps read
+  the docs at the pin they actually use;
+  an undocumented or stale instruction
+  warrants a fix at its source, not a
+  new copy of the implementation rules
+  here. Keep agent-city for shared
+  process, policy and preferences.
 - Inspect failed jobs before retrying. A
   macOS runner acquisition cancellation is
   not a failing test. For the author's
@@ -171,11 +196,12 @@ and does every merge.
   workflow failures need diagnosis, not
   blind hourly retries.
 - Do not rerun release, upload or deploy
-  workflows under this rule. For main CI,
-  this rule applies only when assigned
-  ownership of that CI; not to unrelated
-  runs. If tools or permissions prevent
-  retries or scheduling, notify the
+  workflows under this CI rule (see the
+  separate TestFlight rule below). For
+  main CI, this rule applies only when
+  assigned ownership of that CI; not to
+  unrelated runs. If tools or permissions
+  prevent retries or scheduling, notify the
   maintainer of the actionable blocker.
   Do not report ordinary capacity delays
   on every check. After 24 consecutive
@@ -191,3 +217,56 @@ and does every merge.
   relax coverage or suppress legitimate
   failures to save runner time. Respect the
   repo's CI policy.
+
+## TestFlight upload retries
+
+- The maintainer wants the same hourly
+  patience for an explicitly requested
+  TestFlight upload. The agent owning
+  that upload owns the watch and retry
+  loop, not a reviewer or any other
+  agent. This is not permission to
+  start an upload unrequested, publish
+  a release or deploy anything else.
+- Retry the same authorized run only
+  when the macOS job was cancelled
+  waiting for allocation and no steps
+  had started, and no earlier attempt
+  of that run uploaded the build.
+  Inspect the job, attempts, upload
+  logs and available build/tag evidence.
+  Absence of a tag alone does not prove
+  absence of an upload. If uncertain
+  whether Apple received a build, stop
+  retrying and verify or ask.
+- Reuse the hourly CI timing, duplicate
+  checks, backup scheduling and alert
+  threshold above. Keep the intended
+  commit, version, run and build number
+  fixed. Retry only the cancelled job,
+  when supported, at least an hour after
+  cancellation or the last retry,
+  whichever is later. Don't dispatch
+  a replacement upload to get
+  another build number. Don't retry if
+  a newer upload supersedes it, the
+  maintainer cancels it, or an attempt
+  is queued, running or successful.
+- Once a runner starts, watch that run
+  to completion; the hourly retry
+  resumes only if another cancellation
+  is confirmed to be capacity-only.
+  Real archive, signing, upload or
+  tagging problems need diagnosis, not
+  a blind retry. If upload succeeded
+  but tagging failed, fix the tag
+  separately without uploading again.
+- Notify the maintainer after verified
+  upload success (say if Apple is still
+  processing it), or if action is
+  needed. Report a capacity-only
+  failure after 24 consecutive allocation
+  cancellations, once, with the run link,
+  SHA and attempt count. End the watch
+  once the authorized upload is confirmed,
+  abandoned, superseded, or stopped.

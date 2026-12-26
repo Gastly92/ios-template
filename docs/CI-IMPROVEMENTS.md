@@ -16,7 +16,7 @@ why it sits where it does; propose a
 different priority where you see it
 differently, with the reason.
 
-## Where things stand (Dec 25, 2026)
+## Where things stand (Dec 26, 2026)
 
 - **Built and released:** item 1 (v2.7.0,
   #60), item 3 (v2.9.0, #63) and item 2
@@ -80,15 +80,17 @@ differently, with the reason.
   trial (#81): on one Mac the
   localization session runs before
   `rest`.
-- **Built, not released:** each
+- **Released in v2.15.2:** each
   session logs the Mac's busiest
-  processes (item 7), to compare a
-  stall's with.
+  processes (item 7, #83), to compare
+  a stall's with.
 - **Owed:** the trial's count (item 7,
   "Still to do"). Nothing is scheduled
-  to run it: ask an agent for it once
-  the apps have run on v2.15.1 for a
-  few days.
+  to run it: ask an agent for it a few
+  days after Dec 26, when every app
+  moved to v2.15.2. To start it in a
+  new session: "Do the item 7 count in
+  docs/CI-IMPROVEMENTS.md".
 - **Not built:**
   a fix for item 7's stall (its cause
   isn't known yet), the
@@ -97,13 +99,11 @@ differently, with the reason.
   3: five apps have their own, in their
   UI tests).
 - **App pins** (`ios-build.yml` on each
-  default branch), read Dec 25, 22:20
-  UTC: hold-the-exif v2.15.0,
-  one-very-last-story v2.14.2,
-  novarena and less-money v2.14.1,
-  program-flies v2.11.0 and one-hundo
-  v2.9.0. A pin is not adoption; the
-  next point is.
+  default branch), read Dec 26, 02:45
+  UTC: all six apps v2.15.2, in every
+  workflow that calls the template. A
+  pin is not adoption; the next point
+  is.
 - **Adoption** (each default branch's
   `project.yml` and tests, read Dec 23;
   none of it measured here, the numbers
@@ -1158,8 +1158,9 @@ count by their steps.
     at 06:33:12 UTC, its first line at
     06:36:43; then the launch got no
     process ID for 156 s.
-- **Built, not released: the Mac's
-  busiest processes, every session.** In
+- **Released in v2.15.2 (#83): the
+  Mac's busiest processes, every
+  session.** In
   that stall they were Spotlight's
   indexers (seven `mdworker_shared`,
   started 20 s before) and two Mac
@@ -1265,11 +1266,24 @@ count by their steps.
     spread, look at the place first.
   - **Still to do: the count.** Not
     run yet, and nothing is scheduled
-    to run it. When: once the apps
-    have run on v2.15.1 for a few
-    days. Where: the six repos of the
-    rate above and novarena, which
+    to run it. When: a few days after
+    Dec 26. Where: the six repos of
+    the rate above and novarena, which
     that rate left out.
+  - **Before starting, in a new
+    session:** it has only this repo.
+    Ask the maintainer to let it
+    attach the six app repos
+    (gastly92/novarena,
+    one-very-last-story, one-hundo,
+    program-flies, less-money,
+    hold-the-exif), with API access:
+    git-only read access can't list
+    their Actions runs (403). Only
+    read there. The numbers under
+    "First runs" below were read from
+    logs in a session that is gone;
+    GitHub has the runs.
   - **Which order a job ran** is read
     from the job, never from a date:
     in its steps (the jobs API lists
@@ -1293,9 +1307,19 @@ count by their steps.
     UTC), and v2.15.1 was published at
     21:33 UTC. On Dec 25, 22:20 UTC,
     no app's default branch had it
-    (pins from v2.9.0 to v2.15.0, in
-    Where things stand); Dependabot
-    opens the bumps on weekdays.
+    (pins from v2.9.0 to v2.15.0).
+    The apps moved on Dec 26 (UTC),
+    all to v2.15.2, the trial and the
+    logging in one bump:
+
+    | App | PR | `main` from | At |
+    | --- | --- | --- | --- |
+    | hold-the-exif | #29 | `de43e8c` | 01:55 |
+    | program-flies | #35 | `dca76a6` | 01:55 |
+    | one-very-last-story | #58 | `7f3e30d` | 01:56 |
+    | novarena | #143 | `955aabd` | 01:56 |
+    | less-money | #48 | `8b74e10` | 02:41 |
+    | one-hundo | #151 | `cf0a670` | 02:41 |
   - **How:** as in "How to read it",
     from each job's "once more"
     warning and its log (the warning
@@ -1305,6 +1329,80 @@ count by their steps.
     two rates for each session here,
     old order and new, with the number
     of jobs behind each, repo by repo.
+  - **How the first rate found its
+    jobs** (the script is gone; this
+    is what it did, to start from):
+    each repo's runs created since a
+    date (`actions/runs?created=>=`),
+    of `ios-build.yml` and
+    `record-snapshots.yml`; in each,
+    the jobs named `Build & Test` or
+    ending `/ Test` that passed or
+    failed and ran at least one test
+    step; a job counted as stalled if
+    any of its annotations
+    (`check-runs/<job id>/annotations`)
+    said "once more" or "stalled". The
+    count owed needs more than that:
+    the order from the job's steps,
+    the session from the warning, and
+    the kind of retry from the log.
+    In-test recoveries ("Long-press
+    read as a tap", "Tap on a field
+    lost", "Poster came out black")
+    are only log lines, never that
+    warning: don't count them.
+  - **First runs on the new order
+    (Dec 25 and 26):** no launch stall
+    in seven one-Mac jobs, 21
+    sessions: this repo's #83
+    (51861276239) and the six bump
+    PRs (novarena 51870049463,
+    one-very-last-story 51870063883,
+    one-hundo 51870099667 and
+    less-money 51870164075, both on
+    attempt 2 after no Mac was
+    assigned, program-flies
+    51870124769, hold-the-exif
+    51870196178). Too few to say
+    where stalls land, at about one
+    job in nine. What they do show:
+    - The app was running before none
+      of the sessions that could be
+      read. Two of the seven `unit`
+      sessions said "unknown" (#83's
+      and less-money's): the
+      simulator's list wasn't read
+      that early. Why isn't known.
+    - Spotlight's indexers
+      (`mdworker_shared`) were among
+      the busiest before 10 of the 14
+      UI sessions, up to 13 of the 20
+      rows, and before no `unit`
+      session. None stalled, so they
+      don't mark a stall.
+    - Widget extensions and
+      `diagnosticd` lead most lists:
+      what a session that runs fine
+      looks like.
+    - Load before a session: 278 to
+      645.
+    - Five in-test recovery lines, of
+      three kinds, none a launch
+      stall and none counted. Three
+      "Long-press read as a tap": this
+      repo's #83 (23:14 UTC; here one
+      test taps first on purpose, so
+      every run has it),
+      one-very-last-story (00:44) and
+      one-hundo (02:24; whether those
+      two apps keep such a test was
+      not checked). One "Tap on a
+      field lost": one-hundo (02:24).
+      One "Poster came out black":
+      less-money (02:21), which still
+      draws with its own copy. The
+      other three jobs had none.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

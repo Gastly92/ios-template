@@ -12,11 +12,17 @@ TestFlight upload.
 
 An app is a copy: tap **Use this
 template**, and Claude renames the sample
-to the app. From then on the app owns
-every file (CI, scripts, SwiftLint rules,
-helpers), so apps can change anything
-without affecting each other. A fix worth
-sharing is ported by hand.
+to the app. From then on the app owns its
+code, tests, docs and settings. Its CI
+stays shared: the app's workflows call
+this repo's, pinned to a release, and run
+this repo's scripts at that release from
+an untracked `.ci` folder. In an app,
+`.github/scripts` is only an ignored link
+into `.ci`, so an app's own scripts go in
+tracked paths outside it. A CI or script
+fix is made here once and reaches each
+app as a Dependabot PR moving its pins.
 
 ## iPhone tools
 
@@ -32,7 +38,7 @@ from app setup and template releases.
 | `Sample/`, `SampleTests/`, `SampleUITests/` | The starter app: saved items, settings with a daily reminder, the store error screen, and the helpers for views, notifications, UI tests, snapshots and App Store screenshots |
 | `project.yml` | The Xcode project (XcodeGen) |
 | `.github/workflows/` | CI (`ios-build.yml`, calling the shared `app-ci.yml` that every app's CI calls, pinned to a release), TestFlight upload (`app-upload.yml`), support pages publishing (`app-pages.yml`), the Snapshots check (`app-status.yml`), each shared the same way |
-| `.github/scripts/` | The scripts CI and sessions run, plus the icon and App Store header drawing (apps run these from their `.ci` copy) |
+| `.github/scripts/` | The scripts CI and sessions run, plus the icon and App Store header drawing. Real, tracked files only here: an app runs them from its `.ci` copy, through an ignored `.github/scripts` link, and keeps its own scripts elsewhere |
 | `.swiftlint.yml`, `.github/swiftlint/` | SwiftLint rules and version |
 | `Packages/TestSupport` | Test-only Swift packages (snapshot testing) |
 | `.github/packages/Screens` | Screen jumps and the localization check, for every app's UI tests, and the App Store posters' drawing, for its unit tests (apps get it from their `.ci` copy, like the scripts) |

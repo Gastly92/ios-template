@@ -903,6 +903,32 @@ Silence and green CI are not consent.
   Info.plist is generated from
   `INFOPLIST_KEY_*` settings there. Add
   permission strings the same way.
+- Who owns `.github/scripts`: in
+  `gastly92/ios-template` it holds the
+  real, tracked scripts, and a change to
+  one is made there. In an app made from
+  the template it is an ignored link
+  into `.ci` (the template's `.github`
+  at the release the app pins), which
+  `.github/setup-ci.sh` makes and
+  `.gitignore` lists: the app's git
+  tracks nothing in it, so a file added
+  or edited there never reaches the
+  app's commits or CI. Locally it may
+  stay (a refresh of `.ci` fetches and
+  checks out the pin without cleaning,
+  so a stray file or an edited script
+  can skew later local checks or block
+  the checkout) or be lost when `.ci`
+  is made again: rely on neither, and
+  put nothing there. An app's own
+  scripts live in tracked paths outside
+  it (e.g. `.github/<name>.sh` or a
+  folder of the app's own, such as
+  `.github/art/`), and its workflows and
+  docs name them there. A fix to a
+  shared script is made in the template
+  and reaches the app in a release.
 - After pushing, check CI with the GitHub
   MCP tools (`actions_list`,
   `get_job_logs`) and fix failures before
@@ -1006,6 +1032,32 @@ Silence and green CI are not consent.
   `UserDefaults` / `@AppStorage`: reason
   `CA92.1`). `PrivacyInfoTests` checks the
   manifest.
+- Claims about the app are accurate and
+  scoped, wherever they appear: the App
+  Store listing and its privacy
+  answers, posters and captions,
+  `site/`, the README and in-app copy.
+  Say what the app itself does, not
+  what happens to the user's data
+  everywhere. Before writing "nothing
+  leaves the phone", "offline", "no
+  data collected" or the like, account
+  for each way out: what the user
+  shares or saves on purpose (the Share
+  Sheet, Files, Photos), what the
+  system syncs or backs up (iCloud,
+  CloudKit, device backups, App Groups
+  and the Keychain), and every outside
+  service the app or its backend talks
+  to (an API, a sign-in, a bank or AI
+  provider). Name the exception or
+  narrow the claim ("the app uploads
+  nothing; a copy you share goes where
+  you send it"), and keep the listing,
+  the privacy manifest and the privacy
+  page saying the same thing. A claim
+  no test or code path backs is
+  rewritten or dropped.
 - `site/` holds the App Store support and
   privacy pages; `pages.yml` publishes
   them to GitHub Pages (calling

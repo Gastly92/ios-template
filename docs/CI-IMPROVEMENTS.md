@@ -91,6 +91,13 @@ differently, with the reason.
   moved to v2.15.2. To start it in a
   new session: "Do the item 7 count in
   docs/CI-IMPROVEMENTS.md".
+- **Tracked, nothing built:** a failed
+  screen jump in hold-the-exif's
+  localization check (run 51943682946,
+  Dec 26), which passed on a re-run of
+  the same commit. A UI-test flake of
+  its own, not item 7's launch stall:
+  "A failed screen jump", below.
 - **Not built:**
   a fix for item 7's stall (its cause
   isn't known yet), the
@@ -1721,6 +1728,81 @@ next thing to try is below.
   on a re-run), and App Store Connect refuses
   a build number twice. The tag is
   bookkeeping; the upload is the result.
+
+## A failed screen jump
+
+A UI-test flake seen once, tracked here
+apart from item 7. Nothing was changed
+for it: no retry, no classifier, no CI
+behavior.
+
+- **What happened:** hold-the-exif PR
+  #31, commit `50bb508`, run
+  51943682946 of `iOS` (v2.15.2, one
+  Mac), Dec 26. Attempt 1 failed
+  `Build & Test` (job 160600300527):
+  in the localization session,
+  `LocalizationTests.testEveryScreen`
+  failed after 394.5 s with one error,
+  `[formats] Jump failed`
+  (`LocalizationCheck.swift:75`). The
+  unit and rest sessions passed.
+  Attempt 2, Re-run failed jobs on the
+  same commit with no change (job
+  160607606676), passed: the same test
+  in 349.3 s.
+- **Not a launch stall:** the app had
+  launched and its first screen was
+  checked; a jump inside it failed.
+  None of `launch-stall.py`'s signs was
+  in the log, so `run-tests.sh` ran
+  nothing again and saved no `stalls`
+  artifact, as it should. The check behaved
+  as designed too: a failed jump fails
+  that screen, which alone gets a fresh
+  launch; the screens after it go on
+  by jumps within that app. Keep it out
+  of item 7's count.
+- **What the log holds:** `formats` is
+  the second screen, so this was the
+  session's first jump, within 20 s of
+  the test's start, right after the
+  first launch (on `start`, at 1.09 s).
+  The activity log shows what followed:
+  the check launched the app again on
+  `formats` at 20.44 s (ending the
+  first app, which was still running),
+  and every later screen was reached by
+  a jump in that second app, to the
+  last one. Two launches in all.
+  What the failed jump itself did is
+  not in the job log, and attempt 1's
+  result bundle was not kept. Before
+  the session: "app running: no; load:
+  568.87 332.00 154.78"; attempt 2,
+  which passed, had 644.57, so load
+  alone doesn't tell the two apart.
+- **Not known:** whether the toggle or
+  the screen's button wasn't there yet
+  just after the launch, or a tap was
+  lost; and whether it is tied to the
+  first jump or to `formats`. One
+  occurrence in one app.
+- **If it comes back:** note the run,
+  app, screen and attempt here before
+  re-running, and save the result
+  bundle or the test's full activity
+  log if the tools allow. Two or more make it
+  worth a change, and then the first
+  is evidence, not a retry: e.g. the
+  check logging what was on screen
+  when a jump fails. A retry stays
+  ruled by AGENTS.md: only tied to a
+  detected stall sign, never blind. A
+  re-run of the failed job by the PR's
+  author is the answer meanwhile,
+  reported as a re-run in the
+  readiness comment.
 
 ## Smaller notes
 

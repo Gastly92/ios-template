@@ -16,7 +16,7 @@ why it sits where it does; propose a
 different priority where you see it
 differently, with the reason.
 
-## Where things stand (Dec 26, 2026)
+## Where things stand (Dec 28, 2026)
 
 - **Built and released:** item 1 (v2.7.0,
   #60), item 3 (v2.9.0, #63) and item 2
@@ -84,13 +84,11 @@ differently, with the reason.
   session logs the Mac's busiest
   processes (item 7, #83), to compare
   a stall's with.
-- **Owed:** the trial's count (item 7,
-  "Still to do"). Nothing is scheduled
-  to run it: ask an agent for it a few
-  days after Dec 26, when every app
-  moved to v2.15.2. To start it in a
-  new session: "Do the item 7 count in
-  docs/CI-IMPROVEMENTS.md".
+- **Counted on Dec 28:** the trial
+  (item 7, "The count"), with a second
+  look at the whole list from the apps'
+  runs on v2.15.2: "Reassessed", next.
+  No longer owed.
 - **Tracked, nothing built:** a failed
   screen jump in hold-the-exif's
   localization check (run 51943682946,
@@ -137,6 +135,122 @@ differently, with the reason.
   one PR in that app.
 - **Parked:** the UX prototyper, at the
   end.
+
+## Reassessed (Dec 28, 2026)
+
+Read from the runs of all seven repos,
+nothing changed in any. Two windows, kept
+apart: the trial's "before" side uses jobs
+from Dec 18 on (older template versions);
+everything else counts only runs created
+from Dec 26, 02:41 UTC, when the last app
+moved to v2.15.2, to Dec 28, 11:20 UTC:
+189 Mac jobs that ran a step, about 3,000
+Mac minutes (passed 1,902, failed 911,
+cancelled 190).
+
+- **What holds up:**
+  - Cancelled by a newer push: 6% of Mac
+    time, from 24% at the baseline.
+  - 102 runs passed `CI Gate` with no Mac
+    job (docs-only or reuse: items 1, 6
+    and #57).
+  - 12 pushes failed `Quick checks` and
+    started no Mac (item 5).
+  - 12 jobs failed in the unit session
+    and skipped their UI sessions,
+    about 13 minutes each (item 2).
+  - No second hard jump failure ("A
+    failed screen jump"). Two logged
+    fallbacks ("Jump to ... failed;
+    launching it") in
+    one-very-last-story, runs
+    51904522423 and 52158488331, both in
+    jobs that failed; why they failed
+    wasn't read.
+- **Item 7's trial:** launch stalls fell
+  from 11% of jobs to 5.5%, on few jobs,
+  and now land in `rest` too. The
+  logging before a session shows no
+  cause. The count and
+  what follows are under item 7, "The
+  count".
+- **The queue is not fine any more.** 44
+  Mac jobs were cancelled after 15
+  minutes with no runner and no step
+  run (Dec 26: 25, Dec 27: 16, Dec 28:
+  3; novarena 16, program-flies 11,
+  one-very-last-story 8, one-hundo 4,
+  hold-the-exif 4, less-money 1),
+  against 5 in the whole baseline. The
+  count includes the hourly retries.
+  For jobs that did get a Mac, the
+  median wait is still 10 s, the 90th
+  percentile 10 minutes. No setting
+  changes this ("The queue
+  cancellation"): only fewer and
+  shorter Mac jobs do.
+- **Four minutes before the first
+  test.** In every app the `Test
+  (unit)` step waits a median 237 to
+  268 s before its session starts ("Seen
+  on the way", item 2: `simctl list`
+  while the simulator boots). Summed
+  over the 118 jobs whose log shows the
+  unit session starting (98 to 415 s
+  each): 492 Mac minutes, 16% of the
+  3,000, the largest fixed cost seen.
+  The 189 jobs and their minutes are
+  those of `iOS` and `Record snapshots`
+  only, no TestFlight job; a job that
+  never reached the step, or was
+  cancelled in it, adds nothing to the
+  492. `AGENTS.md` says booting during
+  the build didn't help, so measure
+  what the wait is made of before
+  building anything.
+- **Job length now:** a passing `Build &
+  Test` took a median 19 minutes in
+  less-money and hold-the-exif, 21 in
+  one-very-last-story, 28 in one-hundo,
+  30 in novarena and 32 in
+  program-flies (its localization step:
+  956 s).
+- **Black posters:** 15 redraws ("Poster
+  came out black"), 12 in
+  one-very-last-story and 3 in
+  less-money, the two apps still on
+  their own poster code (item 4). None
+  elsewhere.
+- **Not read:** why 11 jobs failed in
+  `Test (rest)` (program-flies 7,
+  novarena 2, one-very-last-story 2),
+  real or flaky; cache hits per app
+  (item 9); and the tag after an
+  upload.
+
+### The order now
+
+A proposal, for the maintainer to decide:
+nothing here is agreed or built.
+
+1. **The wait before the unit session:**
+   find what the four minutes are, then
+   cut them. Shorter jobs are also the
+   only lever on the queue.
+2. **Shared posters** in less-money and
+   one-very-last-story, one PR each
+   (item 4).
+3. **Item 7:** keep the new order for
+   now. The
+   next logging reads the simulator
+   during a stalled launch, not before
+   it.
+4. **Dropped:** the throwaway launch in
+   the pseudo-language (stalls land in
+   `rest` too). **Lower:** the push-once
+   guideline, as cancelled work is 6%
+   without it.
 
 ## Ship it once: shared, not copied
 
@@ -1271,9 +1385,11 @@ count by their steps.
     stalls clearly stay with
     `localization`; if they move or
     spread, look at the place first.
-  - **Still to do: the count.** Not
-    run yet, and nothing is scheduled
-    to run it. When: a few days after
+  - **The count was owed** (done Dec
+    28: "The count", below). As
+    planned on Dec 26: not run yet,
+    and nothing is scheduled to run
+    it. When: a few days after
     Dec 26. Where: the six repos of
     the rate above and novarena, which
     that rate left out.
@@ -1410,6 +1526,108 @@ count by their steps.
       less-money (02:21), which still
       draws with its own copy. The
       other three jobs had none.
+- **The count (Dec 28):** one-Mac `Build
+  & Test` jobs from Dec 18 to Dec 28,
+  11:20 UTC, in the six apps and this
+  repo. The order is read from each
+  job's steps; a stall is the "An app
+  launch stalled" warning, which names
+  the session. A session counts when
+  its step passed or failed.
+
+  | Order | Jobs | With a launch stall |
+  | --- | --- | --- |
+  | Before v2.10.0 (main, ui, localization) | 433 | 49 (11.3%) |
+  | Old (unit, rest, ui, localization) | 80 | 9 (11.3%) |
+  | New (unit, localization, rest) | 91 | 5 (5.5%) |
+
+  By session, stalls of sessions run:
+
+  | Order | First UI session | `ui` | Last session |
+  | --- | --- | --- | --- |
+  | Before v2.10.0 | main 6 of 433 | 12 of 234 | localization 33 of 368 |
+  | Old | rest 1 of 80 | 1 of 41 | localization 8 of 80 |
+  | New | localization 3 of 91 | none | rest 2 of 91 |
+
+  New order, by repo (jobs; stalls in
+  localization, in rest): hold-the-exif
+  12; 1, 1. novarena 13; 1, 1. one-hundo
+  11; 1, 0. program-flies 25; 0, 0.
+  one-very-last-story 19; 0, 0.
+  less-money 8; 0, 0. ios-template 3; 0,
+  0. Old order, localization: this repo
+  5 of 26, one-very-last-story 2 of 9,
+  less-money 1 of 12, the others 0 (rest
+  and ui: this repo, 1 each).
+  - **What it says:** localization
+    stalled less once it ran first (3.3%
+    from 9 to 10%), and `rest`, now
+    last, stalled 2 times in 91 where
+    it had once in 80. So the place
+    counts, more than the session's own
+    launch. Few jobs: evidence, not
+    proof.
+  - **Still a session's first launch,
+    every time.** The five stalled tries
+    kept (`stalls` artifacts, read Dec
+    28): three in localization's only
+    test, two in the first test of
+    `rest` (hold-the-exif 51904249042,
+    novarena 52161087216 attempt 5),
+    whose later tests then passed. Three
+    said "does not have a process ID",
+    two Xcode's launch timeout.
+  - **A stall in `rest` costs more:** the
+    whole session runs again, 9 and 14
+    minutes in before the warning.
+  - **A stall twice:** one-hundo
+    51977080856 stalled in localization
+    on both tries and failed. The rule
+    gives one more try, so it stood.
+  - **The other retries, left out
+    above:** "The UI test runner didn't
+    start" 3 times in 91 jobs on the
+    new order (localization 2, rest 1),
+    none in 80 on the old, 4 in 433
+    before. Each was "The test runner
+    crashed while preparing to run
+    tests", 4 to 5.5 minutes into
+    xcodebuild. With them, jobs with any
+    retry: 12.5%, 11.3%, 8.8%.
+  - **What the logging says** (v2.15.2:
+    313 tries, 188 of them of a UI
+    session, 8 retried): the app was
+    running before none (21 `unit`
+    tries and one of localization said
+    "unknown"). Load before the 5
+    stalled tries: median 381, before
+    the 180 that ran fine 439. No
+    process marks a stall: Spotlight's
+    `mdworker_shared` was among the
+    busiest before half the tries that
+    ran fine and 2 of the 8 retried;
+    `diagnosticd` and `apsd` before
+    all of both.
+  - **So:** the samples taken before a
+    session give no evidence for #79's
+    suspects (the app left running,
+    the load) or for Spotlight. They
+    don't rule out contention during
+    the launch itself: five stalled
+    tries, one reading each, taken
+    before the launch began. The next
+    logging has to tell them apart
+    while a launch stalls (the
+    simulator's log, or a sample of
+    what holds the launch), saved
+    with the stalled try. Not built.
+  - **Keep the new order for now:** on
+    the lower rate of jobs with a
+    stall seen so far, not a proven
+    gain. `rest` stalled more than
+    before, and each stall there costs
+    a whole session again. Count again
+    with more jobs.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,
@@ -1644,6 +1862,10 @@ out. What cuts exposure is fewer and shorter
 Mac jobs: items 1 to 3, 5, 6, 8 and 10, and
 pushing once per round. The five
 cancellations fell on weekday afternoons UTC.
+
+Since Dec 26 this is the largest loss:
+44 jobs in 2.3 days ("Reassessed", at the
+top).
 
 A sixth wait, on Dec 21: one-hundo run
 50833113142's `Build for testing` got no

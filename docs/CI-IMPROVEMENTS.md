@@ -171,7 +171,8 @@ cancelled 190).
 - **Item 7's trial:** launch stalls fell
   from 11% of jobs to 5.5%, on few jobs,
   and now land in `rest` too. The
-  logging marks no cause. The count and
+  logging before a session shows no
+  cause. The count and
   what follows are under item 7, "The
   count".
 - **The queue is not fine any more.** 44
@@ -194,10 +195,17 @@ cancelled 190).
   (unit)` step waits a median 237 to
   268 s before its session starts ("Seen
   on the way", item 2: `simctl list`
-  while the simulator boots). At 189
-  jobs that is about a quarter of all
-  Mac time, the largest fixed cost
-  left. `AGENTS.md` says booting during
+  while the simulator boots). Summed
+  over the 118 jobs whose log shows the
+  unit session starting (98 to 415 s
+  each): 492 Mac minutes, 16% of the
+  3,000, the largest fixed cost seen.
+  The 189 jobs and their minutes are
+  those of `iOS` and `Record snapshots`
+  only, no TestFlight job; a job that
+  never reached the step, or was
+  cancelled in it, adds nothing to the
+  492. `AGENTS.md` says booting during
   the build didn't help, so measure
   what the wait is made of before
   building anything.
@@ -233,7 +241,8 @@ nothing here is agreed or built.
 2. **Shared posters** in less-money and
    one-very-last-story, one PR each
    (item 4).
-3. **Item 7:** keep the new order. The
+3. **Item 7:** keep the new order for
+   now. The
    next logging reads the simulator
    during a stalled launch, not before
    it.
@@ -1599,18 +1608,26 @@ count by their steps.
     ran fine and 2 of the 8 retried;
     `diagnosticd` and `apsd` before
     all of both.
-  - **So:** both of #79's suspects are
-    out (the app left running, the
-    load), and Spotlight with them.
-    What the Mac looks like before a
-    session doesn't tell a stall. The
-    next logging has to read the
-    simulator while a launch stalls
-    (its log, or a sample of what
-    holds the launch), saved with the
-    stalled try. Not built.
-  - **Keep the new order:** nothing got
-    worse, and the rate is lower.
+  - **So:** the samples taken before a
+    session give no evidence for #79's
+    suspects (the app left running,
+    the load) or for Spotlight. They
+    don't rule out contention during
+    the launch itself: five stalled
+    tries, one reading each, taken
+    before the launch began. The next
+    logging has to tell them apart
+    while a launch stalls (the
+    simulator's log, or a sample of
+    what holds the launch), saved
+    with the stalled try. Not built.
+  - **Keep the new order for now:** on
+    the lower rate of jobs with a
+    stall seen so far, not a proven
+    gain. `rest` stalled more than
+    before, and each stall there costs
+    a whole session again. Count again
+    with more jobs.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

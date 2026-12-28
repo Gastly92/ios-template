@@ -205,10 +205,9 @@ cancelled 190).
   only, no TestFlight job; a job that
   never reached the step, or was
   cancelled in it, adds nothing to the
-  492. `AGENTS.md` says booting during
-  the build didn't help, so measure
-  what the wait is made of before
-  building anything.
+  492. What it is made of, and what
+  was tried: "The wait before the unit
+  session", below.
 - **Job length now:** a passing `Build &
   Test` took a median 19 minutes in
   less-money and hold-the-exif, 21 in
@@ -234,13 +233,15 @@ cancelled 190).
 A proposal, for the maintainer to decide:
 nothing here is agreed or built.
 
-1. **The wait before the unit session:**
-   find what the four minutes are, then
-   cut them. Shorter jobs are also the
-   only lever on the queue.
-2. **Shared posters** in less-money and
+1. **Shared posters** in less-money and
    one-very-last-story, one PR each
-   (item 4).
+   (item 4). First since Dec 28: the
+   wait before the unit session, which
+   led this list, has no fix in sight
+   (next section).
+2. **The wait before the unit session:**
+   closed for now. Shorter jobs remain
+   the only lever on the queue.
 3. **Item 7:** keep the new order for
    now. The
    next logging reads the simulator
@@ -251,6 +252,96 @@ nothing here is agreed or built.
    `rest` too). **Lower:** the push-once
    guideline, as cancelled work is 6%
    without it.
+
+### The wait before the unit session
+
+Looked into on Dec 28, after the list
+above put it first. Nothing was built.
+
+- **What it is:** the logs already
+  say. The `Boot the simulator` step
+  picks the device in 2 to 3 s and
+  returns. The `Test (unit)` step then
+  picks it again (`pick`: two `simctl
+  list` calls), and that takes the
+  three to four minutes (novarena
+  52076234703: 3 min 16 s;
+  hold-the-exif 52004176568: 4 min
+  8 s). CoreSimulator barely answers
+  while the simulator boots.
+- **Known since November:** novarena
+  #33 (its `docs/CI-SPEED.md`, deleted
+  in that PR, at `f25df67`) measured
+  the same: listing the booted device
+  took about 3 minutes, and the boot
+  keeps the Mac at a load of 300 to 600
+  for 10 to 15 minutes, on every boot,
+  from many services. It tried, and
+  dropped: booting before the build
+  (the build took 7 to 9.5 minutes),
+  building first (finding the
+  simulator took 6 minutes), booting
+  during the build (2.5 minutes
+  slower), pausing first-boot services
+  with SIGSTOP (tests 14.5 minutes for
+  8) and a saved, booted simulator (no
+  faster: the work runs on every
+  boot). Its conclusion: a bigger
+  runner, or fewer launches.
+- **Read online** (Dec 28): CircleCI's
+  "Reducing iOS Simulator CPU Overhead
+  on macOS Executors" (May 2026) gives
+  two fixes: a warm simulator's saved
+  data, which #33 tried, and stopping
+  the two `diagnosticd` log daemons,
+  which #33 had not (`sudo launchctl
+  unload -w` on the Mac's, `simctl
+  spawn ... killall diagnosticd` in
+  the simulator). Both daemons lead
+  the busiest processes before every
+  session here. Apple's forums have
+  `simctl` taking minutes while
+  CoreSimulator is busy, with no fix.
+- **Tried: stopping `diagnosticd`**
+  (draft #90, closed unmerged; run
+  52292982489, attempt 3; the first
+  two got no Mac). After the boot and
+  before each session, `run-tests.sh`
+  ran both commands.
+  - The Mac's daemon was unloaded and
+    stayed gone. The simulator's was
+    not stopped: the first try timed
+    out after 30 s, the simulator
+    still booting, and the simulator
+    has no `killall`. The one left
+    used 5 to 12% CPU before each
+    session.
+  - No gain: 3 min 54 s from the boot
+    to the unit session starting, the
+    usual; load 419, 370 and 644
+    before the three sessions, the
+    usual. The boot step took 85 s for
+    7 (the unload 18 s, the timeout
+    30).
+  - One run, so no proof of no effect,
+    but nothing to build on either.
+    Its localization session failed:
+    "A failed screen jump", second
+    occurrence.
+- **Not tried:** passing the device the
+  boot step picked to the test step,
+  so `pick` doesn't ask again. #33's
+  tries say xcodebuild would wait on
+  the same busy service instead.
+  Killing the simulator's `diagnosticd`
+  from the Mac by process ID: at 5 to
+  12% of a load in the hundreds, not
+  worth a Mac run.
+- **So:** closed for now. The wait is
+  the simulator's boot, which this CI
+  can't make lighter; what cuts it is
+  a bigger runner (the owner's call) or
+  fewer Mac jobs.
 
 ## Ship it once: shared, not copied
 
@@ -2025,6 +2116,29 @@ behavior.
   author is the answer meanwhile,
   reported as a re-run in the
   readiness comment.
+- **Second occurrence, Dec 28, with a
+  caveat:** this repo's draft #90 (an
+  experiment that unloaded the Mac's
+  `diagnosticd`; closed unmerged), run
+  52292982489, attempt 3, job
+  161810095483. `testEveryScreen`
+  failed after 148.5 s with two
+  errors: `[itemsEmpty] Jump failed`
+  (`LocalizationCheck.swift:75`) and
+  "Failed to terminate
+  com.gastly92.sample:9917: Failed to
+  terminate com.gastly92.sample:0"
+  (`App.swift:36`). Unit and rest
+  passed. Two errors, so no second
+  try, as the rule says. Before the
+  session: "app running: no; load:
+  370.09 261.42 130.65". Not re-run:
+  the PR was closed. It ran with the
+  experiment's change, so it may not
+  be the same flake; count it as half
+  a second one. What was on screen
+  when the jump failed is still not
+  logged.
 
 ## Smaller notes
 

@@ -45,11 +45,35 @@ if the old conversation is unavailable.
   or evidence if there is one. If needed
   open a docs PR or use an authorized
   tracker so the decision isn't lost.
-- Ask clearly in the conversation and
-  link the record. Don't bury a question
-  in a progress report or assume silence
-  means agreement. Follow PREFERENCES.md
-  for the notification.
+- Make routine implementation choices
+  within delegated scope yourself. But
+  if you ask the maintainer to choose,
+  this process applies regardless of
+  the size of the decision.
+- Begin any message that asks the
+  maintainer to decide with a short,
+  prominent section titled
+  "Decision needed" (or "Decisions
+  needed"). Number each question and
+  use its recorded ID. Link each record.
+  Give the options and recommendation
+  with a brief reason, and say what
+  depends on the answer. Put progress
+  and technical detail after this block.
+  Ask all relevant questions together
+  when useful; no one-question limit.
+  Follow PREFERENCES.md for notification.
+- Treat a reply as a decision only when
+  it clearly answers that specific
+  question. A reply about another item,
+  silence or an ambiguous reply is not
+  approval. Ask again clearly before
+  doing work that depends on an open
+  decision. Continue independent work
+  within the agreed scope, but do not
+  implement an unconfirmed choice.
+  Don't make the maintainer reread a
+  long report to find the question.
 - When the maintainer decides, record
   the answer and rationale (if given),
   mark it resolved, and update the next

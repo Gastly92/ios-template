@@ -145,10 +145,41 @@ note() {
 }
 pick
 
+# EXPERIMENT, not to merge
+# (docs/CI-IMPROVEMENTS.md, "Reassessed"):
+# stop the two diagnosticd log daemons,
+# the busiest processes before every
+# session. The Mac's is unloaded (launchd
+# would start a killed one again), the
+# simulator's is killed. It can't fail a
+# run; the log says what each did and
+# which are left.
+quiet() {
+  {
+    if command -v launchctl > /dev/null
+    then
+      sudo -n launchctl unload -w \
+        "$daemon" 2>&1 \
+        | sed 's/^/Mac diagnosticd: /'
+      echo "Mac diagnosticd unload: $?"
+    fi
+    perl -e 'alarm 30; exec @ARGV' \
+      xcrun simctl spawn "$device" \
+      killall diagnosticd 2>&1 \
+      | sed 's/^/Simulator diagnosticd: /'
+    echo "Simulator diagnosticd kill: $?"
+    echo "diagnosticd left:"
+    pgrep -fl diagnosticd
+  } || true
+}
+daemon=/System/Library/LaunchDaemons
+daemon=$daemon/com.apple.diagnosticd.plist
+
 if [ "$mode" = boot ]; then
   # Returns while the simulator boots;
   # xcodebuild waits for it later.
   xcrun simctl boot "$device"
+  quiet
   exit 0
 fi
 
@@ -353,6 +384,7 @@ seen() {
   echo "::endgroup::"
 }
 run() {
+  quiet
   seen || true
   rm -rf build/test.xcresult
   status=0

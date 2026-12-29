@@ -597,6 +597,11 @@ Silence and green CI are not consent.
   the first launches, the rest jump within
   that app, launching again (logged) only
   if a jump fails, e.g. a menu left open.
+  A test of the jump itself uses
+  `app.jump(to:)` (`JumpTests`), which
+  fails instead: a new launch also shows
+  the screen afresh, so with `App.show`
+  the test would pass without a jump.
   `LocalizationCheck` checks every screen
   in one launch the same way; only the
   store error, which needs a store that
@@ -622,7 +627,7 @@ Silence and green CI are not consent.
   nothing there, so it needs none. A
   test that changes a screen, jumps to
   the same one and checks it shows as
-  new catches it.
+  new catches it, with `app.jump(to:)`.
 - The jumps (`screenJumps`, for the app),
   `ScreenJumping` and
   `LocalizationCheck` (for UI tests) and

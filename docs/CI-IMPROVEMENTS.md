@@ -105,60 +105,47 @@ differently, with the reason.
   package (item 3). An app's bump fails
   Periphery until its tests use the jump
   (item 3's follow-up).
-- [ ] **Decision needed, `jump-bumps`:**
-  how one-hundo, novarena, hold-the-exif
-  and program-flies get past that.
-  - Recommended: push the switch to the
-    package's jump to each bump PR. The
-    apps were to make it anyway, and it
-    adds no Mac run beyond the bump's,
-    but for a few minutes where the bump
-    fails first.
-  - Or a v2.16.1 that leaves the package
-    out of the apps' Periphery check:
-    a Mac run here, then new bumps.
-  - Blocks: those four bumps.
+- [x] **Decided, `jump-bumps`** (the
+  maintainer, Dec 28): the four other
+  apps switched to the package's jump in
+  their bump PRs, not through a v2.16.1.
+  It added no Mac run beyond the bump's.
 - **App pins** (`ios-build.yml` on each
-  default branch), read Dec 26, 02:45
-  UTC: all six apps v2.15.2, in every
-  workflow that calls the template. A
-  pin is not adoption; the next point
-  is.
+  default branch), read Dec 29, 17:23
+  UTC: all six apps v2.16.0. A pin is
+  not adoption; the next point is.
 - **Adoption** (each default branch's
-  `project.yml` and tests, read Dec 23;
+  `project.yml` and tests, read Dec 23,
+  the jump tests from the bumps, Dec 29;
   none of it measured here, the numbers
   are in each item):
   - The `Screens` package (item 3): all
     six apps list it. No app is left to
     wire up.
   - Strict jump tests (item 3's
-    follow-up): one-hundo, novarena,
-    hold-the-exif, less-money and
-    one-very-last-story have their own
-    `App.jump` and `testLaunchIsNoJump`;
-    program-flies' jump test is still
-    the loose one (its PR, #48, was
-    closed for this). All move to the
-    package's, below.
+    follow-up): all six apps use the
+    package's, since their v2.16.0 bumps
+    (one-hundo #162, novarena #153,
+    hold-the-exif #39, program-flies #50,
+    less-money #61, one-very-last-story
+    #77). Their own helpers are gone.
   - Shared posters (item 4):
     program-flies, hold-the-exif,
     one-very-last-story and less-money.
     one-hundo keeps its own on purpose;
     novarena has none.
-- **Left, app by app, in each app's
-  v2.16.0 bump PR:** the package's strict
-  jump (item 3's follow-up says how).
-  Under way in less-money (#61) and
-  one-very-last-story (#77).
-- **Left here, with the next template
-  change:** keep a new shared helper from
-  failing the apps that don't call it.
-  Periphery reads the package in each
-  app's project; the app can't edit it,
-  and this repo's own check covers it. So
-  leave it out of the check in apps only
-  (Periphery's `--report-exclude`, to be
-  tried here first).
+- **Built, not released:** a new shared
+  helper no longer fails the apps that
+  don't call it. Periphery reads the
+  package in each app's project, which
+  the app can't edit, so `periphery.sh`
+  leaves out what it finds there, in apps
+  only. This repo's check still covers
+  the package, then proves the exclusion
+  on it: with the UI tests left out, a
+  plain check names the package's UI
+  test helpers and an app's doesn't.
+  Apps get it with the next release.
 - **Parked:** the UX prototyper, at the
   end.
 
@@ -967,18 +954,18 @@ count by their steps.
     expected failure, so either failing
     passed it. That PR was closed
     for the package's jump; the five
-    have the loose one.
-  - **In each app's bump PR,** as the
-    bump fails without it: Periphery
-    reads the package too, and calls a
+    had the loose one until v2.16.0.
+  - **Done in each app's bump PR**
+    (Dec 28), as the bump fails without
+    it: Periphery reads the package too,
+    and calls a
     jump no test uses unused code
     (one-very-last-story run
     52430485041). Nothing here showed
     it, as `Sample`'s tests use it.
-    Replace `App.jump` and `jumps` with
-    the sample's `app.jump(to:)`, use it
-    in `testJumpStartsAfresh`, and delete
-    `testLaunchIsNoJump`, which saves a
+    The sample's `app.jump(to:)` replaced
+    `App.jump` and `jumps`, and
+    `testLaunchIsNoJump` went, saving a
     launch (10 to 15 s) in every run.
 
 ### 4. Posters drawn with Core Graphics
@@ -1060,10 +1047,11 @@ count by their steps.
   - The release that has it changes the
     App Store images of less-money (two
     captions) and one-very-last-story
-    (one): their bump PRs fail the
-    snapshot tests until the images are
-    recorded again (`record-snapshots`).
-    Say so in the release notes.
+    (one). Done in their bump PRs (#61
+    and #77): the old images were
+    deleted in the push that adopted the
+    jump, so one full Mac run tested it
+    and drew them.
   - Even isn't always the best reading:
     one-very-last-story's likely becomes
     "Play a story, a / turn at a time"

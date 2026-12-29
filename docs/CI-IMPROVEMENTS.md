@@ -47,8 +47,8 @@ differently, with the reason.
   program-flies (#27), hold-the-exif
   (#23), one-very-last-story (#75) and
   less-money (#60) have. Its section
-  has the rest, and one follow-up
-  (captions of two lines).
+  has the rest, and the follow-up
+  (even caption lines, unreleased).
 - **Released in v2.12.0:** item 5 (#75):
   one Linux job for the quick checks,
   which the Mac jobs wait for; one fetch
@@ -234,8 +234,8 @@ Only the first is agreed, and done.
 1. **Done: shared posters** in
    one-very-last-story (#75) and
    less-money (#60), merged Dec 28
-   (item 4). Left there: captions of
-   two lines, not agreed.
+   (item 4). Then even caption lines,
+   in the next release.
 2. **The wait before the unit session:**
    closed for now. Shorter jobs remain
    the only lever on the queue.
@@ -989,32 +989,37 @@ count by their steps.
   caption of two lines breaks elsewhere
   (next point). Sizes, frame, status bar
   and screen are the same.
-- **Follow-up, not built: balance a
-  caption's lines.** `Poster` fills a
-  caption's first line, so a caption of
-  two lines can leave one word on the
-  second ("See what a photo gives /
-  away"); SwiftUI broke it evenly ("See
-  what a photo / gives away"). The
-  template's own caption moved the same
-  way and was left, as were three more
-  on Dec 28: one-very-last-story's
-  "Play a story, a turn at a / time",
-  and less-money's "Every balance in
-  one / place" and "Recent spending at
-  a / glance". hold-the-exif breaks
-  its captions by hand (`\n` in the
-  caption), which works today. The fix
-  is in `Poster.drawCaption`: when the
-  text needs more than one line, choose
-  the narrowest width that keeps the
-  same number of lines, and draw in
-  that. Then the hand breaks can go.
-  It changes the pictures of any app
-  with such a caption, which records
-  them again once (the template's
-  included), so it belongs in a release
-  with a note saying so.
+- **Follow-up, built on Dec 28, not yet
+  released: even caption lines.**
+  `Poster` filled a caption's first line,
+  so a caption of two lines could leave
+  one word on the second ("Every balance
+  in one / place"); SwiftUI broke it
+  evenly. Now `Caption` (in `Posters`)
+  draws in the narrowest width that takes
+  no more lines, never narrower than the
+  longest word. A caption on one line, or
+  with a hand break (`\n`), is drawn as
+  before, so hold-the-exif's (all broken
+  by hand) and program-flies' (one line)
+  shouldn't change. The template's own
+  ("Keep track of / everything") is
+  already as even as it gets, so
+  `CaptionTests` covers this, not its
+  images.
+  - The release that has it changes the
+    App Store images of less-money (two
+    captions) and one-very-last-story
+    (one): their bump PRs fail the
+    snapshot tests until the images are
+    recorded again (`record-snapshots`).
+    Say so in the release notes.
+  - Even isn't always the best reading:
+    one-very-last-story's likely becomes
+    "Play a story, a / turn at a time"
+    (measured with a font like iOS's, not
+    drawn). A hand break after the comma
+    fixes it there.
 - **A poster that can't be drawn** fails
   the test with no retry, and a saved
   image App Store Connect wouldn't take

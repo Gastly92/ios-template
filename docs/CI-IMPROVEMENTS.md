@@ -44,10 +44,10 @@ differently, with the reason.
   Unlike the others an app adopts item 4
   in a PR of its own, as the poster code
   was copied into each app's tests:
-  program-flies (#27) and hold-the-exif
-  (#23) have; less-money and
-  one-very-last-story haven't yet. Its
-  section has the rest, and one follow-up
+  program-flies (#27), hold-the-exif
+  (#23), one-very-last-story (#75) and
+  less-money (#60) have. Its section
+  has the rest, and one follow-up
   (captions of two lines).
 - **Released in v2.12.0:** item 5 (#75):
   one Linux job for the quick checks,
@@ -124,15 +124,12 @@ differently, with the reason.
     UI tests. program-flies' jump test
     still uses `App.show`.
   - Shared posters (item 4):
-    program-flies and hold-the-exif.
-    less-money and one-very-last-story
-    still draw with their own copies;
+    program-flies, hold-the-exif,
+    one-very-last-story and less-money.
     one-hundo keeps its own on purpose;
     novarena has none.
 - **Left, app by app:** program-flies'
-  jump test (strict), less-money's and
-  one-very-last-story's posters. Each is
-  one PR in that app.
+  jump test (strict), one PR there.
 - **Parked:** the UX prototyper, at the
   end.
 
@@ -218,9 +215,10 @@ cancelled 190).
 - **Black posters:** 15 redraws ("Poster
   came out black"), 12 in
   one-very-last-story and 3 in
-  less-money, the two apps still on
-  their own poster code (item 4). None
-  elsewhere.
+  less-money, the two apps then still
+  on their own poster code (item 4).
+  None elsewhere. Both moved to the
+  shared posters on Dec 28.
 - **Not read:** why 11 jobs failed in
   `Test (rest)` (program-flies 7,
   novarena 2, one-very-last-story 2),
@@ -230,15 +228,14 @@ cancelled 190).
 
 ### The order now
 
-A proposal, for the maintainer to decide:
-nothing here is agreed or built.
+A proposal, for the maintainer to decide.
+Only the first is agreed, and done.
 
-1. **Shared posters** in less-money and
-   one-very-last-story, one PR each
-   (item 4). First since Dec 28: the
-   wait before the unit session, which
-   led this list, has no fix in sight
-   (next section).
+1. **Done: shared posters** in
+   one-very-last-story (#75) and
+   less-money (#60), merged Dec 28
+   (item 4). Left there: captions of
+   two lines, not agreed.
 2. **The wait before the unit session:**
    closed for now. Shorter jobs remain
    the only lever on the queue.
@@ -950,9 +947,12 @@ count by their steps.
   `BlackImage.swift` are gone from its
   tests.
 - **Adopting it, app by app:** not a
-  blind copy. As of Dec 23:
-  - program-flies (#27) and hold-the-exif
-    (#23) adopted it, one PR each: the
+  blind copy. As of Dec 28, every app
+  that can has:
+  - program-flies (#27), hold-the-exif
+    (#23), one-very-last-story (#75) and
+    less-money (#60) adopted it, one PR
+    each: the
     `Posters` product listed for the unit
     test target in `project.yml`, the
     template's `AppStoreShots.swift`, the
@@ -969,25 +969,14 @@ count by their steps.
     the package draws its sizes too, or
     an adoption written for it keeps all
     three.
-  - less-money and one-very-last-story
-    are on v2.11.0 but haven't adopted
-    it: each still has its own
-    `AppStoreShots.swift`, `Poster.swift`
-    and `BlackImage.swift`, and its unit
-    test target doesn't list `Posters`.
-    A bump alone won't move them: one PR
-    each, as above. Their `Poster.swift`
-    and `BlackImage.swift` are the
-    template's old copies, unchanged;
-    `AppStoreShots.swift` too, but for
-    one word in a comment in less-money.
-    Read each app's shots, sizes and
-    captions in `AppStoreTests.swift`
-    before copying (less-money saves six
-    images, one-very-last-story four),
-    and look at captions of two lines in
-    the new pictures (the follow-up
-    below).
+  - In one-very-last-story and
+    less-money the run that drew the
+    images passed the whole suite, with
+    no black poster and no second try
+    (52333985684, 52401338245), and the
+    images' commit reused it: one Mac
+    run each, after three and one
+    cancelled waiting for a Mac.
   - novarena has no App Store posters:
     nothing to do.
 
@@ -1008,7 +997,12 @@ count by their steps.
   away"); SwiftUI broke it evenly ("See
   what a photo / gives away"). The
   template's own caption moved the same
-  way and was left. hold-the-exif breaks
+  way and was left, as were three more
+  on Dec 28: one-very-last-story's
+  "Play a story, a turn at a / time",
+  and less-money's "Every balance in
+  one / place" and "Recent spending at
+  a / glance". hold-the-exif breaks
   its captions by hand (`\n` in the
   caption), which works today. The fix
   is in `Poster.drawCaption`: when the

@@ -99,10 +99,11 @@ differently, with the reason.
 - **Not built:**
   a fix for item 7's stall (its cause
   isn't known yet), the
-  push-once guideline
+  push-once guideline.
+- **Built, not yet released** (after
+  v2.15.2): even caption lines (item 4)
   and a strict jump in the package (item
-  3: five apps have their own, in their
-  UI tests).
+  3).
 - **App pins** (`ios-build.yml` on each
   default branch), read Dec 26, 02:45
   UTC: all six apps v2.15.2, in every
@@ -119,17 +120,20 @@ differently, with the reason.
   - Strict jump tests (item 3's
     follow-up): one-hundo, novarena,
     hold-the-exif, less-money and
-    one-very-last-story have `App.jump`
-    and `testLaunchIsNoJump` in their own
-    UI tests. program-flies' jump test
-    still uses `App.show`.
+    one-very-last-story have their own
+    `App.jump` and `testLaunchIsNoJump`;
+    program-flies has them in a PR
+    (#48). All move to the package's,
+    below.
   - Shared posters (item 4):
     program-flies, hold-the-exif,
     one-very-last-story and less-money.
     one-hundo keeps its own on purpose;
     novarena has none.
-- **Left, app by app:** program-flies'
-  jump test (strict), one PR there.
+- **Left, app by app, with each app's
+  next change** (no PR or Mac run of its
+  own): the package's strict jump (item
+  3's follow-up says how).
 - **Parked:** the UX prototyper, at the
   end.
 
@@ -919,17 +923,32 @@ count by their steps.
   stays as is. The logic ships through the
   package pin; apps change only the tests
   that need it.
-  As of Dec 23 the package has no such
-  helper. Five apps wrote it themselves:
-  `App.jump` in their UI tests' `App`
-  (one-hundo: `TestApp`), which shows the
-  screen and fails unless the count of
-  jumps went up by one, with a
-  `testLaunchIsNoJump` that expects that
-  failure after a fresh launch. Left:
-  program-flies' `JumpTests`, and moving
-  the helper into `ScreenTests` so new
-  apps get it.
+  Built on Dec 28, not yet released:
+  `ScreenJumping.jump(to:in:)`. It jumps
+  within the app it's given and fails if
+  it can't, and has no launch to fall
+  back on, so nothing to mistake for a
+  jump. `JumpTests` here test it once for
+  every app: a jump shows the screen
+  afresh, and one that can't be made
+  fails.
+  - Before it, five apps wrote their own
+    `App.jump`, which calls `show` and
+    checks the count of jumps went up by
+    one, with a `testLaunchIsNoJump` that
+    expects its failure. Dot found that
+    test too loose in program-flies #48:
+    its check of the count sat inside the
+    expected failure, so either failing
+    passed it. Fixed there; the five
+    have the loose one.
+  - **In each app,** with its next
+    change, once it pins the release:
+    replace `App.jump` and `jumps` with
+    the sample's `app.jump(to:)`, use it
+    in `testJumpStartsAfresh`, and delete
+    `testLaunchIsNoJump`, which saves a
+    launch (10 to 15 s) in every run.
 
 ### 4. Posters drawn with Core Graphics
 

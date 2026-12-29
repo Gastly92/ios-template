@@ -48,6 +48,26 @@ public enum ScreenJumping {
     app = launched
     return launched
   }
+
+  /// Jumps to `screen` (its raw value)
+  /// within `app`, which `show` launched,
+  /// for tests of the jump itself: fails
+  /// the test if it can't, and never
+  /// launches the app again, which would
+  /// also show the screen afresh.
+  public static func jump(
+    to screen: String,
+    in app: XCUIApplication,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
+    XCTAssertTrue(
+      app.jump(to: screen),
+      "No jump to \(screen)",
+      file: file,
+      line: line
+    )
+  }
 }
 
 extension XCUIApplication {

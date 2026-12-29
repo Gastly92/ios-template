@@ -860,6 +860,12 @@ Silence and green CI are not consent.
   than ignore it; no `periphery:ignore`
   comments. For a real false positive,
   restructure the code or ask the user.
+  In an app, `periphery.sh` leaves out
+  the template's packages (`.ci`), so a
+  helper added there fails no app that
+  doesn't call it yet; here, where they
+  can be edited, it checks them too, and
+  that an app's check leaves them out.
 - Saved data (SwiftData) must never be
   lost. The models are in
   `Models/Schema.swift` (`SchemaV1`, used

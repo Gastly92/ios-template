@@ -134,15 +134,18 @@ differently, with the reason.
     one-very-last-story and less-money.
     one-hundo keeps its own on purpose;
     novarena has none.
-- **Left here, with the next template
-  change:** keep a new shared helper from
-  failing the apps that don't call it.
-  Periphery reads the package in each
-  app's project; the app can't edit it,
-  and this repo's own check covers it. So
-  leave it out of the check in apps only
-  (Periphery's `--report-exclude`, to be
-  tried here first).
+- **Built, not released:** a new shared
+  helper no longer fails the apps that
+  don't call it. Periphery reads the
+  package in each app's project, which
+  the app can't edit, so `periphery.sh`
+  leaves out what it finds there, in apps
+  only. This repo's check still covers
+  the package, then proves the exclusion
+  on it: with the UI tests left out, a
+  plain check names the package's UI
+  test helpers and an app's doesn't.
+  Apps get it with the next release.
 - **Parked:** the UX prototyper, at the
   end.
 

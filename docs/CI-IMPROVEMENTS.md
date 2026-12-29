@@ -100,10 +100,24 @@ differently, with the reason.
   a fix for item 7's stall (its cause
   isn't known yet), the
   push-once guideline.
-- **Built, not yet released** (after
-  v2.15.2): even caption lines (item 4)
-  and a strict jump in the package (item
-  3).
+- **Released in v2.16.0:** even caption
+  lines (item 4) and a strict jump in the
+  package (item 3). An app's bump fails
+  Periphery until its tests use the jump
+  (item 3's follow-up).
+- [ ] **Decision needed, `jump-bumps`:**
+  how one-hundo, novarena, hold-the-exif
+  and program-flies get past that.
+  - Recommended: push the switch to the
+    package's jump to each bump PR. The
+    apps were to make it anyway, and it
+    adds no Mac run beyond the bump's,
+    but for a few minutes where the bump
+    fails first.
+  - Or a v2.16.1 that leaves the package
+    out of the apps' Periphery check:
+    a Mac run here, then new bumps.
+  - Blocks: those four bumps.
 - **App pins** (`ios-build.yml` on each
   default branch), read Dec 26, 02:45
   UTC: all six apps v2.15.2, in every
@@ -131,10 +145,20 @@ differently, with the reason.
     one-very-last-story and less-money.
     one-hundo keeps its own on purpose;
     novarena has none.
-- **Left, app by app, with each app's
-  next change** (no PR or Mac run of its
-  own): the package's strict jump (item
-  3's follow-up says how).
+- **Left, app by app, in each app's
+  v2.16.0 bump PR:** the package's strict
+  jump (item 3's follow-up says how).
+  Under way in less-money (#61) and
+  one-very-last-story (#77).
+- **Left here, with the next template
+  change:** keep a new shared helper from
+  failing the apps that don't call it.
+  Periphery reads the package in each
+  app's project; the app can't edit it,
+  and this repo's own check covers it. So
+  leave it out of the check in apps only
+  (Periphery's `--report-exclude`, to be
+  tried here first).
 - **Parked:** the UX prototyper, at the
   end.
 
@@ -924,7 +948,7 @@ count by their steps.
   stays as is. The logic ships through the
   package pin; apps change only the tests
   that need it.
-  Built on Dec 28, not yet released:
+  Released in v2.16.0:
   `ScreenJumping.jump(to:in:)`. It jumps
   within the app it's given and fails if
   it can't, and has no launch to fall
@@ -944,9 +968,14 @@ count by their steps.
     passed it. That PR was closed
     for the package's jump; the five
     have the loose one.
-  - **In each app,** with its next
-    change, once it pins the release:
-    replace `App.jump` and `jumps` with
+  - **In each app's bump PR,** as the
+    bump fails without it: Periphery
+    reads the package too, and calls a
+    jump no test uses unused code
+    (one-very-last-story run
+    52430485041). Nothing here showed
+    it, as `Sample`'s tests use it.
+    Replace `App.jump` and `jumps` with
     the sample's `app.jump(to:)`, use it
     in `testJumpStartsAfresh`, and delete
     `testLaunchIsNoJump`, which saves a
@@ -1010,8 +1039,8 @@ count by their steps.
   caption of two lines breaks elsewhere
   (next point). Sizes, frame, status bar
   and screen are the same.
-- **Follow-up, built on Dec 28, not yet
-  released: even caption lines.**
+- **Follow-up, released in v2.16.0: even
+  caption lines.**
   `Poster` filled a caption's first line,
   so a caption of two lines could leave
   one word on the second ("Every balance

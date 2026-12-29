@@ -122,9 +122,10 @@ differently, with the reason.
     hold-the-exif, less-money and
     one-very-last-story have their own
     `App.jump` and `testLaunchIsNoJump`;
-    program-flies has them in a PR
-    (#48). All move to the package's,
-    below.
+    program-flies' jump test is still
+    the loose one (its PR, #48, was
+    closed for this). All move to the
+    package's, below.
   - Shared posters (item 4):
     program-flies, hold-the-exif,
     one-very-last-story and less-money.
@@ -940,7 +941,8 @@ count by their steps.
     test too loose in program-flies #48:
     its check of the count sat inside the
     expected failure, so either failing
-    passed it. Fixed there; the five
+    passed it. That PR was closed
+    for the package's jump; the five
     have the loose one.
   - **In each app,** with its next
     change, once it pins the release:

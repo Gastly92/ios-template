@@ -954,7 +954,8 @@ count by their steps.
     had the loose one until v2.16.0.
   - **Done in each app's bump PR**
     (Dec 28), as the bump fails without
-    it: Periphery reads the package too, and calls a
+    it: Periphery reads the package too,
+    and calls a
     jump no test uses unused code
     (one-very-last-story run
     52430485041). Nothing here showed

@@ -28,7 +28,9 @@ public struct Poster {
 
   /// `screen`, as drawn on a phone of
   /// `screenSize`, under `caption` (a short
-  /// phrase that adds to the picture), on
+  /// phrase that adds to the picture; its
+  /// lines come out even, unless it has
+  /// line breaks of its own), on
   /// a gradient of `colors`, top to bottom
   /// (pick ones white text reads well on).
   /// `dark` for a screen in dark mode: a
@@ -138,44 +140,20 @@ public struct Poster {
   /// The caption, centered in the space
   /// above the phone.
   private func drawCaption() {
-    let style = NSMutableParagraphStyle()
-    style.alignment = .center
-    let text = NSAttributedString(
-      string: caption,
-      attributes: [
-        .font: UIFont.systemFont(
-          ofSize: 34,
-          weight: .bold
-        ),
-        .foregroundColor: UIColor.white,
-        .paragraphStyle: style,
-      ]
+    let text = Caption(caption)
+    let width = text.evenWidth(
+      within: Layout.page.width
+        - 2 * Layout.margin
     )
-    let width = Layout.page.width
-      - 2 * Layout.margin
-    let wraps: NSStringDrawingOptions = [
-      .usesLineFragmentOrigin,
-      .usesFontLeading,
-    ]
-    let needed = text.boundingRect(
-      with: CGSize(
-        width: width,
-        height: .greatestFiniteMagnitude
-      ),
-      options: wraps,
-      context: nil
-    )
-    let height = ceil(needed.height)
+    let height = text.height(width)
     let above = Layout.frame.minY
     text.draw(
-      with: CGRect(
-        x: Layout.margin,
+      in: CGRect(
+        x: (Layout.page.width - width) / 2,
         y: (above - height) / 2,
         width: width,
         height: height
-      ),
-      options: wraps,
-      context: nil
+      )
     )
   }
 

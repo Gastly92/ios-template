@@ -1841,6 +1841,16 @@ count by their steps.
      checked. So a small Objective-C
      function, `LaunchCatching`, catches
      it, for this message only.
+     **Proven once, forced** (run
+     52661367993 attempt 2): in `rest`,
+     with `continueAfterFailure` off,
+     the report came 254 s after the
+     launch; the test went on, did its
+     steps, and the 7 after it passed.
+     In localization the freeze came too
+     late to stall. No real stall has
+     met it yet, nor has the failure
+     when no report comes.
   2. **Wait before the session** until a
      lowest-priority command gets a
      turn. It might prevent both kinds,

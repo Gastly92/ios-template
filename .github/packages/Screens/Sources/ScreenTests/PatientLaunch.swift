@@ -113,12 +113,7 @@ extension XCUIApplication {
     within seconds: TimeInterval,
     since start: Date
   ) -> Bool {
-    // TEMPORARY: see prove-stall.sh.
-    let forced = FileManager.default
-      .fileExists(
-        atPath: "/private/tmp/no-report"
-      )
-    let running = !forced && wait(
+    let running = wait(
       for: .runningForeground,
       timeout: seconds
     )

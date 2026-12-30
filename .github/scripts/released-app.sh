@@ -35,9 +35,6 @@ app=(Sample SampleTests SampleUITests
 if [ "${1:-}" = run ]; then
   # Its sessions' outputs aren't the job's.
   export GITHUB_OUTPUT=/dev/null
-  # TEMPORARY: see prove-stall.sh.
-  export PROVE_STALL=1
-  rm -rf build/stalls
   xcodegen generate
   "$here/run-tests.sh" boot
   "$here/run-tests.sh" build

@@ -64,6 +64,54 @@ KILL = (
     "testDeletes]' failed (67.2 seconds).\n")
 
 
+class Alone(unittest.TestCase):
+    """Which tests to run again without
+    the rest of the session."""
+
+    HUNG = f"{UI}/ListTests/testOpens"
+    END = f"Test Suite '{UI}.xctest' failed"
+
+    def log(self, *parts):
+        begun = "".join(
+            line.split("' ")[0]
+            + "' started.\n"
+            for part in parts
+            for line in part.splitlines()
+            if line.startswith("Test Case"))
+        return begun + "".join(parts) \
+            + self.END + " at 2026.\n"
+
+    def test_others_passed(self):
+        log = self.log(STALL, UI_OK)
+        self.assertEqual(
+            stall.alone(log, UI),
+            [self.HUNG])
+        both = self.log(STALL, UI_OK, KILL)
+        self.assertEqual(
+            stall.alone(both, UI),
+            [self.HUNG,
+             f"{UI}/ListTests/testDeletes"])
+
+    def test_none_passed(self):
+        self.assertEqual(stall.alone(
+            self.log(STALL), UI), [])
+
+    def test_not_all_ended(self):
+        """A test that never ended, a
+        session cut short, or a runner
+        that crashed on the way."""
+        log = self.log(STALL, UI_OK)
+        begun = f"Test Case '-[{UI}.A " \
+            "testB]' started.\n"
+        for bad in (
+                begun + log,
+                log.replace(self.END, ""),
+                log + "Restarting after "
+                "unexpected exit"):
+            self.assertEqual(
+                stall.alone(bad, UI), [])
+
+
 class Stalled(unittest.TestCase):
     def check(self, log, want):
         self.assertIs(

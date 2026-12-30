@@ -33,6 +33,14 @@ other error. The recognized stalls are:
 
 Otherwise 1, so the failure stands (a
 retry's green run would hide it).
+
+Prints the stalled tests, one a line as
+xcodebuild names them, when running just
+those again is enough: other UI tests
+passed, and the log shows every test that
+started ended, in a session that ran to
+its end. Prints nothing when that isn't
+certain: then run the whole shard.
 """
 import re
 import sys
@@ -74,6 +82,31 @@ def kind(test, why, ui):
     return None
 
 
+STARTED = re.compile(
+    r"Test Case '-\[(\S+ \S+)\]' started")
+ENDED = re.compile(
+    r"Test Case '-\[(\S+ \S+)\]' "
+    r"(passed|failed|skipped)")
+
+
+def alone(log, ui):
+    """The stalled tests, if every other
+    test of the session ran."""
+    ended = dict(ENDED.findall(log))
+    end = f"Test Suite '{ui}.xctest' failed"
+    if (end not in log
+            or "Restarting after" in log
+            or set(STARTED.findall(log))
+            != set(ended)
+            or "passed" not in
+            ended.values()):
+        return []
+    return [
+        re.sub(r"[. ]", "/", test)
+        for test, result in ended.items()
+        if result == "failed"]
+
+
 def stalled(log, ui):
     failed = set(FAILED.findall(log))
     passed = re.search(
@@ -104,7 +137,10 @@ def main():
     with open(path, encoding="utf-8",
               errors="replace") as f:
         log = f.read()
-    sys.exit(0 if stalled(log, ui) else 1)
+    if not stalled(log, ui):
+        sys.exit(1)
+    for test in alone(log, ui):
+        print(test)
 
 
 if __name__ == "__main__":

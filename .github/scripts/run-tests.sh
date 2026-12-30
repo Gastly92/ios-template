@@ -362,6 +362,15 @@ seen() {
 run() {
   seen || true
   rm -rf build/test.xcresult
+  # TEMPORARY: see prove-stall.sh.
+  count=$((${count:-0} + 1))
+  if [ "${GITHUB_ACTIONS:-}" = true ] \
+    && [ "$shard" = rest ] \
+    && [ "$count" -eq 1 ]; then
+    rm -f build/test.log
+    "$(dirname "$0")/prove-stall.sh" \
+      > build/prove.log 2>&1 &
+  fi
   status=0
   xcodebuild test-without-building \
     -xctestrun "$plan" \
@@ -832,6 +841,19 @@ for one in "${tries[@]}"; do
   fi
   grep -E "($shown)" "$one" || true
 done
+
+# TEMPORARY: see prove-stall.sh.
+if [ "${GITHUB_ACTIONS:-}" = true ] \
+  && [ "$shard" = rest ]; then
+  cat build/prove.log || true
+  for one in build/stalls/rest.xcresult \
+    build/second.xcresult \
+    build/test.xcresult; do
+    echo "PROOF lines covered in $one:"
+    xcrun xccov view --report \
+      --only-targets "$one" || true
+  done
+fi
 
 # A launch XCTest gave up on, whose app was
 # then reported running, so its test went

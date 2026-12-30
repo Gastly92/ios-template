@@ -103,10 +103,10 @@ differently, with the reason.
   report, option 1 in item 7's "Found:
   the app did launch".
 - **Built, not released:** that wait,
-  `launchPatiently` in the `Screens`
-  package. Each app calls it in place
-  of `app.launch()` in its `App.start`,
-  one line, best in its bump PR.
+  in the `Screens` package. Apps get it
+  with the bump alone: their own
+  `app.launch()` becomes the patient one
+  (#98; "Ship it once" says how).
 - **Released in v2.16.0:** even caption
   lines (item 4) and a strict jump in the
   package (item 3). An app's bump fails
@@ -369,6 +369,24 @@ The rule for every item here and every
 later change: build it so that a release
 reaches every app through its pins, with
 no PR in each app beyond Dependabot's bump.
+The working rules for agents are in
+`AGENTS.md`, "Releases need no app changes".
+
+- **Broken twice, so now checked**
+  (the maintainer, Dec 30: rollouts
+  should "just hit the apps free of
+  needing changes like this"). v2.16.0's
+  strict jump needed an edit in five apps'
+  bump PRs. The launch stall fix (#97) was
+  about to need one in all six, as a new
+  `launchPatiently()` for each app's copied
+  `App.start` to call. Both were written
+  down as steps for the apps, with this
+  rule already here: nothing tested it.
+  Before a release, #98 moved the second
+  into the package, and added the `Last
+  release's app` step
+  (`released-app.sh`) to `Build & Test`.
 
 - **Shared already:** the reusable
   workflows (`app-ci.yml`, `app-upload.yml`,
@@ -1858,6 +1876,18 @@ count by their steps.
      before any UI test passed). So
      `LaunchCatching` lets XCTest's throw
      through (Dot's review of #97).
+     **No app edits** (#98): the first
+     version needed `launchPatiently()` in
+     each app's `App.start`. Now the
+     package replaces what `launch()` does
+     (`LaunchReplacing`, Objective-C) when
+     `App.start` calls
+     `ScreenJumping.forget()`, as all six
+     apps' do right before they launch
+     (read Dec 30). It covers every later
+     launch in the session too, such as
+     one-very-last-story's plain
+     `app.launch()` in a test.
      **Proven once, forced** (run
      52688775492): localization's launch
      stalled, and the package was told no

@@ -23,7 +23,46 @@ public func isUnreportedLaunch(
 }
 
 extension XCUIApplication {
-  /// Launches the app as `launch()` does.
+  /// Whether `launch()` is the patient one
+  /// below, not XCTest's own.
+  @MainActor public private(set)
+  static var launchesPatiently = false
+
+  /// Makes every `launch()` the patient one
+  /// below. Hidden from the caller, so on
+  /// purpose: apps keep their own copy of
+  /// the code that launches them, and a
+  /// release must reach them without an
+  /// edit there (AGENTS.md, "Releases need
+  /// no app changes"). `ScreenJumping`
+  /// calls it, as every app's `App.start`
+  /// calls `ScreenJumping.forget()` just
+  /// before it launches.
+  @MainActor
+  static func launchPatiently() {
+    if launchesPatiently {
+      return
+    }
+    launchesPatiently = LaunchReplacing(
+      XCUIApplication.self
+    ) { launched in
+      guard let app = launched
+        as? XCUIApplication
+      else { return }
+      MainActor.assumeIsolated {
+        app.launchWaiting()
+      }
+    }
+    if !launchesPatiently {
+      XCTFail(
+        "XCUIApplication has no launch()"
+          + " to make patient"
+      )
+    }
+  }
+
+  /// Launches the app as XCTest's `launch()`
+  /// does.
   /// If XCTest gives up on hearing that it
   /// runs (`isUnreportedLaunch`), the app
   /// has started: on CI's busy runners the
@@ -41,10 +80,8 @@ extension XCUIApplication {
   /// printed here, and `launch-stall.py`
   /// knows the failure's words.
   @MainActor
-  public func launchPatiently(
-    upTo seconds: TimeInterval = 180,
-    file: StaticString = #filePath,
-    line: UInt = #line
+  private func launchWaiting(
+    upTo seconds: TimeInterval = 180
   ) {
     let start = Date()
     var late = false
@@ -55,9 +92,7 @@ extension XCUIApplication {
         LaunchCatching(self) {
           late && self.isReported(
             within: seconds,
-            since: start,
-            file: file,
-            line: line
+            since: start
           )
         }
       },
@@ -76,9 +111,7 @@ extension XCUIApplication {
   @MainActor
   private func isReported(
     within seconds: TimeInterval,
-    since start: Date,
-    file: StaticString,
-    line: UInt
+    since start: Date
   ) -> Bool {
     let running = wait(
       for: .runningForeground,
@@ -95,9 +128,7 @@ extension XCUIApplication {
     } else {
       XCTFail(
         "App launch stalled: never"
-          + " reported running",
-        file: file,
-        line: line
+          + " reported running"
       )
     }
     return running

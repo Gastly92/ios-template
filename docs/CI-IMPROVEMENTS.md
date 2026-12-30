@@ -1841,15 +1841,14 @@ count by their steps.
      checked. So a small Objective-C
      function, `LaunchCatching`, catches
      it, for this message only.
-     **Proven once, forced** (run
-     52661367993 attempt 2): in `rest`,
+     **Proven twice, forced** (runs
+     52661367993 attempt 2, and
+     52688775492: 100 s): in `rest`,
      with `continueAfterFailure` off,
      the report came 254 s after the
      launch; the test went on, did its
      steps, and the 7 after it passed.
-     In localization the freeze came too
-     late to stall. No real stall has
-     met it yet.
+     No real stall has met it yet.
      **When no report comes** the test
      fails and must end there: localization
      goes on after a failure, so it would
@@ -1859,6 +1858,13 @@ count by their steps.
      before any UI test passed). So
      `LaunchCatching` lets XCTest's throw
      through (Dot's review of #97).
+     **Proven once, forced** (run
+     52688775492): localization's launch
+     stalled, and the package was told no
+     report came, skipping its 3 minutes.
+     The test failed with that one error
+     and no step after it; the shard ran
+     once more and passed.
   2. **Wait before the session** until a
      lowest-priority command gets a
      turn. It might prevent both kinds,

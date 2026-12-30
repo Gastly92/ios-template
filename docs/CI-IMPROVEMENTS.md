@@ -48,7 +48,7 @@ differently, with the reason.
   (#23), one-very-last-story (#75) and
   less-money (#60) have. Its section
   has the rest, and the follow-up
-  (even caption lines, unreleased).
+  (even caption lines, in v2.16.0).
 - **Released in v2.12.0:** item 5 (#75):
   one Linux job for the quick checks,
   which the Mac jobs wait for; one fetch
@@ -97,9 +97,16 @@ differently, with the reason.
   its own, not item 7's launch stall:
   "A failed screen jump", below.
 - **Not built:**
-  a fix for item 7's stall (its cause
-  isn't known yet), the
-  push-once guideline.
+  the push-once guideline.
+- [x] **Decided, `stall-fix`** (the
+  maintainer, Dec 30): wait for the late
+  report, option 1 in item 7's "Found:
+  the app did launch".
+- **Built, not released:** that wait,
+  `launchPatiently` in the `Screens`
+  package. Each app calls it in place
+  of `app.launch()` in its `App.start`,
+  one line, best in its bump PR.
 - **Released in v2.16.0:** even caption
   lines (item 4) and a strict jump in the
   package (item 3). An app's bump fails
@@ -251,15 +258,15 @@ Only the first is agreed, and done.
    one-very-last-story (#75) and
    less-money (#60), merged Dec 28
    (item 4). Then even caption lines,
-   in the next release.
+   released in v2.16.0.
 2. **The wait before the unit session:**
    closed for now. Shorter jobs remain
    the only lever on the queue.
 3. **Item 7:** keep the new order for
-   now. The
-   next logging reads the simulator
-   during a stalled launch, not before
-   it.
+   now. The stall's cause was read from
+   the kept bundles on Dec 30, and the
+   fix (`stall-fix`) built. Count late
+   launches and stalls once apps use it.
 4. **Dropped:** the throwaway launch in
    the pseudo-language (stalls land in
    `rest` too). **Lower:** the push-once
@@ -1748,7 +1755,8 @@ count by their steps.
     while a launch stalls (the
     simulator's log, or a sample of
     what holds the launch), saved
-    with the stalled try. Not built.
+    with the stalled try. Not needed:
+    Xcode saves both (next).
   - **Keep the new order for now:** on
     the lower rate of jobs with a
     stall seen so far, not a proven
@@ -1756,6 +1764,114 @@ count by their steps.
     before, and each stall there costs
     a whole session again. Count again
     with more jobs.
+- **Found: the app did launch** (Dec 30,
+  from the 17 `stalls` artifacts still
+  kept, Dec 23 to 28). When a launch
+  fails, Xcode saves a five-second
+  sample of every process on the Mac
+  (`spindump`) and its own session log
+  in the result bundle, so no new
+  logging was needed.
+  - **"Does not have a process ID"** (9
+    of the 17): all 12 launches that
+    failed this way had started the app,
+    1 to 31 s after XCTest asked.
+    XCTest then waits 60 s for the
+    simulator to report it running. The
+    report came 73 to 187 s after the
+    launch in 7, 484 s in one, and not
+    before the test ended in 4. In the
+    6 launches of those same sessions
+    that worked it took under 1 s.
+  - **What holds the report up:** it
+    goes through `runningboardd` and
+    `testmanagerd`, partly on threads of
+    the lowest priority (4), which run
+    only when nothing else wants the
+    CPU. 14 of the 15 samples show 230
+    to 600 such simulator threads ready
+    to run and given no CPU for over
+    3 s before the sample, some for
+    minutes, with `testmanagerd`'s,
+    `runningboardd`'s or SpringBoard's
+    among them. The 15th
+    (one-very-last-story 51727785729)
+    has 57, and shows the report itself
+    waiting on `runningboardd`.
+  - **Not proven:** Xcode samples only
+    failed launches, so none shows a
+    good one to compare. The sampler
+    itself takes about a quarter of the
+    CPU while it runs, so the samples
+    don't say what kept the Mac busy
+    before. The waits do predate it.
+  - **Why load didn't show it:** load
+    counts the threads waiting, not
+    whether the lowest ones get a turn.
+  - **Xcode's launch timeout** (3 of the
+    17): the launch itself took 83 to
+    151 s, past the same 60 s. Samples
+    show the same waiting; likely the
+    same cause, at an earlier step.
+  - **The other 5:** the test runner
+    didn't start (3) and "Failed to
+    terminate" (2). No sample, not
+    explained.
+- **Options, `stall-fix`** (the first
+  chosen, Dec 30):
+  1. **Wait for the late report**: in the
+     shared
+     package, when a launch fails with
+     exactly this message, wait up to
+     about 3 more minutes for the app to
+     be reported running, then go on.
+     Tied to a detected sign, never
+     blind. In 7 of the 12 it would
+     have come within 187 s, saving the
+     session's second run, which stays
+     for the others.
+     **A trap, seen in CI** (#97, run
+     52657529072, with a stall forced by
+     freezing `testmanagerd`): marking
+     the failure expected isn't enough.
+     XCTest throws to end the test
+     anyway, whatever
+     `continueAfterFailure`, and the
+     test then passes with nothing
+     checked. So a small Objective-C
+     function, `LaunchCatching`, catches
+     it, for this message only.
+     **Proven twice, forced** (runs
+     52661367993 attempt 2, and
+     52688775492: 100 s): in `rest`,
+     with `continueAfterFailure` off,
+     the report came 254 s after the
+     launch; the test went on, did its
+     steps, and the 7 after it passed.
+     No real stall has met it yet.
+     **When no report comes** the test
+     fails and must end there: localization
+     goes on after a failure, so it would
+     add errors of its own, and the shard
+     would then not run again (it does
+     only when a stall is the one failure,
+     before any UI test passed). So
+     `LaunchCatching` lets XCTest's throw
+     through (Dot's review of #97).
+     **Proven once, forced** (run
+     52688775492): localization's launch
+     stalled, and the package was told no
+     report came, skipping its 3 minutes.
+     The test failed with that one error
+     and no step after it; the shard ran
+     once more and passed.
+  2. **Wait before the session** until a
+     lowest-priority command gets a
+     turn. It might prevent both kinds,
+     but costs time in every run, and
+     nothing shows yet how long.
+  3. **Leave it:** the second run
+     already saves most jobs.
 - **Change:** keep the stalled attempt's
   `build/test.log` and result bundle as an
   artifact (today the re-run overwrites them,

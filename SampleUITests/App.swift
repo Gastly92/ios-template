@@ -33,7 +33,7 @@ extension XCUIApplication {
     // This launch replaces the app `show`
     // jumps within.
     ScreenJumping.forget()
-    app.launch()
+    app.launchPatiently()
     return app
   }
 

@@ -386,6 +386,7 @@ shown+='|error:|\*\* TEST'
 shown+='|Long-press read as a tap'
 shown+='|Tap on a field lost'
 shown+='|Poster came out black'
+shown+='|App launch reported late'
 
 # Each failed test's log, folded.
 failures() {
@@ -755,6 +756,22 @@ if [ "$status" -eq 65 ] \
 fi
 
 grep -E "($shown)" build/test.log || true
+
+# A launch XCTest gave up on, whose app was
+# then reported running, so its test went
+# on (`launchPatiently`, in the `Screens`
+# package): no failure, but said, to count
+# them.
+late=$(grep -c \
+  '^App launch reported late' \
+  build/test.log || true)
+if [ "${late:-0}" -gt 0 ]; then
+  echo "::warning::$late app launch(es)" \
+    "in the $shard tests were reported" \
+    "late; the tests waited and went on."
+  echo "App launch reported late" \
+    "($shard): $late" >> "$summary"
+fi
 
 echo "Tests ($shard):" \
   "$((SECONDS - start)) s" >> "$summary"

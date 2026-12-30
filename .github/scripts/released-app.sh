@@ -8,10 +8,11 @@
 # need edits in every app: move the change
 # into the shared piece instead (AGENTS.md,
 # "Releases need no app changes").
-# When that can't be done, or a changed
-# look is meant (apps then record images
-# again), ask the maintainer first, then
-# add a line to .github/app-changes.txt:
+# For the next major version, or a changed
+# look that is meant (apps then record
+# images again), agreed with the
+# maintainer first, add a line to
+# .github/app-changes.txt:
 #   v2.16.0: what apps must do, and why
 # It turns a failure into a warning until
 # the next release, whose tag is another.

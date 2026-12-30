@@ -387,6 +387,11 @@ The working rules for agents are in
   into the package, and added the `Last
   release's app` step
   (`released-app.sh`) to `Build & Test`.
+- **For the next major version:** changes
+  that need an edit in every app wait
+  here and ship together, e.g. as v3.0.0
+  (the maintainer, Dec 30). No date, and
+  nothing waits yet.
 
 - **Shared already:** the reusable
   workflows (`app-ci.yml`, `app-upload.yml`,

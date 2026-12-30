@@ -126,13 +126,21 @@ scripts and the `Screens` package. So:
   app has, nor a script or workflow made
   stricter: check those against the apps
   yourself.
-- Exceptions are the maintainer's to
-  allow, asked before building, not in
-  release notes: a look changed on
-  purpose (apps record images again), or
-  a thing only an app's file can do. Then
-  add the line `released-app.sh` describes
-  to `.github/app-changes.txt`.
+- A change that apps really must make
+  (only an app's file can do it, or an old
+  call has to go) waits for the next major
+  version, e.g. v3.0.0, the one kind of
+  release that may need edits in apps (the
+  maintainer, Dec 30). Collect such changes
+  in the plan's "For the next major
+  version" and ship them together, so apps
+  change once. Never in a patch or minor.
+- A look changed on purpose (apps record
+  images again) can go in a minor, if the
+  maintainer agrees before it's built.
+- For either, add the line
+  `released-app.sh` describes to
+  `.github/app-changes.txt`.
 
 Why, and what is still copied:
 docs/CI-IMPROVEMENTS.md, "Ship it once".
@@ -140,8 +148,9 @@ docs/CI-IMPROVEMENTS.md, "Ship it once".
 Versions: patch for fixes, minor for new
 settings or defaults that work with
 existing callers, major when apps must
-change too. Explain any changed default
-and how to opt out in the release notes.
+change too (see above). Explain any
+changed default and how to opt out in
+the release notes.
 Settings are the shared workflows'
 inputs, which the callers pass:
 `app-ci.yml`'s `parallel`, `ui-tests`

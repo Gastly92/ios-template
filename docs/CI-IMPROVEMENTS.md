@@ -1893,6 +1893,13 @@ count by their steps.
      launch in the session too, such as
      one-very-last-story's plain
      `app.launch()` in a test.
+     **Proven, forced** (run 52699068399):
+     v2.16.0's sample app, its code as
+     released, with the new package. In
+     `rest` the report came after 101 s
+     and the test went on; localization,
+     told no report came, failed with that
+     one error, ran once more and passed.
      **Proven once, forced** (run
      52688775492): localization's launch
      stalled, and the package was told no

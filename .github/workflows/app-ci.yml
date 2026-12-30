@@ -800,7 +800,9 @@ jobs:
     # A shard run once more after a stall
     # (run-tests.sh): the first try's log
     # and results, which the second
-    # overwrites, to find the cause. Named
+    # overwrites, to find the cause. Also
+    # a failed session's whose app stopped
+    # answering or missed a jump. Named
     # by attempt: a re-run of the job has
     # the same run, and one with no stall
     # uploads nothing, so it would leave
@@ -1027,7 +1029,7 @@ jobs:
     - name: Test (localization)
       if: >-
         steps.tests.outputs.ui == 'true'
-      timeout-minutes: 25
+      timeout-minutes: 35
       run: |
         .ci/.github/scripts/run-tests.sh \
           test localization
@@ -1043,13 +1045,16 @@ jobs:
     # `ui`, false only for none. As in
     # the matrix, a failed UI shard fails
     # the job but its siblings run.
+    # 35 minutes, here and above: a slow
+    # first try took 25 (novarena), and a
+    # late launch may wait 3 more.
     - name: Test (rest)
       if: >-
         !cancelled()
         && steps.tests.outputs.ui == 'true'
         && steps.tests.outputs.rest
         != 'false'
-      timeout-minutes: 25
+      timeout-minutes: 35
       run: |
         .ci/.github/scripts/run-tests.sh \
           test rest
@@ -1120,7 +1125,9 @@ jobs:
     # A shard run once more after a stall
     # (run-tests.sh): the first try's log
     # and results, which the second
-    # overwrites, to find the cause. Named
+    # overwrites, to find the cause. Also
+    # a failed session's whose app stopped
+    # answering or missed a jump. Named
     # by attempt: a re-run of the job has
     # the same run, and one with no stall
     # uploads nothing, so it would leave

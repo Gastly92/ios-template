@@ -102,11 +102,19 @@ differently, with the reason.
   maintainer, Dec 30): wait for the late
   report, option 1 in item 7's "Found:
   the app did launch".
-- **Built, not released:** that wait,
-  in the `Screens` package. Apps get it
-  with the bump alone: their own
+- **Released in v2.17.0** (Dec 30): that
+  wait, in the `Screens` package. Apps
+  get it with the bump alone: their own
   `app.launch()` becomes the patient one
-  (#98; "Ship it once" says how).
+  (#98; "Ship it once" says how). Also
+  #96: Periphery leaves the shared
+  package out of an app's check.
+- **Built, not released:** after a stall
+  in `rest`, only the stalled tests run
+  again, and the results of a session
+  whose app stopped answering are kept
+  (item 7, "The failures nobody had
+  read"). Apps get both with the bump.
 - **Released in v2.16.0:** even caption
   lines (item 4) and a strict jump in the
   package (item 3). An app's bump fails
@@ -141,20 +149,10 @@ differently, with the reason.
     one-very-last-story and less-money.
     one-hundo keeps its own on purpose;
     novarena has none.
-- **Built, not released:** a new shared
-  helper no longer fails the apps that
-  don't call it. Periphery reads the
-  package in each app's project, which
-  the app can't edit, so `periphery.sh`
-  leaves out what it finds there, in apps
-  only. This repo's check still covers
-  the package, then proves the exclusion
-  on it: with the UI tests left out, a
-  plain check names the package's UI
-  test helpers and an app's doesn't.
-  Apps get it with the next release.
-- **Parked:** the UX prototyper, at the
-  end.
+- [x] **Decided, `ux-prototyper`** (the
+  maintainer, Dec 30): dropped. The chat
+  apps are getting a version of it of
+  their own.
 
 ## Reassessed (Dec 28, 2026)
 
@@ -242,12 +240,11 @@ cancelled 190).
   on their own poster code (item 4).
   None elsewhere. Both moved to the
   shared posters on Dec 28.
-- **Not read:** why 11 jobs failed in
-  `Test (rest)` (program-flies 7,
-  novarena 2, one-very-last-story 2),
-  real or flaky; cache hits per app
-  (item 9); and the tag after an
-  upload.
+- **Read on Dec 30:** why jobs failed in
+  `Test (rest)`: item 7, "The failures
+  nobody had read".
+- **Not read:** cache hits per app (item
+  9); and the tag after an upload.
 
 ### The order now
 
@@ -266,7 +263,9 @@ Only the first is agreed, and done.
    now. The stall's cause was read from
    the kept bundles on Dec 30, and the
    fix (`stall-fix`) built. Count late
-   launches and stalls once apps use it.
+   launches and stalls once apps have
+   run v2.17.0 for a week or so. To
+   beat: 5 stalls in 91 jobs.
 4. **Dropped:** the throwaway launch in
    the pseudo-language (stalls land in
    `rest` too). **Lower:** the push-once
@@ -1934,6 +1933,49 @@ count by their steps.
   items 3 and 8 already cut the number of
   launches.
 
+#### The failures nobody had read
+
+Read on Dec 30: every job that failed in
+`Test (rest)` in the runs created from Dec
+26, 02:41 to Dec 28, 11:20 UTC. 15 jobs,
+not the 11 first counted: two are later
+attempts of novarena run 52279616419, and
+two were in runs a push then cancelled.
+
+- **Real, 10:** eight in program-flies (a
+  long playthrough test of screens being
+  written, each fixed in the app or the
+  test by a later commit), one test in
+  less-money that could never pass, one in
+  novarena that looked for old text.
+- **Slow runner, 1:** novarena
+  52161087216, `testBacksAway`: queries
+  took 5 to 15 s each. Attempt 5 passed.
+- **No answer, 2:** one-very-last-story,
+  "An app that stops answering" below.
+- **Out of time, 2:** novarena
+  52279616419, attempts 4 and 7. One test
+  stalled, the other 46 passed, and the
+  second run of all 47 hit the step's 25
+  minutes. A third the same day, run
+  52339404229: 4 of 48 stalled. The three
+  jobs took about 2 hours of Mac time.
+  Two were late launches (v2.17.0 may
+  save those), one a hung close (it
+  doesn't).
+
+**Built:** after a stall in `rest` or
+`ui`, only the stalled tests run again
+(`launch-stall.py` names them from the
+log, and names none unless every other
+test ended), and `xcresulttool merge`
+joins both tries' results for coverage.
+If a test didn't run or the results can't
+be joined, the whole session runs, as
+before. The two UI steps' limit is 35
+minutes, not 25: one first try alone took
+24 min 47 s, and a passing `rest` 23.8.
+
 ### 8. `ui` classes in the main session
 
 - **Status:** released in v2.14.0 (#77).
@@ -2237,6 +2279,39 @@ next thing to try is below.
   a build number twice. The tag is
   bookkeeping; the upload is the result.
 
+## An app that stops answering
+
+A UI test fails with "Failed to get
+matching snapshots: Timed out while
+evaluating UI query", after three tries of
+about 31 s each. Seen three times, only in
+one-very-last-story (all failed test jobs
+of the six apps, Dec 26 to 30, searched
+for it), each in another test:
+
+- run 51904522423, Dec 26: `testPickModel`,
+  after a jump. A re-run passed.
+- run 52158488331, Dec 27, on `main`:
+  `testLongPressDeletes`, after a long
+  press. Not re-run.
+- run 52643808823, Dec 30:
+  `testPlaysAndResumes`, after a new
+  launch and a tap. A re-run passed.
+
+- **Not known:** whether the app froze or
+  the simulator did: no results were kept.
+  One app in six points at the app; the
+  tests after it passing says nothing
+  either way.
+- **Built:** `run-tests.sh` keeps a session
+  that failed this way, or by a failed
+  jump, in the `stalls` artifact (7 days):
+  the test's screenshots and the
+  simulator's log. Nothing runs again.
+- **Next time:** read them before
+  re-running, and put the cause here. A
+  freeze is one-very-last-story's to fix.
+
 ## A failed screen jump
 
 A UI-test flake seen once, tracked here
@@ -2382,37 +2457,3 @@ behavior.
   the apps use SwiftUI and SwiftData, and the
   Linux checks already cover what can run
   there.
-
-## Parked: UX prototyper
-
-Not started; CI comes first. On Dec 20 the
-owner asked for a reusable UX prototyper,
-"probably via HTML, for iterating on UX
-quickly without having to do a full CI and
-TestFlight deployment", then parked it:
-"Not yet, it should also offer a reusable
-flow other agents could utilize not just
-Claude. But CI improvements are higher
-priority".
-
-- **First sketch (Dec 20, for Claude
-  only):** an iOS-look HTML kit in the
-  template (system font, text styles, safe
-  areas, light and dark), fetched like
-  `.ci`; the agent writes a screen in HTML
-  and shares it as a page to look at and
-  change in seconds. The apps use system
-  colors and text styles, which the kit
-  would match.
-- **What the redesign needs:** a flow any
-  agent can follow (Codex, Dot or Claude):
-  the kit and its docs in the repo, pages
-  any agent can build and open, and no step
-  tied to one agent's tools. Ship it like
-  everything else here, shared through the
-  pinned release, not copied into apps.
-- **Open questions:** where prototypes
-  live and get published (the repo's Pages
-  site is public), and how a prototype
-  becomes a SwiftUI screen.
-

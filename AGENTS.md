@@ -616,7 +616,18 @@ Silence and green CI are not consent.
   ...; load: ..." and, folded, the Mac's
   busiest processes), and ends the app
   that try
-  may have left running. One UI test taps
+  may have left running. After a launch
+  or close stall in `rest` (or `ui`),
+  only the stalled tests run again when
+  the log shows every other UI test ran,
+  and both tries' results are joined for
+  coverage; when that can't be done, the
+  whole session runs. A session that
+  fails as the app stopped answering
+  ("Timed out while evaluating UI
+  query") or a screen jump failed never
+  runs again: its results are kept in
+  the same artifact. One UI test taps
   first on purpose, so the stall path
   runs every time.
   Before that, `app.launch()` itself is
@@ -650,7 +661,7 @@ Silence and green CI are not consent.
   run ("Failed to terminate", pid 0).
   The terminate inside `App.start` can
   hang the same way; `run-tests.sh` then
-  runs the shard once more.
+  runs that test once more.
 - What slows CI (measured in an app made
   from this template, gastly92/novarena
   PR #33): on the 3-core runners the iOS

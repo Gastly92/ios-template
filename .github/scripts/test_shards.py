@@ -51,6 +51,50 @@ if [ ! -e "$CALLS/stalled" ]; then
       exit 65 ;;
   esac
 fi
+# Once: in the session of suite HUNG, one
+# test's launch stalls and the others pass
+# (HUNG_LOG adds a line, HUNG_END cuts the
+# session short). Run again on its own, it
+# passes, or as HUNG_AGAIN says: `fails`,
+# or `none` when no test ran.
+hung="-[SampleUITests.ListTests testHung]"
+case " $* " in
+  *"-only-testing:SampleUITests/ListTests/"*)
+    case "${HUNG_AGAIN:-}" in
+      fails) echo "/x/L.swift:9: error:" \
+          "$hung : failed"
+        echo "Test Case '$hung' failed" \
+          "(1.0 seconds)."
+        exit 65 ;;
+      none) ;;
+      *) echo "Test Case '$hung' passed" \
+          "(1.0 seconds)." ;;
+    esac
+    echo "** TEST EXECUTE SUCCEEDED **"
+    exit 0 ;;
+  *" -only-testing:${HUNG:-none} "*)
+    if [ ! -e "$CALLS/hung" ]; then
+      touch "$CALLS/hung"
+      echo "Test Case '$hung' started."
+      echo "/x/App.swift:9: error: $hung" \
+        ": Application 'com.x.sample'" \
+        "does not have a process ID"
+      echo "Test Case '$hung' failed" \
+        "(150.0 seconds)."
+      other="-[SampleUITests.ListTests"
+      other+=" testOther]"
+      echo "Test Case '$other' started."
+      echo "${HUNG_LOG:-}"
+      if [ -z "${HUNG_END:-}" ]; then
+        echo "Test Case '$other' passed" \
+          "(1.0 seconds)."
+        echo "Test Suite" \
+          "'SampleUITests.xctest' failed"
+      fi
+      echo "** TEST EXECUTE FAILED **"
+      exit 65
+    fi ;;
+esac
 # A new screen: the unit tests draw the
 # images NEW names, and fail for each,
 # the path cut off as in a real log. The
@@ -122,7 +166,8 @@ for suite in $FAIL; do
     *" -skip-testing:$suite "*) ;;
     *" -only-testing:$suite "*)
       echo "/x/T.swift:9: error:" \
-        "-[$suite.T testIt] : failed"
+        "-[$suite.T testIt] :" \
+        "${WHY:-failed}"
       echo "Test Case '-[$suite.T" \
         "testIt]' failed (0.1 seconds)."
       echo "** TEST EXECUTE FAILED **"
@@ -172,11 +217,16 @@ case "$*" in
     esac
     row 1 com.apple.springboard ;;
   "xcresulttool merge"*)
-    for arg in "$@"; do
+    [ -z "${NO_JOIN:-}" ] \
+      || [ "${!#}" = merged.xcresult ] \
+      || exit 1
+    # The last is the one it makes.
+    for arg in "${@:1:$#-1}"; do
       case "$arg" in
         build/*) [ -d "$arg" ] || exit 1 ;;
       esac
-    done ;;
+    done
+    mkdir -p "${!#}" ;;
 esac
 """
 
@@ -269,7 +319,8 @@ class Run:
                  app="true", lost="",
                  extra="", again="",
                  spawn="", no_id="",
-                 no_ps="", late="", skip=""):
+                 no_ps="", late="", skip="",
+                 **env):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -325,7 +376,7 @@ class Run:
             GITHUB_STEP_SUMMARY=str(
                 self.summary),
             GITHUB_OUTPUT=str(self.written),
-            PATH=f"{tools}:{path}")
+            PATH=f"{tools}:{path}", **env)
         self.context = {
             "inputs": {"record": record,
                        "ui-tests": ui_tests},
@@ -827,6 +878,123 @@ class Order(unittest.TestCase):
         self.assertEqual(job.quits(), [
             "simctl terminate A1"
             " com.x.sample"])
+
+    HUNG = "SampleUITests"
+    ONE = ["-only-testing:SampleUITests"
+           "/ListTests/testHung"]
+
+    def join(self, job):
+        """The merges but coverage's."""
+        calls = job.calls / "xcrun"
+        return [
+            line for line
+            in calls.read_text().splitlines()
+            if "xcresulttool merge" in line
+            and "merged.xcresult"
+            not in line]
+
+    def test_only_the_stalled_again(self):
+        """The rest session's other tests
+        passed: only the stalled one runs
+        again, and both tries' results
+        count."""
+        job = self.run_job(
+            HUNG=self.HUNG,
+            HUNG_LOG="App launch reported"
+            " late: after 99 s")
+        self.assertFalse(job.failed)
+        self.assertEqual(
+            job.sessions()[2:],
+            [REST, self.ONE])
+        self.assertEqual(self.join(job), [
+            "xcresulttool merge"
+            " build/stalls/rest.xcresult"
+            " build/second.xcresult"
+            " --output-path"
+            " build/test.xcresult"])
+        self.assertIn(
+            "build/rest.xcresult",
+            job.merged())
+        log = job.logs["Test (rest)"]
+        self.assertIn("running only"
+                      " SampleUITests/"
+                      "ListTests/testHung"
+                      " once more", log)
+        # The first try's tests and late
+        # launches are still told.
+        self.assertIn(
+            "testOther]' passed", log)
+        self.assertIn(
+            "late (rest): 1",
+            job.summary.read_text())
+        self.assertNotIn("rest-failed", str(
+            list((job.work / "build"
+                  / "stalls").iterdir())))
+
+    def test_stalled_again_fails(self):
+        job = self.run_job(
+            HUNG=self.HUNG,
+            HUNG_AGAIN="fails")
+        self.assertTrue(job.failed)
+        self.assertEqual(
+            job.sessions()[2:],
+            [REST, self.ONE])
+        self.assertEqual(self.join(job), [])
+
+    def test_whole_session_again(self):
+        """When the stalled test didn't
+        run on its own, the results can't
+        be joined, or the first try's
+        other tests didn't all end."""
+        for env, sessions in (
+                ({"HUNG_AGAIN": "none"},
+                 [REST, self.ONE, REST]),
+                ({"NO_JOIN": "1"},
+                 [REST, self.ONE, REST]),
+                ({"HUNG_END": "1"},
+                 [REST, REST])):
+            with self.subTest(env):
+                job = self.run_job(
+                    HUNG=self.HUNG, **env)
+                self.assertFalse(job.failed)
+                self.assertEqual(
+                    job.sessions()[2:],
+                    sessions)
+                self.assertIn(
+                    "build/rest.xcresult",
+                    job.merged())
+
+    def test_no_answer_is_kept(self):
+        """A session that failed as the
+        app stopped answering, or missed
+        a jump, keeps its results and
+        runs once. Others keep none."""
+        for why, kept in (
+                ("Failed to get matching"
+                 " snapshots: Timed out"
+                 " while evaluating UI"
+                 " query.", True),
+                ("failed - [items] Jump"
+                 " failed", True),
+                ("XCTAssertTrue failed - No"
+                 " jump to items", True),
+                ("XCTAssertTrue failed",
+                 False)):
+            with self.subTest(why):
+                job = self.run_job(
+                    fail=self.HUNG, WHY=why)
+                self.assertTrue(job.failed)
+                self.assertEqual(
+                    len(job.sessions()), 3)
+                saved = job.work / "build" \
+                    / "stalls"
+                self.assertEqual(
+                    [(saved / name).exists()
+                     for name in (
+                         "rest-failed.log",
+                         "rest-failed"
+                         ".xcresult")],
+                    [kept, kept])
 
     def test_late_launch_is_said(self):
         """A launch reported late fails

@@ -521,7 +521,15 @@ run
 # run the shard once more (on a freshly
 # picked, booted simulator if it dropped
 # out). Any other failure stands.
+# When the shard's other UI tests all ran
+# and passed, only the stalled ones run
+# again: a whole second session took as
+# long as the first, and in an app with
+# many UI tests hit the step's time limit
+# (novarena, docs/CI-IMPROVEMENTS.md).
 log=build/test.log
+# The logs of the tries that count.
+tries=("$log")
 # The failed try's log and results, for
 # the `stalls` artifact: the second run
 # overwrites both, so what the stall
@@ -555,6 +563,43 @@ quit() {
     xcrun simctl terminate "$device" "$id" \
     || true
 }
+# Runs the tests named again and, if they
+# pass, joins their results to the first
+# try's, as coverage needs both. Fails
+# only when that can't be done or a test
+# didn't run (a name xcodebuild doesn't
+# know runs nothing and passes): the whole
+# shard then runs. A test that fails again
+# leaves the shard failed.
+stalled_only() {
+  local all=("${only[@]}") name
+  local first="build/stalls/$shard"
+  local second=build/second.xcresult
+  only=()
+  for name in "$@"; do
+    only+=("-only-testing:$name")
+  done
+  run
+  only=("${all[@]}")
+  tries=("$first.log" "$log")
+  [ "$status" -eq 0 ] || return 0
+  for name in "$@"; do
+    # Target/Class/test, as the log has it.
+    name="${name/\//.}"
+    name="-[${name/\// }]"
+    if ! grep -qF \
+      "Test Case '$name' passed" "$log"
+    then
+      echo "$name didn't run again."
+      return 1
+    fi
+  done
+  rm -rf "$second"
+  mv build/test.xcresult "$second" \
+    && xcrun xcresulttool merge \
+      "$first.xcresult" "$second" \
+      --output-path build/test.xcresult
+}
 if [ "$status" -ne 0 ]; then
   if grep -qF -e "$stuck" -e "$crashed" \
     "$log" \
@@ -567,19 +612,38 @@ if [ "$status" -ne 0 ]; then
     keep
     quit
     run
-  elif "$(dirname "$0")/launch-stall.py" \
-    "$log" "$ui"; then
+  elif names=$(
+    "$(dirname "$0")/launch-stall.py" \
+      "$log" "$ui"); then
+    # Only the sessions of UI tests alone.
+    case "$shard" in
+      rest | ui) ;;
+      *) names="" ;;
+    esac
+    rerun="the $shard tests"
+    if [ -n "$names" ]; then
+      rerun="only ${names//$'\n'/, }"
+    fi
     echo "::warning::An app launch" \
       "stalled (no process ID, Xcode" \
       "launch timeout, or the last app" \
       "wouldn't close) and nothing" \
-      "else failed; running the" \
-      "$shard tests once more."
-    echo "App launch stalled ($shard)" \
-      >> "$summary"
+      "else failed; running $rerun" \
+      "once more."
+    echo "App launch stalled ($shard)," \
+      "ran again: $rerun" >> "$summary"
     keep
     quit
-    run
+    # (Test names hold no spaces.)
+    # shellcheck disable=SC2086
+    if [ -z "$names" ]; then
+      run
+    elif ! stalled_only $names; then
+      echo "::warning::Running all the" \
+        "$shard tests instead."
+      tries=("$log")
+      run
+    fi
   elif grep -qF "$gone" "$log" \
     && ! grep -qF "$started" "$log"; then
     echo "::warning::The simulator was" \
@@ -762,16 +826,20 @@ if [ "$status" -eq 65 ] \
   drew=true
 fi
 
-grep -E "($shown)" build/test.log || true
+for one in "${tries[@]}"; do
+  if [ "${#tries[@]}" -gt 1 ]; then
+    echo "From $one:"
+  fi
+  grep -E "($shown)" "$one" || true
+done
 
 # A launch XCTest gave up on, whose app was
 # then reported running, so its test went
 # on (`launchPatiently`, in the `Screens`
 # package): no failure, but said, to count
 # them.
-late=$(grep -c \
-  '^App launch reported late' \
-  build/test.log || true)
+late=$(cat "${tries[@]}" | grep -c \
+  '^App launch reported late' || true)
 if [ "${late:-0}" -gt 0 ]; then
   echo "::warning::$late app launch(es)" \
     "in the $shard tests were reported" \
@@ -783,8 +851,33 @@ fi
 echo "Tests ($shard):" \
   "$((SECONDS - start)) s" >> "$summary"
 
+# The results of a failed session whose app
+# stopped answering, or whose jump to a
+# screen failed: its screenshots and the
+# simulator's log, for the `stalls`
+# artifact. Seen now and then, in no one
+# test, and the job's log doesn't say
+# whether the app froze or the runner did
+# (docs/CI-IMPROVEMENTS.md, "An app that
+# stops answering"). Nothing runs again.
+unanswered=": error: -\[$ui\.[^]]*\] : .*("
+unanswered+="Timed out while evaluating"
+unanswered+="|Jump failed|No jump to )"
 if [ "$status" -ne 0 ]; then
   failures build/test.log
+  if grep -qE "$unanswered" "$log" \
+    && [ -d build/test.xcresult ]; then
+    kept="build/stalls/$shard-failed"
+    mkdir -p build/stalls
+    rm -rf "$kept.xcresult"
+    cp "$log" "$kept.log"
+    cp -R build/test.xcresult \
+      "$kept.xcresult"
+    echo "::notice::The app stopped" \
+      "answering or a screen jump" \
+      "failed. The test's results are in" \
+      "the stalls artifact for 7 days."
+  fi
 fi
 
 # The UI sessions' go-ahead (see the

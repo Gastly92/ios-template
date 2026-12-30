@@ -72,6 +72,23 @@ class Stalled(unittest.TestCase):
     def test_stall_alone(self):
         self.check(UNIT_OK + STALL, True)
 
+    def test_patient_launch(self):
+        """The app never reported running,
+        after `launchPatiently`'s longer
+        wait: the same stall. Words around
+        it make it any other failure."""
+        words = "failed - App launch " \
+            "stalled: never reported running"
+        log = STALL.replace(
+            "Application 'com.gastly92."
+            "sample' does not have a "
+            "process ID", words)
+        self.assertIn(words, log)
+        self.check(UNIT_OK + log, True)
+        self.check(UI_OK + log, False)
+        self.check(log.replace(
+            words, words + " twice"), False)
+
     def test_stall_repeated_in_log(self):
         # xcodebuild prints a failure again
         # in its summary.

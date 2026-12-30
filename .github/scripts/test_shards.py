@@ -129,6 +129,11 @@ for suite in $FAIL; do
       exit 65 ;;
   esac
 done
+case " $* " in
+  *" -only-testing:${LATE:-none} "*)
+    echo "App launch reported late:" \
+      "after 150 s" ;;
+esac
 echo "Test Case '-[Sample.T testIt]'" \
   "passed (0.1 seconds)."
 echo "** TEST EXECUTE SUCCEEDED **"
@@ -264,7 +269,7 @@ class Run:
                  app="true", lost="",
                  extra="", again="",
                  spawn="", no_id="",
-                 no_ps=""):
+                 no_ps="", late=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -313,7 +318,7 @@ class Run:
             LOST=lost,
             EXTRA=extra, AGAIN=again,
             SPAWN=spawn, NO_ID=no_id,
-            NO_PS=no_ps,
+            NO_PS=no_ps, LATE=late,
             CALLS=str(self.calls),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
@@ -810,6 +815,30 @@ class Order(unittest.TestCase):
         self.assertEqual(job.quits(), [
             "simctl terminate A1"
             " com.x.sample"])
+
+    def test_late_launch_is_said(self):
+        """A launch reported late fails
+        nothing and runs once, with a
+        warning and a summary line."""
+        job = self.run_job(late=CHECK)
+        self.assertFalse(job.failed)
+        self.assertEqual(
+            len(job.sessions()), 3)
+        said = "App launch reported late"
+        log = job.logs[
+            "Test (localization)"]
+        self.assertIn(
+            f"{said}: after 150 s", log)
+        self.assertIn(
+            "::warning::1 app", log)
+        self.assertIn(
+            f"{said} (localization): 1",
+            job.summary.read_text())
+        self.assertNotIn(
+            said, job.logs["Test (rest)"])
+        self.assertNotIn(
+            said, self.run_job()
+            .summary.read_text())
 
     def before(self, job):
         return (job.work / "build"

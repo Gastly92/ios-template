@@ -12,6 +12,9 @@ other error. The recognized stalls are:
 - A missing process ID or Xcode's exact
   XCUIApplicationImpl launch timeout:
   XCTest waited for the app to launch.
+  So is `launchPatiently`'s own failure
+  (the `Screens` package), after a
+  missing process ID and a longer wait.
   Only retry if each such test first
   reported the stall before any UI test
   passed. Later passes and repeated
@@ -37,6 +40,9 @@ import sys
 NOPID = re.compile(
     r"Application '[^'\r\n]+' "
     r"does not have a process ID")
+PATIENT = re.compile(
+    r"failed - App launch stalled: "
+    r"never reported running")
 XCODE_TIMEOUT = re.compile(
     r"Failed to launch "
     r"<XCUIApplicationImpl: "
@@ -59,8 +65,9 @@ def kind(test, why, ui):
     if not test.startswith(ui + "."):
         return None
     why = why.strip()
-    if NOPID.fullmatch(why) or \
-            XCODE_TIMEOUT.fullmatch(why):
+    if any(stall.fullmatch(why) for stall
+           in (NOPID, PATIENT,
+               XCODE_TIMEOUT)):
         return "launch"
     if KILL.fullmatch(why):
         return "kill"

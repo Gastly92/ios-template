@@ -97,15 +97,16 @@ differently, with the reason.
   its own, not item 7's launch stall:
   "A failed screen jump", below.
 - **Not built:**
-  a fix for item 7's stall (found Dec
-  30, see `stall-fix`), the push-once
-  guideline.
-- [ ] **Open, `stall-fix`:** how to stop
-  a launch stall costing a session. In
-  item 7, "Found: the app did launch":
-  the options, and why the first is
-  recommended. Blocks any change for
-  item 7.
+  the push-once guideline.
+- [x] **Decided, `stall-fix`** (the
+  maintainer, Dec 30): wait for the late
+  report, option 1 in item 7's "Found:
+  the app did launch".
+- **Built, not released:** that wait,
+  `launchPatiently` in the `Screens`
+  package. Each app calls it in place
+  of `app.launch()` in its `App.start`,
+  one line, best in its bump PR.
 - **Released in v2.16.0:** even caption
   lines (item 4) and a strict jump in the
   package (item 3). An app's bump fails
@@ -263,8 +264,9 @@ Only the first is agreed, and done.
    the only lever on the queue.
 3. **Item 7:** keep the new order for
    now. The stall's cause was read from
-   the kept bundles on Dec 30; the next
-   step is `stall-fix`, not decided.
+   the kept bundles on Dec 30, and the
+   fix (`stall-fix`) built. Count late
+   launches and stalls once apps use it.
 4. **Dropped:** the throwaway launch in
    the pseudo-language (stalls land in
    `rest` too). **Lower:** the push-once
@@ -1815,10 +1817,10 @@ count by their steps.
     didn't start (3) and "Failed to
     terminate" (2). No sample, not
     explained.
-- **Options, `stall-fix`** (none built or
-  tried):
-  1. **Wait for the late report**
-     (recommended): in the shared
+- **Options, `stall-fix`** (the first
+  chosen, Dec 30):
+  1. **Wait for the late report**: in the
+     shared
      package, when a launch fails with
      exactly this message, wait up to
      about 3 more minutes for the app to

@@ -559,7 +559,19 @@ Silence and green CI are not consent.
   that try
   may have left running. One UI test taps
   first on purpose, so the stall path
-  runs every time. App Store posters
+  runs every time.
+  Before that, `App.start` launches with
+  `launchPatiently` (the `Screens`
+  package): when XCTest gives up on
+  hearing that the app runs ("does not
+  have a process ID", after 60 s), it
+  waits up to 3 minutes more, as the
+  report only comes late, and the test
+  goes on, with a warning and a summary
+  line ("App launch reported late").
+  With no report at all the test fails
+  ("App launch stalled") and the shard
+  runs once more. App Store posters
   are drawn with Core Graphics (`Poster`,
   in the `Screens` package), with no
   retry: SwiftUI's `ImageRenderer` now

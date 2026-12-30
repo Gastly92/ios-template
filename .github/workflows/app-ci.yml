@@ -1135,6 +1135,23 @@ jobs:
         if-no-files-found: ignore
         retention-days: 7
 
+    # The template's own check, skipped in
+    # apps: the last release's sample app
+    # with this commit's package, so a
+    # release never needs an edit in every
+    # app. Last, as it replaces the
+    # checkout's files.
+    - name: Last release's app
+      if: >-
+        github.repository
+        == 'Gastly92/ios-template'
+        && !inputs.record
+      timeout-minutes: 40
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: >-
+        .ci/.github/scripts/released-app.sh
+
   # A new screen's images, once Build &
   # Test has passed with them (its unit
   # session drew them and nothing else

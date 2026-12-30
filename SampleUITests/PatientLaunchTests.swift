@@ -1,15 +1,25 @@
 import ScreenTests
 import XCTest
 
-/// Which launch failures
-/// `launchPatiently` waits on. Tested here
-/// for every app, as it's the `Screens`
-/// package's.
+/// The `Screens` package's patient launch,
+/// tested here for every app: that a plain
+/// `launch()` is one, and which failures it
+/// waits on.
 final class PatientLaunchTests: XCTestCase {
   private let stall = """
     Application 'com.x.app' does not have a \
     process ID
     """
+
+  /// With nothing in `App.start` asking for
+  /// it, as apps have their own copy.
+  @MainActor
+  func testLaunchIsPatient() {
+    ScreenJumping.forget()
+    XCTAssertTrue(
+      XCUIApplication.launchesPatiently
+    )
+  }
 
   func testKnowsTheStall() {
     let failure = "UI Automation Failure"
@@ -28,7 +38,7 @@ final class PatientLaunchTests: XCTestCase {
 
   /// Any other failure stands, even one
   /// that quotes the message, and so does
-  /// `launchPatiently`'s own.
+  /// the patient launch's own.
   func testOtherFailuresStand() {
     let others = [
       "\(stall).",

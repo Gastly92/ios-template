@@ -225,8 +225,15 @@ case "$shard" in
     for name in "${heavy[@]}"; do
       only+=("-only-testing:$ui/$name")
     done ;;
+  # SKIP_TESTS: classes to leave out, for
+  # released-app.sh alone.
   unit)
-    only=("-only-testing:${app}Tests") ;;
+    only=("-only-testing:${app}Tests")
+    for name in ${SKIP_TESTS:-}; do
+      only+=(
+        "-skip-testing:${app}Tests/$name"
+      )
+    done ;;
   # A recording (RECORD_ALL) only draws
   # the images: no UI tests.
   main | rest)

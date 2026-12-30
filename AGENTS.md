@@ -92,11 +92,70 @@ Recent update jobs for
 updates there (an agent can't start a
 Dependabot run).
 
+### Releases need no app changes
+The maintainer's rule: an app takes a
+release by merging Dependabot's bump and
+nothing else. No line to edit in each app,
+no "What apps need to do" list. Each app
+has its own copy of `Sample`'s code and
+the callers, which a release can't reach;
+it reaches only the shared workflows, the
+scripts and the `Screens` package. So:
+
+- Put a fix where apps already get it: in
+  the package or a script, behind the
+  calls apps make today. If the fix here
+  needs an edit under `Sample*/`,
+  `project.yml` or a caller workflow, so
+  would every app: move it.
+- Don't add a function apps must switch
+  to. Make the one they call do it. Never
+  rename or remove one they call.
+- Example: apps launch with their own
+  `app.launch()`, right after
+  `ScreenJumping.forget()`. So that call
+  makes `launch()` wait for a late report
+  (`launchPatiently`, #98), not a new
+  launch for six apps to adopt.
+- `Build & Test`'s `Last release's app`
+  step checks it (`released-app.sh`): when
+  a PR changes the package, it builds and
+  tests the last release's sample app,
+  which stands for the apps, with the new
+  package. While this repo's snapshots
+  are on a newer iOS than the release's,
+  it leaves out the classes that compare
+  images, and says so instead of "only
+  the bump": check looks yourself then.
+  It sees neither what only an
+  app has, nor a script or workflow made
+  stricter: check those against the apps
+  yourself.
+- A change that apps really must make
+  (only an app's file can do it, or an old
+  call has to go) waits for the next major
+  version, e.g. v3.0.0, the one kind of
+  release that may need edits in apps (the
+  maintainer, Dec 30). Collect such changes
+  in the plan's "For the next major
+  version" and ship them together, so apps
+  change once. Never in a patch or minor.
+- A look changed on purpose (apps record
+  images again) can go in a minor, if the
+  maintainer agrees before it's built.
+- For either, add the line
+  `released-app.sh` describes to
+  `.github/app-changes.txt`.
+
+Why, and what is still copied:
+docs/CI-IMPROVEMENTS.md, "Ship it once".
+
 Versions: patch for fixes, minor for new
 settings or defaults that work with
 existing callers, major when apps must
-change too. Explain any changed default
-and how to opt out in the release notes.
+change too (see above). Explain any
+changed default and how to opt out in
+the release notes.
 Settings are the shared workflows'
 inputs, which the callers pass:
 `app-ci.yml`'s `parallel`, `ui-tests`
@@ -560,9 +619,12 @@ Silence and green CI are not consent.
   may have left running. One UI test taps
   first on purpose, so the stall path
   runs every time.
-  Before that, `App.start` launches with
-  `launchPatiently` (the `Screens`
-  package): when XCTest gives up on
+  Before that, `app.launch()` itself is
+  patient: `ScreenJumping` (the `Screens`
+  package) replaces XCTest's `launch()`
+  with one that waits
+  (`launchPatiently`), so apps need no
+  edit. When XCTest gives up on
   hearing that the app runs ("does not
   have a process ID", after 60 s), it
   waits up to 3 minutes more, as the

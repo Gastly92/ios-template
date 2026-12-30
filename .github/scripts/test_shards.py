@@ -269,7 +269,7 @@ class Run:
                  app="true", lost="",
                  extra="", again="",
                  spawn="", no_id="",
-                 no_ps="", late=""):
+                 no_ps="", late="", skip=""):
         self.root = \
             tempfile.TemporaryDirectory()
         root = pathlib.Path(self.root.name)
@@ -319,6 +319,7 @@ class Run:
             EXTRA=extra, AGAIN=again,
             SPAWN=spawn, NO_ID=no_id,
             NO_PS=no_ps, LATE=late,
+            SKIP_TESTS=skip,
             CALLS=str(self.calls),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
@@ -568,6 +569,17 @@ class Order(unittest.TestCase):
         self.assertTrue(run.failed)
         self.assertFalse(
             run.later("Coverage gate"))
+
+    def test_classes_left_out(self):
+        """released-app.sh's, in the unit
+        session alone."""
+        run = self.run_job(skip="A B")
+        self.assertEqual(run.sessions(), [
+            [*UNIT,
+             "-skip-testing:SampleTests/A",
+             "-skip-testing:SampleTests/B"],
+            [f"-only-testing:{CHECK}"],
+            REST])
 
     def test_unit_failure_skips_ui(self):
         """The deliberate failure: a unit

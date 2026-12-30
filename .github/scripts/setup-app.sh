@@ -111,6 +111,8 @@ git rm -rq README.md tools/README.md \
   .github/workflows/tools.yml \
   .github/scripts/setup-app.sh \
   SampleTests/__Snapshots__
+git rm -q --ignore-unmatch \
+  .github/app-changes.txt
 
 # Folders and files named after the sample.
 for dir in Sample SampleTests SampleUITests

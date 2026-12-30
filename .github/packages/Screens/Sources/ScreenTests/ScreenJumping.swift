@@ -19,8 +19,11 @@ public enum ScreenJumping {
 
   /// Forgets the app `show` jumps within:
   /// call it when a test launches the app
-  /// itself, which replaces that app.
+  /// itself, which replaces that app. Also
+  /// makes that launch wait for a late
+  /// report (`launchPatiently`).
   public static func forget() {
+    XCUIApplication.launchPatiently()
     app = nil
   }
 
@@ -35,6 +38,7 @@ public enum ScreenJumping {
     _ screen: String,
     launch: @MainActor () -> XCUIApplication
   ) -> XCUIApplication {
+    XCUIApplication.launchPatiently()
     if let shown = app {
       if shown.jump(to: screen) {
         return shown

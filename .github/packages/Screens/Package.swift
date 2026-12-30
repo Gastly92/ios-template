@@ -31,7 +31,13 @@ let package = Package(
   ],
   targets: [
     .target(name: "ScreenJumps"),
-    .target(name: "ScreenTests"),
+    .target(
+      name: "ScreenTests",
+      dependencies: ["LaunchCatch"]
+    ),
+    // Objective-C, to catch what XCTest
+    // throws when a launch fails.
+    .target(name: "LaunchCatch"),
     .target(name: "Posters"),
   ]
 )

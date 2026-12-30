@@ -1830,9 +1830,17 @@ count by their steps.
      have come within 187 s, saving the
      session's second run, which stays
      for the others.
-     To prove first: that a UI test can
-     go on after XCTest records that
-     failure.
+     **A trap, seen in CI** (#97, run
+     52657529072, with a stall forced by
+     freezing `testmanagerd`): marking
+     the failure expected isn't enough.
+     XCTest throws to end the test
+     anyway, whatever
+     `continueAfterFailure`, and the
+     test then passes with nothing
+     checked. So a small Objective-C
+     function, `LaunchCatching`, catches
+     it, for this message only.
   2. **Wait before the session** until a
      lowest-priority command gets a
      turn. It might prevent both kinds,

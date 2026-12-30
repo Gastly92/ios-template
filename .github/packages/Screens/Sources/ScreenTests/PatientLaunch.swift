@@ -1,3 +1,4 @@
+import LaunchCatch
 import XCTest
 
 extension XCUIApplication {
@@ -15,8 +16,9 @@ extension XCUIApplication {
   /// If XCTest gives up on hearing that it
   /// runs, waits up to `seconds` more for
   /// that report, and the test goes on when
-  /// it comes. Any other failure stands,
-  /// and so does no report at all.
+  /// it comes (`LaunchCatching`: XCTest
+  /// would end it). Any other failure
+  /// stands, and so does no report at all.
   /// `run-tests.sh` warns of each late
   /// report by the line printed here, and
   /// `launch-stall.py` knows the failure's
@@ -32,7 +34,9 @@ extension XCUIApplication {
     XCTExpectFailure(
       "The app is reported running late",
       strict: false,
-      failingBlock: { launch() },
+      failingBlock: {
+        LaunchCatching(self) { late }
+      },
       issueMatcher: {
         let stalled = $0.compactDescription
           .contains(Self.unreported)

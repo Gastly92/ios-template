@@ -122,7 +122,12 @@ scripts and the `Screens` package. So:
   a PR changes the package, it builds and
   tests the last release's sample app,
   which stands for the apps, with the new
-  package. It sees neither what only an
+  package. While this repo's snapshots
+  are on a newer iOS than the release's,
+  it leaves out the classes that compare
+  images, and says so instead of "only
+  the bump": check looks yourself then.
+  It sees neither what only an
   app has, nor a script or workflow made
   stricter: check those against the apps
   yourself.

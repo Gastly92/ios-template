@@ -38,9 +38,8 @@ if [ "${1:-}" = run ]; then
   xcodegen generate
   "$here/run-tests.sh" boot
   "$here/run-tests.sh" build
-  if [ "$2" = true ]; then
+  SKIP_TESTS="$2" \
     "$here/run-tests.sh" test unit
-  fi
   "$here/run-tests.sh" test localization
   "$here/run-tests.sh" test rest
   exit
@@ -75,21 +74,34 @@ git rm -rfq -- "${app[@]}"
 git clean -fdxq -- "${app[@]}"
 git checkout -q FETCH_HEAD -- "${app[@]}"
 
-# Images drawn on another iOS never match.
-looks=true
+# Images drawn on another iOS never match,
+# so the classes that compare them are left
+# out: each has a folder of its images. The
+# other unit tests still run, and the
+# result says what wasn't checked.
+skip=()
+partly=""
 if [ "$(cat "$ios")" != "$now" ]; then
-  looks=false
-  echo "::notice::$tag's images are for" \
-    "another iOS, so its unit and" \
-    "snapshot tests are skipped."
+  for dir in "${ios%/*}"/*/; do
+    skip+=("$(basename "$dir")")
+  done
+  partly="Not checked: ${skip[*]}, as"
+  partly+=" $tag's images are for another"
+  partly+=" iOS."
+  echo "::warning::$partly"
 fi
 
 echo "$tag's app with this commit's" \
   "package:" | tee -a "$summary"
-if "$here/released-app.sh" run "$looks"
-then
-  echo "The apps need only the bump." \
-    | tee -a "$summary"
+if "$here/released-app.sh" run \
+  "${skip[*]-}"; then
+  if [ -n "$partly" ]; then
+    echo "What ran needs only the bump." \
+      "$partly" | tee -a "$summary"
+  else
+    echo "The apps need only the bump." \
+      | tee -a "$summary"
+  fi
 elif [ -n "$why" ]; then
   echo "::warning::Apps on $tag need a" \
     "change with the next release," \

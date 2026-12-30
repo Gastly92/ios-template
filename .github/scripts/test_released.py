@@ -14,14 +14,19 @@ HERE = pathlib.Path(__file__).parent
 NAME = "released-app.sh"
 PACKAGE = ".github/packages/Screens/A.swift"
 USES = "SampleUITests/App.swift"
-IOS = "SampleTests/__Snapshots__/iOS.txt"
+IMAGES = "SampleTests/__Snapshots__"
+IOS = f"{IMAGES}/iOS.txt"
 ALLOWED = ".github/app-changes.txt"
 # Fails to build if the package lacks what
-# the app calls.
+# the app calls, and in the unit tests if
+# it says `broken`.
 TESTS = f"""#!/bin/bash
-echo "$*" >> "$CALLS"
-[ "$1" != build ] \\
-  || grep -qFf {USES} {PACKAGE}
+echo "$*${{SKIP_TESTS:+ -$SKIP_TESTS}}" \\
+  >> "$CALLS"
+case "$*" in
+  build) grep -qFf {USES} {PACKAGE} ;;
+  *unit) ! grep -q broken {PACKAGE} ;;
+esac
 """
 
 
@@ -50,6 +55,8 @@ class Released(unittest.TestCase):
             "project.yml": "name: Sample",
             USES: "old()",
             IOS: "27.1",
+            f"{IMAGES}/AppStoreTests/a": "",
+            f"{IMAGES}/SnapshotTests/a": "",
             PACKAGE: "old()",
         }.items():
             self.write(path, text)
@@ -185,12 +192,34 @@ class Released(unittest.TestCase):
         self.assertIn("test rest", calls)
 
     def test_other_ios_skips_images(self):
+        """Only the classes with images, and
+        it says so."""
         self.write(PACKAGE, "old() new()")
         self.write(IOS, "27.2")
         done, calls = self.run_it()
-        self.assertEqual(done.returncode, 0)
-        self.assertNotIn("test unit", calls)
-        self.assertIn("test rest", calls)
+        self.assertEqual(
+            done.returncode, 0, done.stderr)
+        self.assertEqual(calls[2:], [
+            "test unit -AppStoreTests"
+            " SnapshotTests",
+            "test localization",
+            "test rest"])
+        self.assertIn(
+            "Not checked: AppStoreTests",
+            done.stdout)
+        self.assertNotIn(
+            "apps need only", done.stdout)
+
+    def test_other_ios_runs_the_rest(self):
+        """A failing unit test that compares
+        no image still fails."""
+        self.write(PACKAGE, "old() broken")
+        self.write(IOS, "27.2")
+        done, calls = self.run_it()
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn("test rest", calls)
+        self.assertIn(
+            "::error::", done.stdout)
 
     def test_only_in_ci(self):
         self.write(PACKAGE, "new()")

@@ -1863,13 +1863,16 @@ count by their steps.
      checked. So a small Objective-C
      function, `LaunchCatching`, catches
      it, for this message only.
-     **Proven twice, forced** (runs
+     **Proven, forced** (runs
      52661367993 attempt 2, and
      52688775492: 100 s): in `rest`,
      with `continueAfterFailure` off,
      the report came 254 s after the
      launch; the test went on, did its
      steps, and the 7 after it passed.
+     A third time by accident (run
+     52719405288 attempt 4, #99): after
+     276 s, and the 10 after it passed.
      No real stall has met it yet.
      **When no report comes** the test
      fails and must end there: localization
@@ -1975,6 +1978,24 @@ be joined, the whole session runs, as
 before. The two UI steps' limit is 35
 minutes, not 25: one first try alone took
 24 min 47 s, and a passing `rest` 23.8.
+
+**Proven, forced** (#99, run 52760562227
+attempt 2, `testmanagerd` frozen at
+`rest`'s first launch): `testAddsAnItem`
+failed with "never reported running", the
+10 tests after it passed, and it alone
+ran again and passed. That took 35 s from
+the warning to the joined results. The
+first try covered 572 of the app's 697
+lines, the second 328, joined 575: the
+coverage gate needs both, and passed at
+697 with the other sessions.
+**Seen on the way:** the freeze lasted
+518 s and the test failed only after it
+ended, not after 60 + 180 s. So while
+`testmanagerd` itself hangs, the waits
+don't end on time; what bounds them is
+the step's 35 minutes.
 
 ### 8. `ui` classes in the main session
 

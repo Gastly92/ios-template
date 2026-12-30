@@ -1849,8 +1849,16 @@ count by their steps.
      steps, and the 7 after it passed.
      In localization the freeze came too
      late to stall. No real stall has
-     met it yet, nor has the failure
-     when no report comes.
+     met it yet.
+     **When no report comes** the test
+     fails and must end there: localization
+     goes on after a failure, so it would
+     add errors of its own, and the shard
+     would then not run again (it does
+     only when a stall is the one failure,
+     before any UI test passed). So
+     `LaunchCatching` lets XCTest's throw
+     through (Dot's review of #97).
   2. **Wait before the session** until a
      lowest-priority command gets a
      turn. It might prevent both kinds,

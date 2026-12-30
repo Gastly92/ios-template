@@ -9,9 +9,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// `continueAfterFailure`. Swift can't
 /// catch that: the test just ends, and
 /// passes if the failure was expected. So
-/// this does, and returns, if `expected`
-/// says the failure recorded is one to go
-/// on from. Otherwise it throws it on.
+/// this does, and returns, if `expected`,
+/// asked then, says the test may go on.
+/// Otherwise it throws it on, which ends
+/// the test as XCTest meant to.
 void LaunchCatching(
   id app,
   BOOL (NS_NOESCAPE ^expected)(void)

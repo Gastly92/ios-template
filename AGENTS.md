@@ -570,8 +570,11 @@ Silence and green CI are not consent.
   goes on, with a warning and a summary
   line ("App launch reported late").
   With no report at all the test fails
-  ("App launch stalled") and the shard
-  runs once more. App Store posters
+  ("App launch stalled") and ends there,
+  and the shard runs once more, under
+  the same rule as any launch stall:
+  before any UI test passed, and nothing
+  else failed. App Store posters
   are drawn with Core Graphics (`Poster`,
   in the `Screens` package), with no
   retry: SwiftUI's `ImageRenderer` now

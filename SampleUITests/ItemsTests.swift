@@ -1,6 +1,11 @@
 import XCTest
 
 final class ItemsTests: XCTestCase {
+  // TEMPORARY: see prove-stall.sh.
+  override func setUp() {
+    continueAfterFailure = false
+  }
+
   /// The list, with the sample items.
   @MainActor
   private func list() -> App {

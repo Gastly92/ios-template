@@ -355,6 +355,12 @@ seen() {
 run() {
   seen || true
   rm -rf build/test.xcresult
+  # TEMPORARY: see prove-stall.sh.
+  if [ "$shard" != unit ]; then
+    rm -f build/test.log
+    "$(dirname "$0")/prove-stall.sh" \
+      > build/prove.log 2>&1 &
+  fi
   status=0
   xcodebuild test-without-building \
     -xctestrun "$plan" \
@@ -756,6 +762,16 @@ if [ "$status" -eq 65 ] \
 fi
 
 grep -E "($shown)" build/test.log || true
+# TEMPORARY: see prove-stall.sh.
+if [ "$shard" != unit ]; then
+  cat build/prove.log || true
+  echo "::group::The log until a test ends"
+  sed '/Test Case .* \(passed\|failed\)/q' \
+    build/test.log | cut -c1-300
+  grep -n "xpected fail" build/test.log \
+    | cut -c1-300 || true
+  echo "::endgroup::"
+fi
 
 # A launch XCTest gave up on, whose app was
 # then reported running, so its test went

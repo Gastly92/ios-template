@@ -401,7 +401,8 @@ The working rules for agents are in
 - **Shared already:** the reusable
   workflows (`app-ci.yml`, `app-upload.yml`,
   `app-pages.yml`, `app-schema.yml`,
-  `app-status.yml`), the scripts and the
+  `app-status.yml`, `app-screens.yml`),
+  the scripts and the
   checkers (`.ci`, fetched at the pinned
   release), and the `Screens` package.
   Change these and a release delivers it.
@@ -2629,3 +2630,28 @@ below); nothing runs again for it.
   the apps use SwiftUI and SwiftData, and the
   Linux checks already cover what can run
   there.
+- Translated screens (Dec 31): one-hundo's
+  Korean work (its PR #117) left
+  `run-tests.sh test screens` here, but
+  nothing of the template's used it:
+  `Looks.check` drew English only and no
+  workflow called it, so only one-hundo
+  could add a language with words alone.
+  Now `Looks` saves the translated
+  pictures, `app-screens.yml` is the
+  shared workflow, the sample has its
+  `translations.yml` caller and
+  `docs/LANGUAGES.md` has the steps.
+  one-hundo and hold-the-exif keep a
+  `translations.yml` with the steps
+  themselves (and so `xcode-27` in their
+  own `actionlint.yaml`) until they pin
+  a release with `app-screens.yml`; the
+  thin caller can replace both then, a
+  cleanup and not a need. The sample has
+  English alone, so this repo's CI can't
+  run the workflow: the proof is an
+  app's run. A second language in the
+  sample would fix that but hand every
+  new app a language to keep translated,
+  so it stays out.

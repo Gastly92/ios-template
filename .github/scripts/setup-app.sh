@@ -176,6 +176,8 @@ fi
 # released yet) takes the release's own
 # copy of that caller instead, which
 # matches the workflow it pins.
+# A caller that release lacks (its shared
+# workflow is newer) is left out.
 wf=.github/workflows
 for file in "$wf"/*.yml; do
   calls=$(sed -n -E "s#$(
@@ -184,10 +186,18 @@ for file in "$wf"/*.yml; do
   for used in $calls; do
     if ! cmp -s "$wf/$used" ".ci/$wf/$used"
     then
-      cp ".ci/$wf/${file##*/}" "$file"
-      echo "${file##*/}: $used changed" \
-        "since $tag, so the $tag copy is" \
-        "used."
+      if [ -f ".ci/$file" ]; then
+        cp ".ci/$file" "$file"
+        echo "${file##*/}: $used changed" \
+          "since $tag, so the $tag copy" \
+          "is used."
+      else
+        git rm -q "$file"
+        echo "${file##*/}: $tag has no" \
+          "$used yet, so it is left out." \
+          "Copy it from the template" \
+          "after the next release."
+      fi
       break
     fi
   done

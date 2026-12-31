@@ -1,12 +1,19 @@
 import SwiftUI
 import TestSupport
+import XCTest
 
 /// Pictures of a screen in light mode, dark
 /// mode and large text, compared with the
 /// committed images in `__Snapshots__/`
 /// next to the test file. A screen that
 /// looks different fails until its images
-/// are recorded again (see RULES.md).
+/// are recorded again (see AGENTS.md).
+///
+/// Before a release the same screens are
+/// drawn in each translation, to look at:
+/// light and large text, not compared or
+/// committed (`run-tests.sh test screens`,
+/// docs/LANGUAGES.md).
 ///
 /// Pictures are drawn in the app's window:
 /// iOS 26's glass bars only show their real
@@ -74,13 +81,39 @@ enum Looks {
     }
   }
 
+  /// The app's language in this run:
+  /// English, or a translation when
+  /// `run-tests.sh test screens` draws the
+  /// screens with the app launched in it
+  /// (docs/LANGUAGES.md).
+  private static let language = Bundle.main
+    .preferredLocalizations.first ?? "en"
+
+  /// The looks drawn in another language,
+  /// to see its text fit; dark only
+  /// changes colors.
+  private static let translated: Set = [
+    "light", "large",
+  ]
+
+  /// Where another language's pictures
+  /// are saved (run-tests.sh sets it).
+  private static let previews = ProcessInfo
+    .processInfo
+    .environment["SCREEN_PREVIEWS"]
+
   /// Compares `view` in every look with its
   /// images, named `<name>-<look>` (e.g.
   /// `counter-dark`). The source location
   /// arguments place the images next to the
-  /// calling test.
-  static func check(
-    _ view: some View,
+  /// calling test. In another language,
+  /// light and large text are saved to
+  /// `previews` to look at, with the
+  /// language in the name
+  /// (`counter-ko-large`), and nothing is
+  /// compared.
+  static func check<Page: View>(
+    _ view: Page,
     named name: String,
     fileID: StaticString = #fileID,
     file: StaticString = #filePath,
@@ -94,22 +127,67 @@ enum Looks {
       // as runners now and then draw up to
       // ~36 pixels a shade off. 1% (0.99)
       // let a changed date format pass.
-      assertSnapshot(
-        of: view,
-        as: .image(
+      let image = Snapshotting<Page, UIImage>
+        .image(
           drawHierarchyInKeyWindow: true,
           precision: 0.9999,
           perceptualPrecision: 0.98,
           layout: layout,
           traits: traits
-        ),
-        named: "\(name)-\(look)",
-        fileID: fileID,
-        file: file,
-        testName: testName,
-        line: line,
-        column: column
+        )
+      guard language != "en" else {
+        assertSnapshot(
+          of: view,
+          as: image,
+          named: "\(name)-\(look)",
+          fileID: fileID,
+          file: file,
+          testName: testName,
+          line: line,
+          column: column
+        )
+        continue
+      }
+      guard translated.contains(look) else {
+        continue
+      }
+      preview(
+        view,
+        as: image,
+        named: "\(name)-\(language)-\(look)",
+        testName: testName
       )
     }
+  }
+
+  /// Saves one look in another language.
+  private static func preview<Page: View>(
+    _ view: Page,
+    as image: Snapshotting<Page, UIImage>,
+    named name: String,
+    testName: String
+  ) {
+    // Launched in a language the app
+    // lacks, it falls back to another.
+    let asked = Locale.preferredLanguages
+      .first ?? "en"
+    XCTAssert(
+      asked.hasPrefix(language),
+      "The app has no \(asked) strings"
+    )
+    guard let folder = previews else {
+      XCTFail("No SCREEN_PREVIEWS folder")
+      return
+    }
+    // Always saved; its "recorded" note
+    // isn't a failure.
+    _ = verifySnapshot(
+      of: view,
+      as: image,
+      named: name,
+      record: .all,
+      snapshotDirectory: folder,
+      testName: testName
+    )
   }
 }

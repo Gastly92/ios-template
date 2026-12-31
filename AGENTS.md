@@ -32,8 +32,10 @@ CI comes from here: its `ios-build.yml`
 and `record-snapshots.yml` call
 `app-ci.yml` (and its `testflight.yml`
 calls `app-upload.yml`, its
-`pages.yml` `app-pages.yml`, and its
-`snapshot-status.yml` `app-status.yml`),
+`pages.yml` `app-pages.yml`, its
+`snapshot-status.yml` `app-status.yml`
+and its `translations.yml`
+`app-screens.yml`),
 pinned to a
 release of this repo (`@v1.2.0`), and run
 this repo's `.github/scripts` at that
@@ -290,7 +292,8 @@ Silence and green CI are not consent.
   App Store Connect refuses builds from
   an older SDK from April 2027; for the
   next Xcode, change every `runs-on` in
-  `app-ci.yml` and `app-upload.yml`,
+  `app-ci.yml`, `app-upload.yml`,
+  `app-schema.yml` and `app-screens.yml`,
   list
   the label in
   `.github/actionlint.yaml` if actionlint
@@ -488,6 +491,18 @@ Silence and green CI are not consent.
     on unbracketed text
     (`LocalizationCheck`; tell it which
     system text to let through).
+  - Another language is only its words
+    in the catalog: these checks read
+    the languages from it, and the
+    manual `Translated screens` workflow
+    (`translations.yml`, calling
+    `app-screens.yml`) draws every
+    screen in each one to look over
+    before a release (`Looks.check`
+    saves them when `run-tests.sh test
+    screens` asks). Step by step, with
+    what the catalog doesn't cover:
+    `docs/LANGUAGES.md`.
 - SwiftLint runs in CI with `--strict`
   (warnings fail). Config:
   `.swiftlint.yml`. Every opt-in rule is

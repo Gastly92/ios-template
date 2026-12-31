@@ -160,9 +160,10 @@ class Template(unittest.TestCase):
                     job.get("steps", []),
                 )
         # app-ci.yml's build, release and
-        # one-Mac jobs, app-upload.yml and
-        # app-schema.yml.
-        self.assertGreaterEqual(found, 5)
+        # one-Mac jobs, app-upload.yml,
+        # app-schema.yml and
+        # app-screens.yml.
+        self.assertGreaterEqual(found, 6)
 
     def check(self, where, steps):
         """Whether these steps generate the

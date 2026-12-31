@@ -56,9 +56,25 @@ echo "$lang" > "$shots/new-light.png"
 test="-[SampleTests.SnapshotTests testAll]"
 echo "/x/Looks.swift:9: error: $test :" \
   "failed - Record mode is on."
-if [ -n "$OTHER" ]; then
-  echo "/x/Looks.swift:9: error: $test :" \
-    "XCTAssertTrue failed"
+echo "Test Case '$test' failed (1.0 s)."
+case "$OTHER" in
+  # Another failure in the same test.
+  assert)
+    echo "/x/Looks.swift:9: error: $test" \
+      ": XCTAssertTrue failed" ;;
+  # A test that failed with no notice of
+  # its own (it crashed).
+  silent)
+    echo "Test Case '${test/All/Two}'" \
+      "failed (0.1 s)." ;;
+  # The runner died after one image.
+  exit)
+    echo "Early unexpected exit," \
+      "operation never finished" ;;
+esac
+if [ "$OTHER" != unfinished ]; then
+  echo "Test Suite 'SampleTests.xctest'" \
+    "failed at 2027-01-01."
 fi
 echo "** TEST EXECUTE FAILED **"
 exit 65
@@ -267,12 +283,24 @@ class Screens(App):
             self.pictures("ja"), {})
 
     def test_another_failure_stands(self):
-        self.make()
-        before = self.english()
-        done = self.draw(OTHER="1")
-        self.assertEqual(done.returncode, 65)
-        self.assertEqual(
-            self.english(), before)
+        """As for any recording: an image
+        drawn doesn't excuse a failure
+        that isn't the recording's, a
+        test that failed without its
+        notice, a runner that died or a
+        bundle that never finished. The
+        English images are back."""
+        for other in ("assert", "silent",
+                      "exit", "unfinished"):
+            with self.subTest(other):
+                self.make()
+                before = self.english()
+                done = self.draw(OTHER=other)
+                self.assertEqual(
+                    done.returncode, 65,
+                    done.stdout)
+                self.assertEqual(
+                    self.english(), before)
 
     def test_english_alone_fails(self):
         self.make(langs=())

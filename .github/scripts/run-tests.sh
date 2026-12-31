@@ -499,22 +499,59 @@ put_back() {
   fi
   rm -f build/drawing
 }
-# Recording fails each snapshot test by
-# design: whether the tests ran to the
-# end and every failure in $1 is that
-# notice.
-only_recorded() {
-  grep -qF '** TEST EXECUTE FAILED **' \
-    "$1" || return 1
-  awk '/: error: -\[/ {
+# Whether a session that records ran to
+# the end with no failure but the
+# recording's own (why: below, where the
+# tests' status is read). $2 is the
+# notice that counts.
+recorded() {
+  local arg suite
+  if grep -qE "$runner" "$1"; then
+    echo "::error::A test runner failed;" \
+      "the recording isn't complete."
+    return 1
+  fi
+  for arg in "${only[@]}"; do
+    suite=${arg#-only-testing:}
+    [ "$suite" != "$arg" ] || continue
+    suite="Test Suite '${suite%%/*}.xctest'"
+    if ! grep -qF "$suite passed" "$1" \
+      && ! grep -qF "$suite failed" "$1"
+    then
+      echo "::error::$suite didn't" \
+        "finish; the recording isn't" \
+        "complete."
+      return 1
+    fi
+  done
+  awk -v notice="$2" '
+    /: error: -\[/ {
       errors++
-      if (!index($0, "Record mode is on"))
-        other++
+      if (index($0, notice) == 0) other++
+      else if (match($0, /-\[[^]]*\]/))
+        rec[substr($0, RSTART, RLENGTH)] = 1
     }
-    END { exit !(errors && !other) }' "$1"
+    /Test Case .* failed/ {
+      if (match($0, /-\[[^]]*\]/))
+        failed[substr($0, RSTART,
+          RLENGTH)] = 1
+    }
+    END {
+      if (errors == 0 || other) exit 1
+      for (t in failed)
+        if (!(t in rec)) exit 1
+    }' "$1"
 }
+# A test runner that never ran its tests.
+# (Xcode's own lines only: an app's text
+# can say "encountered an error" too.)
+runner='[(][0-9]+[)] encountered an error'
+runner+="|$stuck"
+runner+='|Early unexpected exit'
+runner+='|Test runner never began executing'
 if [ "$shard" = screens ]; then
   snaps="${app}Tests/SnapshotTests"
+  only=("-only-testing:$snaps")
   # Its own line, so a catalog it can't
   # read stops the script (set -e) rather
   # than draw nothing and pass.
@@ -593,8 +630,14 @@ if [ "$shard" = screens ]; then
     grep -E "($shown)" "$log" || true
     echo "Screens in $lang:" \
       "$((SECONDS - start)) s" >> "$summary"
+    # Recording fails each snapshot test
+    # by design: passed only as a
+    # recording is (`recorded`).
     if [ "$drawn" -eq 65 ] \
-      && only_recorded "$log"; then
+      && grep -qF \
+        '** TEST EXECUTE FAILED **' "$log" \
+      && recorded "$log" \
+        'Record mode is on'; then
       drawn=0
     fi
     if [ "$drawn" -ne 0 ]; then
@@ -822,52 +865,6 @@ fi
 # for each failure. save-snapshots.sh
 # then saves nothing unless every one is
 # a new file it is about to save.
-# $2 is the notice that counts.
-recorded() {
-  local arg suite
-  if grep -qE "$runner" "$1"; then
-    echo "::error::A test runner failed;" \
-      "the recording isn't complete."
-    return 1
-  fi
-  for arg in "${only[@]}"; do
-    suite=${arg#-only-testing:}
-    [ "$suite" != "$arg" ] || continue
-    suite="Test Suite '${suite%%/*}.xctest'"
-    if ! grep -qF "$suite passed" "$1" \
-      && ! grep -qF "$suite failed" "$1"
-    then
-      echo "::error::$suite didn't" \
-        "finish; the recording isn't" \
-        "complete."
-      return 1
-    fi
-  done
-  awk -v notice="$2" '
-    /: error: -\[/ {
-      errors++
-      if (index($0, notice) == 0) other++
-      else if (match($0, /-\[[^]]*\]/))
-        rec[substr($0, RSTART, RLENGTH)] = 1
-    }
-    /Test Case .* failed/ {
-      if (match($0, /-\[[^]]*\]/))
-        failed[substr($0, RSTART,
-          RLENGTH)] = 1
-    }
-    END {
-      if (errors == 0 || other) exit 1
-      for (t in failed)
-        if (!(t in rec)) exit 1
-    }' "$1"
-}
-# A test runner that never ran its tests.
-# (Xcode's own lines only: an app's text
-# can say "encountered an error" too.)
-runner='[(][0-9]+[)] encountered an error'
-runner+="|$stuck"
-runner+='|Early unexpected exit'
-runner+='|Test runner never began executing'
 if [ "$status" -eq 65 ] \
   && [ "$record" = all ] \
   && grep -qF '** TEST EXECUTE FAILED **' \

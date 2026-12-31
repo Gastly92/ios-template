@@ -359,11 +359,24 @@ seen() {
     }' <<< "$busy" || true
   echo "::endgroup::"
 }
+# xcodebuild, with its process ID in a file
+# while it runs: when the step's time limit
+# ends this script, xcodebuild goes on, and
+# cut-short.sh must end that one.
+xcode() {
+  local result=0
+  # shellcheck disable=SC2016
+  sh -c 'echo $$ > build/xcodebuild.pid
+    exec xcodebuild "$@"' sh "$@" \
+    || result=$?
+  rm -f build/xcodebuild.pid
+  return "$result"
+}
 run() {
   seen || true
   rm -rf build/test.xcresult
   status=0
-  xcodebuild test-without-building \
+  xcode test-without-building \
     -xctestrun "$plan" \
     -destination "id=$device" \
     -enableCodeCoverage YES \
@@ -499,8 +512,6 @@ if [ "$shard" = screens ]; then
   exit "$status"
 fi
 
-run
-
 # On CI's simulators the UI test runner
 # sometimes fails to start ("Timed out while
 # loading Accessibility", or it crashes
@@ -563,6 +574,16 @@ quit() {
     xcrun simctl terminate "$device" "$id" \
     || true
 }
+# A session before this one that hit its
+# step's time limit is told now, and its
+# xcodebuild and app ended, as they would
+# share the simulator with this one.
+if [ -f build/running ]; then
+  "$(dirname "$0")/cut-short.sh"
+  quit
+fi
+echo "$shard" > build/running
+run
 # Runs the tests named again and, if they
 # pass, joins their results to the first
 # try's, as coverage needs both. Fails
@@ -786,7 +807,7 @@ again() {
   rm -rf build/again.xcresult
   echo "Running again, against the new" \
     "images: ${tests[*]}"
-  if ! xcodebuild test-without-building \
+  if ! xcode test-without-building \
     -xctestrun "$plan" \
     -destination "id=$device" \
     "${tests[@]}" \
@@ -916,4 +937,5 @@ if [ "$shard" = unit ] \
       "tests failed" >> "$summary"
   fi
 fi
+rm -f build/running
 exit "$status"

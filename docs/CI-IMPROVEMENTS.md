@@ -2251,6 +2251,40 @@ the step's 35 minutes.
 - **To measure:** red runs on `main` and
   refreshes per merge, once apps have it.
 
+### 12. Say what a time-out cut short
+
+- **Status:** built, not released. The
+  maintainer asked for it on Dec 30.
+- **Evidence:** novarena run 52831851352,
+  attempt 4 (Dec 30, on v2.16.0): `Test
+  (rest)` hit its 25 minutes, and after 45
+  minutes on a Mac the log said only
+  "timed out". `run-tests.sh` prints a
+  session's log at its end, and the limit
+  ends the script first. No `stalls`
+  artifact either. The one such step in
+  the six apps' failed jobs from Dec 29
+  to 30.
+- **Also found:** the limit ends the
+  script, not `xcodebuild`, which that
+  job's cleanup found still running. A
+  localization check cut short would have
+  shared the simulator with the session
+  after it.
+- **Change:** `cut-short.sh` ends that
+  `xcodebuild` (as Ctrl-C does, so it can
+  close its results), prints each test's
+  result and the running test's steps, and
+  keeps the log and results in the
+  `stalls` artifact. The step still fails.
+  With `parallel`, `Run tests` gets a
+  25-minute limit of its own and the job
+  32, so there is time to tell.
+- **Effort:** low. **Risk:** low: it does
+  nothing unless a session was cut.
+- **Left:** why that session took so long
+  isn't known; the next one will say.
+
 ### Alongside: push once per round
 
 - **Change:** a rule in `AGENTS.md`: each

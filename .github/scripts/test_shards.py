@@ -51,6 +51,35 @@ if [ ! -e "$CALLS/stalled" ]; then
       exit 65 ;;
   esac
 fi
+# In the session of suite CUT, one test
+# passes and the next never ends, and the
+# step's time limit ends run-tests.sh but
+# not this, which ends when interrupted.
+case " $* " in
+  *" -only-testing:${CUT:-none} "*)
+    end() {
+      echo "Test Case '$cut' failed" \
+        "(9.0 seconds)."
+      echo "** TEST INTERRUPTED **"
+      echo end >> "$CALLS/cut"
+      exit 75
+    }
+    trap end INT
+    cut="-[SampleUITests.ListTests testCut]"
+    done="${cut/testCut/testDone}"
+    echo "Test Case '$done' started."
+    echo "    t = 0.1s Tap done"
+    echo "Test Case '$done' passed" \
+      "(1.0 seconds)."
+    echo "Test Case '$cut' started."
+    echo "    t = 0.2s Tap Save"
+    kill -KILL "$PPID"
+    for _ in $(seq 100); do
+      sleep 0.1
+    done
+    echo late >> "$CALLS/cut"
+    exit 1 ;;
+esac
 # Once: in the session of suite HUNG, one
 # test's launch stalls and the others pass
 # (HUNG_LOG adds a line, HUNG_END cuts the
@@ -498,6 +527,8 @@ SAVE = "Save snapshot images"
 
 
 class Order(unittest.TestCase):
+    CUT = "What was cut short"
+
     def run_job(self, **options):
         run = Run(**options)
         self.addCleanup(run.close)
@@ -640,6 +671,7 @@ class Order(unittest.TestCase):
             fail="SampleTests", ui_tests="A")
         self.assertEqual(run.ran, [
             "Test (unit)",
+            self.CUT,
             "Shut down the simulator"])
         self.assertEqual(
             run.sessions(), [UNIT])
@@ -812,6 +844,7 @@ class Order(unittest.TestCase):
             "Test (unit)",
             "Test (localization)",
             "Test (rest)",
+            self.CUT,
             "Shut down the simulator"])
         self.assertTrue(run.failed)
         self.assertEqual(run.merged(), [])
@@ -826,6 +859,7 @@ class Order(unittest.TestCase):
             "Test (unit)",
             "Test (localization)",
             "Test (rest)",
+            self.CUT,
             "Shut down the simulator"])
         self.assertEqual(run.sessions(), [
             UNIT,
@@ -1120,6 +1154,116 @@ class Order(unittest.TestCase):
         self.assertIn(
             "App com.x.sample running: no",
             self.before(job))
+
+    def cut(self, job, shard):
+        """What was kept of a session its
+        step's time limit cut short, whose
+        xcodebuild was ended."""
+        self.assertTrue(job.failed)
+        self.assertEqual(
+            (job.calls / "cut")
+            .read_text(), "end\n")
+        build = job.work / "build"
+        self.assertEqual(
+            [path.name for path
+             in build.iterdir()
+             if path.name in (
+                 "running",
+                 "xcodebuild.pid")], [])
+        kept = build / "stalls"
+        self.assertEqual(
+            sorted(path.name for path
+                   in kept.iterdir()),
+            [f"{shard}-cut.before.txt",
+             f"{shard}-cut.log",
+             f"{shard}-cut.xcresult"])
+        self.assertIn(
+            f"Cut short ({shard}):"
+            " -[SampleUITests.ListTests"
+            " testCut] was running;"
+            " 1 passed, 0 failed",
+            job.summary.read_text())
+
+    def told(self, log):
+        """The running test's steps, and
+        the results before it."""
+        self.assertIn("testDone]' passed",
+                      log)
+        self.assertIn("::error::The", log)
+        steps = log.split(
+            "::group::What ")[1]
+        self.assertIn("Tap Save", steps)
+        self.assertNotIn("Tap done", steps)
+
+    def test_time_limit_is_told(self):
+        """The last session: by the step
+        after it."""
+        job = self.run_job(CUT=self.HUNG)
+        self.cut(job, "rest")
+        self.told(job.logs[self.CUT])
+
+    def test_next_session_tells(self):
+        """An earlier one: before the next
+        begins, on a simulator it has to
+        itself."""
+        job = self.run_job(CUT=CHECK)
+        self.cut(job, "localization")
+        self.told(job.logs["Test (rest)"])
+        self.assertEqual(
+            job.logs[self.CUT], "")
+        self.assertEqual(
+            job.sessions()[2:], [REST])
+        self.assertIn(
+            "** TEST EXECUTE SUCCEEDED **",
+            job.logs["Test (rest)"])
+        self.assertEqual(job.quits(), [
+            "simctl terminate A1"
+            " com.x.sample"])
+
+    def test_unit_cut_short(self):
+        job = self.run_job(
+            CUT="SampleTests")
+        self.cut(job, "unit")
+        self.assertEqual(
+            job.sessions(), [UNIT])
+        self.told(job.logs[self.CUT])
+
+    def test_cut_before_any_test(self):
+        """No log yet, or one with no test
+        in it."""
+        script = HERE / "cut-short.sh"
+        for text, said in (
+                (None, "before they began"),
+                ("Testing started\n",
+                 "with no test running")):
+            with self.subTest(text):
+                root = \
+                    tempfile.TemporaryDirectory()
+                self.addCleanup(root.cleanup)
+                build = pathlib.Path(
+                    root.name) / "build"
+                build.mkdir()
+                (build / "running") \
+                    .write_text("rest\n")
+                if text:
+                    (build / "test.log") \
+                        .write_text(text)
+                done = subprocess.run(
+                    [script], cwd=root.name,
+                    capture_output=True,
+                    text=True, check=True)
+                self.assertIn(
+                    said, done.stdout)
+
+    def test_ended_is_not_cut(self):
+        """A session that ran to its end,
+        passed or failed, says nothing."""
+        for fail in ("", CHECK):
+            with self.subTest(fail):
+                job = self.run_job(fail=fail)
+                self.assertEqual(
+                    job.logs.get(
+                        self.CUT, ""), "")
 
     def test_no_stall_keeps_nothing(self):
         job = self.run_job(fail=CHECK)

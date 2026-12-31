@@ -349,10 +349,7 @@ jobs:
     # the one it's in, .ci too.
     - uses: actions/checkout@v7
       if: &tested-merge >-
-        steps.tested.outputs.tested
-        == 'true'
-        && steps.tested.outputs.docs
-        != 'true'
+        github.event_name == 'pull_request'
       with:
         path: app
         sparse-checkout: |

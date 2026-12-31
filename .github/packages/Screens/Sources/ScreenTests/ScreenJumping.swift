@@ -83,19 +83,24 @@ extension XCUIApplication {
   /// covers the toggle). Just after a
   /// launch the toggle is there a moment
   /// before it can be tapped, so a jump
-  /// waits for that, and logs that it did.
+  /// waits for that, up to 5 s in all, and
+  /// logs that it did.
   @MainActor
   func jump(
     to screen: String
   ) -> Bool {
     let toggle = buttons["jumps"]
     if !toggle.exists || !toggle.isHittable {
+      // One limit for both waits.
+      let end = Date(timeIntervalSinceNow: 5)
       let ready =
         toggle.waitForExistence(timeout: 5)
         && toggle.wait(
           for: \.isHittable,
           toEqual: true,
-          timeout: 5
+          timeout: max(
+            0, end.timeIntervalSinceNow
+          )
         )
       print(
         "Jump to \(screen) waited for its"

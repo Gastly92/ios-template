@@ -22,7 +22,6 @@ final class LocalizationTests: XCTestCase {
 
   @MainActor
   func testEveryScreen() {
-    sleep(900)
     let check = LocalizationCheck(
       // The system's own text: a formatted
       // date and an error description.

@@ -2279,6 +2279,12 @@ the step's 35 minutes.
   log of the one before; and printed
   hundreds of lines `xcodebuild` adds as
   it's ended.
+- **Then fixed and shown** (run
+  52896451226, with two tests made to
+  sleep): each session told with its own
+  running test and the results before it,
+  its results closed within a minute or
+  so, and nothing left running.
 - **Change:** `cut-short.sh` ends that
   `run-tests.sh` and its `xcodebuild` (as
   Ctrl-C does, so it can close its

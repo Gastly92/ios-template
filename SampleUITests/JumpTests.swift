@@ -23,7 +23,6 @@ final class JumpTests: XCTestCase {
   /// the jump is the `Screens` package's.
   @MainActor
   func testFailedJumpFails() {
-    sleep(900)
     let app = App.show(.items)
     XCTExpectFailure(
       "No such screen",

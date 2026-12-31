@@ -1075,7 +1075,7 @@ jobs:
     - name: Test (localization)
       if: >-
         steps.tests.outputs.ui == 'true'
-      timeout-minutes: 3
+      timeout-minutes: 35
       run: |
         .ci/.github/scripts/run-tests.sh \
           test localization
@@ -1100,7 +1100,7 @@ jobs:
         && steps.tests.outputs.ui == 'true'
         && steps.tests.outputs.rest
         != 'false'
-      timeout-minutes: 8
+      timeout-minutes: 35
       run: |
         .ci/.github/scripts/run-tests.sh \
           test rest

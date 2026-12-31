@@ -638,10 +638,11 @@ Silence and green CI are not consent.
   test's result, the one that was running
   and its steps, a summary line, and the
   log and results in that artifact. It
-  also ends the `xcodebuild` left running,
-  which held the simulator. One UI test taps
-  first on purpose, so the stall path
-  runs every time.
+  also ends the `run-tests.sh` and
+  `xcodebuild` left running, which held
+  the simulator. One UI test taps first on
+  purpose, so the stall path runs every
+  time.
   Before that, `app.launch()` itself is
   patient: `ScreenJumping` (the `Screens`
   package) replaces XCTest's `launch()`

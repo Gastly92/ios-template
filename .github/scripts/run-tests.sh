@@ -576,13 +576,17 @@ quit() {
 }
 # A session before this one that hit its
 # step's time limit is told now, and its
-# xcodebuild and app ended, as they would
-# share the simulator with this one.
+# run-tests.sh, xcodebuild and app ended,
+# as they would share the simulator with
+# this one. The last session's log goes, so
+# one cut before its tests began isn't told
+# with another's.
 if [ -f build/running ]; then
   "$(dirname "$0")/cut-short.sh"
   quit
 fi
-echo "$shard" > build/running
+rm -f build/test.log build/before.txt
+printf '%s\n' "$shard" "$$" > build/running
 run
 # Runs the tests named again and, if they
 # pass, joins their results to the first

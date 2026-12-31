@@ -13,6 +13,7 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import time
 import unittest
 
 import test_jobs
@@ -53,14 +54,16 @@ if [ ! -e "$CALLS/stalled" ]; then
 fi
 # In the session of suite CUT, one test
 # passes and the next never ends, and the
-# step's time limit ends run-tests.sh but
-# not this, which ends when interrupted.
+# step's time limit ends the step's shell
+# (LIMIT) but neither run-tests.sh nor
+# this, which ends when interrupted.
 case " $* " in
   *" -only-testing:${CUT:-none} "*)
     end() {
       echo "Test Case '$cut' failed" \
         "(9.0 seconds)."
-      echo "** TEST INTERRUPTED **"
+      echo "  3  -[IDEScheme error:] noise"
+      echo "** TEST EXECUTE INTERRUPTED **"
       echo end >> "$CALLS/cut"
       exit 75
     }
@@ -73,7 +76,7 @@ case " $* " in
       "(1.0 seconds)."
     echo "Test Case '$cut' started."
     echo "    t = 0.2s Tap Save"
-    kill -KILL "$PPID"
+    "$LIMIT"
     for _ in $(seq 100); do
       sleep 0.1
     done
@@ -268,13 +271,28 @@ INDEXER = "/System/Library/Frameworks" \
     "/mdworker_shared"
 HELPER = "/Applications/Xcode_27.1.app" \
     "/Contents/Some Helper"
+# With EARLY, the time limit comes here, in
+# the rest session, before its tests.
 PS = f"""#!/bin/sh
 [ -z "$NO_PS" ] || exit 1
+if [ -n "$EARLY" ] \\
+  && grep -qx rest build/running; then
+  "$LIMIT"
+  sleep 2
+fi
 echo ' %CPU ELAPSED COMM'
 echo ' 15.7   11:05 /var/T/provjobd27'
 echo '  6.4   00:21 {INDEXER}'
 echo '  3.0 1-02:03:04 {HELPER}'
 echo '  0.0   00:01 launchd'
+"""
+# What GitHub does at a step's time limit:
+# ends the step's shell, run-tests.sh's
+# parent, and nothing under it.
+LIMIT = """#!/usr/bin/env bash
+runner=$(tail -n 1 build/running)
+read -ra stat < "/proc/$runner/stat"
+kill -KILL "${stat[3]}"
 """
 PLUTIL = """#!/bin/sh
 [ -z "$NO_ID" ] || exit 1
@@ -385,6 +403,7 @@ class Run:
                 ("xcodebuild", XCODEBUILD),
                 ("xcrun", XCRUN),
                 ("ps", PS),
+                ("limit", LIMIT),
                 ("plutil", PLUTIL)):
             (tools / name).write_text(text)
             (tools / name).chmod(0o755)
@@ -401,6 +420,7 @@ class Run:
             NO_PS=no_ps, LATE=late,
             SKIP_TESTS=skip,
             CALLS=str(self.calls),
+            LIMIT=str(tools / "limit"),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
                 self.summary),
@@ -448,14 +468,18 @@ class Run:
                 env[name] = test_jobs.text(
                     test_jobs.evaluate(
                         value, self.context))
-            done = subprocess.run(
-                ["bash", "-e", "-c",
-                 step["run"]],
-                cwd=self.work, env=env,
-                capture_output=True,
-                text=True)
+            # To a file: what outlives the
+            # step would hold a pipe open.
+            log = self.calls / "log"
+            with log.open("w") as out:
+                done = subprocess.run(
+                    ["bash", "-e", "-c",
+                     step["run"]],
+                    cwd=self.work, env=env,
+                    stdout=out, stderr=
+                    subprocess.DEVNULL)
             self.logs[step["name"]] = \
-                done.stdout
+                log.read_text()
             lines = self.written \
                 .read_text().split()
             outputs = dict(
@@ -1193,6 +1217,7 @@ class Order(unittest.TestCase):
         steps = log.split(
             "::group::What ")[1]
         self.assertIn("Tap Save", steps)
+        self.assertNotIn("noise", log)
         self.assertNotIn("Tap done", steps)
 
     def test_time_limit_is_told(self):
@@ -1220,6 +1245,24 @@ class Order(unittest.TestCase):
             "simctl terminate A1"
             " com.x.sample"])
 
+    def test_cut_before_its_tests(self):
+        """The limit comes as the last
+        session is starting: it isn't told
+        with the log of the one before,
+        and its tests never start."""
+        job = self.run_job(EARLY="1")
+        self.assertTrue(job.failed)
+        time.sleep(2)
+        self.assertEqual(
+            job.sessions(),
+            [UNIT, ["-only-testing:"
+                    + CHECK]])
+        self.assertIn(
+            "before they began",
+            job.logs[self.CUT])
+        self.assertNotIn(
+            "passed", job.logs[self.CUT])
+
     def test_unit_cut_short(self):
         job = self.run_job(
             CUT="SampleTests")
@@ -1244,7 +1287,7 @@ class Order(unittest.TestCase):
                     root.name) / "build"
                 build.mkdir()
                 (build / "running") \
-                    .write_text("rest\n")
+                    .write_text("rest\n\n")
                 if text:
                     (build / "test.log") \
                         .write_text(text)

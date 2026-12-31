@@ -843,6 +843,46 @@ jobs:
         path: build/snapshot-diffs
         if-no-files-found: ignore
 
+    # Every screen in each translation, to
+    # look over: only in a run started by
+    # hand or a PR that changes the String
+    # Catalog, and only for an app with a
+    # language besides English
+    # (screens.sh, docs/LANGUAGES.md).
+    # After the images are saved, as it
+    # draws over the English ones (and
+    # puts them back).
+    - &screens
+      name: Translated screens
+      id: screens
+      if: >-
+        success() && env.MAIN_SHARD == 'true'
+        && !inputs.record
+        && (github.event_name
+        == 'workflow_dispatch'
+        || github.event_name
+        == 'pull_request')
+      timeout-minutes: 40
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE: >-
+          ${{ github.event.pull_request
+          .base.sha }}
+      run: .ci/.github/scripts/screens.sh
+
+    - &screens-upload
+      name: Upload translated screens
+      if: >-
+        always() &&
+        steps.screens.outcome != 'skipped'
+      uses: actions/upload-artifact@v7
+      with:
+        name: screens
+        path: build/screens
+        if-no-files-found: ignore
+        retention-days: 14
+        overwrite: true
+
     # A shard run once more after a stall
     # (run-tests.sh): the first try's log
     # and results, which the second
@@ -1189,6 +1229,9 @@ jobs:
         path: build/stalls
         if-no-files-found: ignore
         retention-days: 7
+
+    - *screens
+    - *screens-upload
 
     # The template's own check, skipped in
     # apps: the last release's sample app

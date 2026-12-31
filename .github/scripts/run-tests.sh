@@ -11,7 +11,8 @@
 #     one Mac, unit and rest in main's
 #     place and no ui), or draws every
 #     screen in
-#     each translation (screens).
+#     each translation (screens: see
+#     screens.sh).
 # Run from the app's root: the app is the
 # `name:` in project.yml (its scheme and
 # source folder), with <name>Tests and
@@ -438,21 +439,25 @@ failures() {
 
 status=0
 
-# The screens "shard" (an app's manual
-# workflow before a release) draws every
-# screen in each language the String
-# Catalog has besides English, to look at:
-# the snapshot tests, with the app
-# launched in that language, save light
-# and large text images to
-# build/screens/<lang> (an app's
-# SnapshotTests do, when
-# SCREEN_PREVIEWS is set), which the
-# workflow uploads; they aren't compared
-# or committed. The test plan's language
-# and region are swapped in place: a
-# renamed copy found no simulator (Xcode
-# reads the plan's file name).
+# The screens "shard" (screens.sh, in
+# Build & Test) draws every screen in each
+# language the String Catalog has besides
+# English, to look at: the app's snapshot
+# tests, launched in that language and
+# recording every image, so an app needs
+# no code for it. The images they write
+# over the English ones are moved to
+# build/screens/<lang>, which the
+# workflow uploads, and the English ones
+# are put back: nothing is compared or
+# committed. An app whose snapshot tests
+# save the pictures themselves, where
+# SCREEN_PREVIEWS says (one-hundo's, from
+# before this), is left to. The test
+# plan's language and region are swapped
+# in place: a renamed copy found no
+# simulator (Xcode reads the plan's file
+# name).
 draw() {
   local result="build/$lang.xcresult"
   rm -rf "$result"
@@ -474,6 +479,40 @@ langs = {l for e in c["strings"].values()
 print(*sorted(langs - {c["sourceLanguage"]}))
 PY
 }
+# The English images, set aside while a
+# language is drawn over them and put
+# back after, however the script ends.
+shots="${app}Tests/__Snapshots__"
+aside=build/english-snapshots
+set_aside() {
+  rm -rf "$aside"
+  if [ -d "$shots" ]; then
+    cp -Rp "$shots" "$aside"
+  fi
+  touch build/drawing
+}
+put_back() {
+  [ -e build/drawing ] || return 0
+  rm -rf "$shots"
+  if [ -d "$aside" ]; then
+    mv "$aside" "$shots"
+  fi
+  rm -f build/drawing
+}
+# Recording fails each snapshot test by
+# design: whether the tests ran to the
+# end and every failure in $1 is that
+# notice.
+only_recorded() {
+  grep -qF '** TEST EXECUTE FAILED **' \
+    "$1" || return 1
+  awk '/: error: -\[/ {
+      errors++
+      if (!index($0, "Record mode is on"))
+        other++
+    }
+    END { exit !(errors && !other) }' "$1"
+}
 if [ "$shard" = screens ]; then
   snaps="${app}Tests/SnapshotTests"
   # Its own line, so a catalog it can't
@@ -485,12 +524,32 @@ if [ "$shard" = screens ]; then
       "English in the String Catalog."
     exit 1
   fi
+  export \
+    TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all
   cp "$plan" build/english.xctestrun
+  trap put_back EXIT
   for lang in $list; do
     # Emptied, so only this run's
     # pictures count below.
     out="$PWD/build/screens/$lang"
     rm -rf "$out"
+    # Launched in a language it lacks, the
+    # app shows English: those would be
+    # English pictures under this name.
+    built=$(find build/test/Build/Products \
+      -type d \
+      -path "*/$app.app/$lang.lproj" \
+      | head -1)
+    if [ -z "$built" ]; then
+      echo "::error::The built app has no" \
+        "$lang.lproj: it would show" \
+        "English, so no $lang screens" \
+        "were drawn."
+      echo "No screens in $lang" \
+        >> "$summary"
+      status=1
+      continue
+    fi
     export TEST_RUNNER_SCREEN_PREVIEWS="$out"
     cp build/english.xctestrun "$plan"
     sed -i '' -e "s/(en)/($lang)/" \
@@ -501,6 +560,7 @@ if [ "$shard" = screens ]; then
       exit 1
     fi
     start=$SECONDS
+    set_aside
     draw
     # As for the tests below: only if the
     # simulator dropped out before any
@@ -518,24 +578,37 @@ if [ "$shard" = screens ]; then
       xcrun simctl boot "$device" || true
       draw
     fi
+    # The images drawn over the English
+    # ones, unless the tests saved their
+    # own.
+    if [ -z "$(find "$out" -name '*.png' \
+      2> /dev/null)" ] && [ -d "$shots" ]
+    then
+      mkdir -p "$out"
+      find "$shots" -name '*.png' \
+        -newer build/drawing \
+        -exec mv {} "$out/" \;
+    fi
+    put_back
     grep -E "($shown)" "$log" || true
     echo "Screens in $lang:" \
       "$((SECONDS - start)) s" >> "$summary"
+    if [ "$drawn" -eq 65 ] \
+      && only_recorded "$log"; then
+      drawn=0
+    fi
     if [ "$drawn" -ne 0 ]; then
       failures "$log"
       status=$drawn
     # Tests that passed without a picture
-    # drew nothing in this language (an
-    # app whose snapshot tests don't save
-    # them, or that fell back to English
-    # and compared): another language's
-    # pictures would still fill the
-    # artifact.
+    # drew nothing in this language:
+    # another language's pictures would
+    # still fill the artifact.
     elif [ -z "$(find "$out" \
       -name '*.png' 2> /dev/null)" ]; then
       echo "::error::No $lang screens were" \
         "drawn: the snapshot tests passed" \
-        "but saved no picture in $out" \
+        "but saved no picture" \
         "(docs/LANGUAGES.md)."
       echo "No screens in $lang" \
         >> "$summary"

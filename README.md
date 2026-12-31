@@ -37,7 +37,7 @@ from app setup and template releases.
 |---|---|
 | `Sample/`, `SampleTests/`, `SampleUITests/` | The starter app: saved items, settings with a daily reminder, the store error screen, and the helpers for views, notifications, UI tests, snapshots and App Store screenshots |
 | `project.yml` | The Xcode project (XcodeGen) |
-| `.github/workflows/` | CI (`ios-build.yml`, calling the shared `app-ci.yml` that every app's CI calls, pinned to a release), TestFlight upload (`app-upload.yml`), support pages publishing (`app-pages.yml`), the Snapshots check (`app-status.yml`), translated screens to look over (`app-screens.yml`), each shared the same way |
+| `.github/workflows/` | CI (`ios-build.yml`, calling the shared `app-ci.yml` that every app's CI calls, pinned to a release), TestFlight upload (`app-upload.yml`), support pages publishing (`app-pages.yml`), the Snapshots check (`app-status.yml`), each shared the same way |
 | `.github/scripts/` | The scripts CI and sessions run, plus the icon and App Store header drawing. Real, tracked files only here: an app runs them from its `.ci` copy, through an ignored `.github/scripts` link, and keeps its own scripts elsewhere |
 | `.swiftlint.yml`, `.github/swiftlint/` | SwiftLint rules and version |
 | `Packages/TestSupport` | Test-only Swift packages (snapshot testing) |

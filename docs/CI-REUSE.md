@@ -171,6 +171,15 @@ looks the tested run up itself and
 checks its evidence against main's base
 commit, template, settings and files.
 
+It then builds only to refresh the saved
+build PRs start from (`Build for testing`),
+and only when that's due: none is saved for
+the same packages and `project.yml`
+(version lines aside), or the newest is
+three days old. `Detect changes`' `Saved
+build` step says which. Otherwise the run
+takes no Mac (`build-cache.sh`).
+
 ## After a docs-only merge
 
 A push to `main` that changes only docs since

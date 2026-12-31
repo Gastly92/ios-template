@@ -334,8 +334,12 @@ Silence and green CI are not consent.
   A push to `main` with the same files as
   a passing PR skips tests, Release and
   coverage if those checks ran in the PR.
-  It still warms the build cache and
-  checks for newer iOS. A docs-only
+  It takes a Mac only to refresh its
+  saved build, which PRs start from, and
+  to check for a newer iOS: when none is
+  saved for these packages and
+  `project.yml`, or it's three days old
+  (`build-cache.sh`). A docs-only
   PR skips those jobs, and so does
   `main` after it, cache build included,
   when main's previous commit's run

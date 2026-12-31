@@ -125,10 +125,15 @@ differently, with the reason.
   apps switched to the package's jump in
   their bump PRs, not through a v2.16.1.
   It added no Mac run beyond the bump's.
+- **Built, not released:** item 11, a Mac
+  on `main` only when its saved build is
+  due (the maintainer agreed, Dec 30).
+  Apps get it with the bump alone.
 - **App pins** (`ios-build.yml` on each
-  default branch), read Dec 29, 17:23
-  UTC: all six apps v2.16.0. A pin is
-  not adoption; the next point is.
+  default branch), read Dec 30, 23:09
+  UTC: all six apps v2.17.0, no app
+  edited for it. A pin is not adoption;
+  the next point is.
 - **Adoption** (each default branch's
   `project.yml` and tests, read Dec 23,
   the jump tests from the bumps, Dec 29;
@@ -243,8 +248,9 @@ cancelled 190).
 - **Read on Dec 30:** why jobs failed in
   `Test (rest)`: item 7, "The failures
   nobody had read".
-- **Not read:** cache hits per app (item
-  9); and the tag after an upload.
+- **Read on Dec 30:** cache hits per app
+  (item 9, "Result").
+- **Not read:** the tag after an upload.
 
 ### The order now
 
@@ -2050,9 +2056,19 @@ the step's 35 minutes.
   app's key changes once with the
   release, so its first `main` run after
   the bump builds without a cache and
-  saves the new one. To measure: cache
-  hits in novarena, hold-the-exif and
-  one-very-last-story (0 before).
+  saves the new one.
+- **Result** (each repo's last five green
+  PR runs with a Mac, read Dec 30): all
+  hit in ios-template, less-money,
+  one-hundo, one-very-last-story and
+  program-flies; 3 of 5 in hold-the-exif
+  and 2 of 5 in novarena. The five misses
+  came just after the key changed: a PR
+  that changed it itself, or later ones
+  while `main`'s refresh got no Mac.
+  `Build` took 58 and 63 s with a hit in
+  novarena, 103 to 126 s without; 77 to
+  85 s and 80 to 149 s in hold-the-exif.
 - **Change:** the key hashes all of
   `project.yml`, and feature PRs bump the
   version there, so each merge saves under a
@@ -2180,6 +2196,60 @@ the step's 35 minutes.
   likely to break.
 - **Why here:** real but occasional gain, for
   the riskiest change.
+
+### 11. A Mac on `main` only when due
+
+- **Status:** built, not released. Found
+  on Dec 30, after the ranking; the
+  maintainer agreed the same day.
+- **Evidence:** a tested merge skipped the
+  suite but still took a Mac for `Build
+  for testing`, to save a build PRs start
+  from. Runs on `main` in the seven repos
+  from Dec 26, 02:41 UTC to Dec 30, 23:42:
+  that job ran 36 times (median 2.6
+  minutes) and 20 times got no Mac in 15
+  minutes, 16 of those since Dec 29. Of
+  the 28 red runs on `main`, 27 were only
+  for lack of a Mac (these 20 and 7 full
+  suites). A red run also costs the next
+  docs-only merge its reuse
+  (`docs/CI-REUSE.md`).
+- **Change:** `Detect changes` lists main's
+  saved builds and asks for a Mac only
+  when none has the same packages and
+  `project.yml`, or the newest is three
+  days old (`build-cache.sh`, which also
+  makes that part of the key). If the
+  list can't be read, it refreshes, as
+  before.
+- **The key's order:** a Mac sorted the
+  package files by its language, Linux by
+  bytes. For novarena's 141 files that
+  gave another key, so Linux would never
+  have found its build. Both now sort by
+  bytes: novarena's key changes once, the
+  other six keep theirs (compared Dec 30).
+- **Expected:** the same merges replayed
+  under this rule: 21 refreshes for 57
+  (one-hundo's superseded one included),
+  and 11 without a Mac or cancelled for
+  21. The replay starts with nothing
+  saved in each repo, so it should
+  overstate what's left.
+- **Costs:** a PR may start from a build
+  up to three days older, and rebuild a
+  little more. The check for a newer iOS
+  is in the same job, so its PR can come
+  a few days later. A new Xcode is known
+  only on a Mac: PRs build without a
+  saved build until the next refresh.
+- **Left:** a refresh that is due and gets
+  no Mac still turns `main` red, and the
+  next merge asks again.
+- **Effort:** low. **Risk:** low.
+- **To measure:** red runs on `main` and
+  refreshes per merge, once apps have it.
 
 ### Alongside: push once per round
 

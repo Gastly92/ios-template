@@ -2544,6 +2544,29 @@ behavior.
   a second one. What was on screen
   when the jump failed is still not
   logged.
+- **Seen in the log, twice:** here, in
+  `testFailedJumpFails`, on Dec 30 (run
+  52657529072, #98's branch) and Dec 31
+  (run 52894425646, #101's), by UTC. The
+  test launches the app and jumps at
+  once. The jump found its toggle and
+  stopped there, with no tap: `jump`
+  looks once whether the toggle can be
+  tapped (`isHittable`), and just after
+  the launch it couldn't yet. A tenth of
+  a second later the test tapped it. The
+  test then failed as no jump button was
+  open. The first case, above, was a
+  first jump right after a launch too,
+  so this may be its cause; its log
+  can't say.
+- **Proposed, not agreed:** `jump` waits
+  up to 5 s for the toggle to be ready,
+  as it does for the screen's button. It
+  waits for a condition and taps nothing
+  twice. Apps would get it in a release,
+  with no edits. A toggle under an open
+  menu would take 5 s to give up on.
 
 ## Smaller notes
 

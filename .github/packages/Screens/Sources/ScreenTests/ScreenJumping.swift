@@ -80,14 +80,32 @@ extension XCUIApplication {
   /// buttons, taps it, and waits until the
   /// toggle names it with a new count.
   /// False if any step fails (e.g. a menu
-  /// covers the toggle).
+  /// covers the toggle). Just after a
+  /// launch the toggle is there a moment
+  /// before it can be tapped, so a jump
+  /// waits for that, and logs that it did.
   @MainActor
   func jump(
     to screen: String
   ) -> Bool {
     let toggle = buttons["jumps"]
-    guard toggle.exists, toggle.isHittable
-    else { return false }
+    if !toggle.exists || !toggle.isHittable {
+      let ready =
+        toggle.waitForExistence(timeout: 5)
+        && toggle.wait(
+          for: \.isHittable,
+          toEqual: true,
+          timeout: 5
+        )
+      print(
+        "Jump to \(screen) waited for its"
+          + " button: "
+          + (ready ? "ready" : "never ready")
+      )
+      if !ready {
+        return false
+      }
+    }
     let before = toggle.value as? String
     toggle.tap()
     let target = buttons["show-\(screen)"]

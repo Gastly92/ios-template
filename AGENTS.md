@@ -698,6 +698,9 @@ Silence and green CI are not consent.
   the first launches, the rest jump within
   that app, launching again (logged) only
   if a jump fails, e.g. a menu left open.
+  A jump waits up to 5 s for its button to
+  be ready, which just after a launch it
+  may not be; the log says so.
   A test of the jump itself uses
   `app.jump(to:)` (`JumpTests`), which
   fails instead: a new launch also shows

@@ -9,7 +9,10 @@ review, never on its own.
 ## What happens
 1. A run on `main` finds a newer iOS on the
    runner (`run-tests.sh`, in the build
-   job). The `iOS update` job
+   job). After a tested merge that job
+   runs only every three days or so
+   (`build-cache.sh`), so the PR can come
+   a few days late. The `iOS update` job
    (`ios-update.sh`) opens a PR from
    `snapshots/ios-<version>` that sets
    `iOS.txt`, adds the `record-snapshots`

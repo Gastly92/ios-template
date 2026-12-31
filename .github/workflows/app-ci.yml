@@ -111,8 +111,12 @@ jobs:
       # Only docs changed since main's
       # previous commit, whose suite (or
       # the run it reused) passed: not
-      # even the cache needs warming.
+      # even the cache needs a look.
       docs: ${{ steps.tested.outputs.docs }}
+      # After a tested merge: main's saved
+      # build is missing or old, so a Mac
+      # makes a new one (build-cache.sh).
+      warm: ${{ steps.warm.outputs.warm }}
       # A recording builds and tests even a
       # docs-only PR, so it finishes.
       code: >-
@@ -340,6 +344,38 @@ jobs:
       run: >-
         .ci/.github/scripts/reuse.py main
 
+    # Only what names the saved build. In a
+    # folder of its own: a checkout empties
+    # the one it's in, .ci too.
+    - uses: actions/checkout@v7
+      if: &tested-merge >-
+        steps.tested.outputs.tested
+        == 'true'
+        && steps.tested.outputs.docs
+        != 'true'
+      with:
+        path: app
+        sparse-checkout: |
+          /project.yml
+          /Packages/
+        sparse-checkout-cone-mode: false
+
+    # A Mac only to refresh the saved build
+    # after a tested merge, when it's due:
+    # with none free the run went red with
+    # nothing wrong.
+    - name: Saved build
+      id: warm
+      if: *tested-merge
+      working-directory: app
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tool=../.ci/.github/scripts
+        tool+=/build-cache.sh
+        sum=$("$tool" sum) || sum=
+        "$tool" due "$sum"
+
   # Every check that needs no Mac, in one
   # job, on every PR (docs-only ones too,
   # without the two for Swift). The Mac
@@ -517,20 +553,23 @@ jobs:
       run: >-
         .ci/.github/scripts/check-screens.sh
 
-  # Build for parallel tests or warm the
-  # cache on a tested merge in either mode
-  # (not after a docs-only one: main's
-  # previous commit warmed it).
+  # Build for parallel tests, or refresh
+  # main's saved build after a tested merge
+  # in either mode, when it's due (not
+  # after a docs-only one: main's previous
+  # commit saw to it).
   # The serial job shares the steps below.
   build:
     name: Build for testing
     needs: [changes, checks]
     if: >-
       needs.changes.outputs.ios == 'true'
-      && (inputs.parallel ||
-      needs.changes.outputs.tested == 'true')
-      && needs.changes.outputs.docs
-      != 'true'
+      && (needs.changes.outputs.tested
+      == 'true'
+      && needs.changes.outputs.warm
+      == 'true'
+      || needs.changes.outputs.tested
+      != 'true' && inputs.parallel)
     runs-on: xcode-27
     timeout-minutes: 20
     # A newer iOS than the snapshots' one,
@@ -564,22 +603,16 @@ jobs:
     # out project.yml's version lines: a
     # feature PR bumps them, and each merge
     # then saved under a key no later PR
-    # matched.
+    # matched (build-cache.sh).
     - &key
       name: Cache key
       id: key
-      env:
-        version: >-
-          (MARKETING|CURRENT_PROJECT)_VERSION:
       run: |
         xcode=$(
           xcodebuild -version | head -1
         )
-        sum=$({
-          grep -vE "$version" project.yml
-          find Packages -type f \
-            | sort | xargs cat
-        } | shasum | cut -c1-12)
+        tool=.ci/.github/scripts
+        sum=$("$tool/build-cache.sh" sum)
         prefix="build-${xcode// /-}-$sum"
         echo "prefix=$prefix" \
           >> "$GITHUB_OUTPUT"

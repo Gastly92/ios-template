@@ -1248,8 +1248,11 @@ class Key(unittest.TestCase):
                 "echo Xcode 27.0\n")
             tool.chmod(0o755)
             path = os.environ["PATH"]
+            (root / ".ci").mkdir()
+            (root / ".ci" / ".github") \
+                .symlink_to(HERE.parent)
             env = dict(
-                os.environ, **step["env"],
+                os.environ,
                 GITHUB_OUTPUT=str(
                     root / "output"),
                 PATH=f"{tool.parent}:{path}")

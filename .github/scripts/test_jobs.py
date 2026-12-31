@@ -371,8 +371,11 @@ CODE = {"filter": {"code": "true"}}
 DOCS = {"filter": {"code": "false"}}
 REUSE = dict(CODE, reuse={"run": "100"})
 TESTED = {"tested": {"tested": "true"}}
+WARM = dict(TESTED, warm={"warm": "true"})
+FRESH = dict(TESTED, warm={"warm": "false"})
 DOCS_MAIN = {"tested": {"tested": "true",
-                        "docs": "true"}}
+                        "docs": "true"},
+             "warm": {"warm": "true"}}
 MAIN = dict(event="push",
             ref="refs/heads/main")
 RECORD = dict(record=True, hold=True)
@@ -528,14 +531,22 @@ class Jobs(unittest.TestCase):
                 QUICK | self.suite(parallel))
 
     def test_main_tested(self):
-        """Only the build, for the cache."""
+        """Only the build, for the cache,
+        and only when it's due."""
         for parallel in self.modes():
             found = simulate(
                 parallel=parallel,
-                steps=TESTED, **MAIN)
+                steps=WARM, **MAIN)
             self.assertEqual(
                 found,
                 QUICK | {"build"})
+            found = simulate(
+                parallel=parallel,
+                steps=FRESH, **MAIN)
+            self.assertEqual(
+                found, QUICK)
+            self.assertIn(
+                "Saved build", LAST["ran"])
 
     def test_main_docs_only(self):
         """No Mac job at all: the previous
@@ -546,6 +557,20 @@ class Jobs(unittest.TestCase):
                 steps=DOCS_MAIN, **MAIN)
             self.assertEqual(
                 found, QUICK)
+            self.assertNotIn(
+                "Saved build", LAST["ran"])
+
+    def test_untested_skips_the_look(self):
+        """A full run saves a new build
+        itself, whatever its age."""
+        push = dict(steps=CODE)
+        for given in (MAIN, push):
+            for parallel in self.modes():
+                simulate(parallel=parallel,
+                         **given)
+                self.assertNotIn(
+                    "Saved build",
+                    LAST["ran"])
 
     def test_reuse_only_in_a_pr(self):
         """A branch's push is no PR: its

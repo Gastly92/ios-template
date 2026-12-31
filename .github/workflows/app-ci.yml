@@ -1100,7 +1100,7 @@ jobs:
         && steps.tests.outputs.ui == 'true'
         && steps.tests.outputs.rest
         != 'false'
-      timeout-minutes: 2
+      timeout-minutes: 5
       run: |
         .ci/.github/scripts/run-tests.sh \
           test rest

@@ -1,12 +1,19 @@
 import SwiftUI
 import TestSupport
+import XCTest
 
 /// Pictures of a screen in light mode, dark
 /// mode and large text, compared with the
 /// committed images in `__Snapshots__/`
 /// next to the test file. A screen that
 /// looks different fails until its images
-/// are recorded again (see RULES.md).
+/// are recorded again (see AGENTS.md).
+///
+/// Before a release the same screens are
+/// drawn in each translation, to look at:
+/// light and large text, not compared or
+/// committed (`run-tests.sh test screens`,
+/// docs/LANGUAGES.md).
 ///
 /// Pictures are drawn in the app's window:
 /// iOS 26's glass bars only show their real
@@ -74,13 +81,69 @@ enum Looks {
     }
   }
 
+  /// The language the app shows in this
+  /// run: English, or a translation when
+  /// `run-tests.sh test screens` draws the
+  /// screens with the app launched in it
+  /// (docs/LANGUAGES.md).
+  private static let shown = Bundle.main
+    .preferredLocalizations.first ?? "en"
+
+  /// The language the run asked for.
+  private static let asked = Locale
+    .preferredLanguages.first ?? "en"
+
+  /// The looks drawn in another language,
+  /// to see its text fit; dark only
+  /// changes colors.
+  private static let translated: Set = [
+    "light", "large",
+  ]
+
+  /// Where another language's pictures
+  /// are saved: set by run-tests.sh, and
+  /// what makes a run draw to look at
+  /// rather than compare.
+  private static let previews = ProcessInfo
+    .processInfo
+    .environment["SCREEN_PREVIEWS"]
+
+  /// What's wrong with a run that draws a
+  /// translation (`folder` set), if
+  /// anything: the app, launched in a
+  /// language it lacks, shows another
+  /// (English), and comparing that with
+  /// the English images would pass having
+  /// drawn nothing.
+  static func fault(
+    folder: String?,
+    asked: String,
+    shown: String
+  ) -> String? {
+    guard folder != nil,
+      !asked.hasPrefix(shown)
+    else {
+      return nil
+    }
+    return """
+      Asked to draw the screens in \
+      \(asked), but the app shows \(shown): \
+      it has no \(asked) strings
+      """
+  }
+
   /// Compares `view` in every look with its
   /// images, named `<name>-<look>` (e.g.
   /// `counter-dark`). The source location
   /// arguments place the images next to the
-  /// calling test.
-  static func check(
-    _ view: some View,
+  /// calling test. When run-tests.sh draws
+  /// a translation, light and large text
+  /// are saved to `previews` to look at,
+  /// with the language in the name
+  /// (`counter-ko-large`), and nothing is
+  /// compared.
+  static func check<Page: View>(
+    _ view: Page,
     named name: String,
     fileID: StaticString = #fileID,
     file: StaticString = #filePath,
@@ -88,27 +151,54 @@ enum Looks {
     line: UInt = #line,
     column: UInt = #column
   ) {
+    let wrong = fault(
+      folder: previews,
+      asked: asked,
+      shown: shown
+    )
+    if let wrong {
+      XCTFail(wrong, file: file, line: line)
+      return
+    }
     for (look, traits, layout) in all {
       // Nearly every pixel must match:
       // 0.01% (~130 on a phone) may differ,
       // as runners now and then draw up to
       // ~36 pixels a shade off. 1% (0.99)
       // let a changed date format pass.
-      assertSnapshot(
-        of: view,
-        as: .image(
+      let image = Snapshotting<Page, UIImage>
+        .image(
           drawHierarchyInKeyWindow: true,
           precision: 0.9999,
           perceptualPrecision: 0.98,
           layout: layout,
           traits: traits
-        ),
-        named: "\(name)-\(look)",
-        fileID: fileID,
-        file: file,
-        testName: testName,
-        line: line,
-        column: column
+        )
+      guard let folder = previews else {
+        assertSnapshot(
+          of: view,
+          as: image,
+          named: "\(name)-\(look)",
+          fileID: fileID,
+          file: file,
+          testName: testName,
+          line: line,
+          column: column
+        )
+        continue
+      }
+      guard translated.contains(look) else {
+        continue
+      }
+      // Always saved; its "recorded" note
+      // isn't a failure.
+      _ = verifySnapshot(
+        of: view,
+        as: image,
+        named: "\(name)-\(shown)-\(look)",
+        record: .all,
+        snapshotDirectory: folder,
+        testName: testName
       )
     }
   }

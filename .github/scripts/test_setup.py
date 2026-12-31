@@ -150,6 +150,66 @@ class SetupPaths(unittest.TestCase):
       self.assertTrue(
         (app / "Sample").is_dir())
 
+  def test_release_lacks_workflow(self):
+    """A caller whose shared workflow the
+    latest release lacks is left out."""
+    flows = ".github/workflows/"
+    with tempfile.TemporaryDirectory() as d:
+      root = Path(d)
+      for tool in ["gh", "convert"]:
+        file = root / tool
+        file.write_text(
+          "#!/bin/sh\n" + (
+            "exit 1" if tool == "gh"
+            else "exit 0"))
+        file.chmod(0o755)
+      release = root / "releases"
+      release.mkdir()
+      (release / "latest").write_text(
+        '{"tag_name":"v1.0.0"}')
+      app = root / "app"
+      app.mkdir()
+      git(app, "init", "-q")
+      git(app, "config", "user.name", "test")
+      git(app, "config", "user.email", "a@b")
+      git(app, "remote", "add", "origin",
+          "https://github.com/O/quest.git")
+      tar = root / "files.tar"
+      git(".", "archive", "-o", str(tar),
+          "HEAD")
+      run(app, "tar", "xf", str(tar))
+      git(app, "add", ".")
+      git(app, "commit", "-qm", "import")
+      # The release: before the workflow.
+      git(app, "checkout", "-q", "-b", "old")
+      git(app, "rm", "-q",
+          flows + "app-screens.yml",
+          flows + "translations.yml")
+      git(app, "commit", "-qm", "old")
+      git(app, "tag", "v1.0.0")
+      git(app, "checkout", "-q", "-")
+      env = dict(
+        PATH=f"{root}:" + os.environ["PATH"],
+        HOME=str(root),
+        TEMPLATE_URL=app.as_uri(),
+        TEMPLATE_API=root.as_uri())
+      args = [SCRIPT, "Quest"]
+      for field in [
+          "repo", "main", "pages", "merge",
+          "delete", "installation", "id",
+          "key"]:
+        args.extend(["--confirm", field])
+      result = run(app, *args, env=env)
+      self.assertIn(
+        "translations.yml: v1.0.0 has no",
+        result)
+      self.assertFalse((
+        app / flows / "translations.yml"
+      ).exists())
+      self.assertTrue((
+        app / flows / "testflight.yml"
+      ).is_file())
+
   def exercise(self, root, mode):
     app = root / mode
     app.mkdir()

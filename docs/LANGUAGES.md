@@ -50,7 +50,65 @@ grows with each language:
   language, and `Looks.check` saves the
   pictures where `SCREEN_PREVIEWS` says.
   About 6 minutes a language, plus the
-  build.
+  build. A run draws when that folder is
+  set, whatever the app shows: an app
+  launched in a language it lacks falls
+  back to English, so `Looks.check`
+  fails there instead of comparing the
+  English images, and `run-tests.sh`
+  fails a language whose tests passed
+  without saving a picture.
+
+## Does this app have it?
+
+A release brings the shared half
+(`app-screens.yml`, `run-tests.sh`). The
+other half is the app's own files, which
+no release reaches, so which apps have
+it depends on when they were made:
+
+- **Made from a release with
+  `app-screens.yml`**: both are there.
+  Nothing to set up.
+- **Made earlier**, or set up while the
+  latest release lacked `app-screens.yml`
+  (`setup-app.sh` then leaves the caller
+  out and says so): neither is. The
+  catalog checks work all the same, so a
+  language can be added and shipped; only
+  the pictures are missing. To get them,
+  once, when the app first wants them
+  (never needed to take a release):
+  1. Pin a release that has
+     `app-screens.yml` (the usual
+     Dependabot bump).
+  2. Copy `translations.yml` from the
+     template at that release, with its
+     `uses:` pinned like the app's other
+     callers (`@v…`).
+  3. Copy the translated half of
+     `Looks.swift` from the same release
+     (`shown`, `asked`, `translated`,
+     `previews`, `fault` and `check`),
+     and `LooksTests.swift`, with the
+     app's test target's name. An app
+     whose snapshot tests don't go
+     through `Looks.check` saves the
+     pictures its own way: when
+     `SCREEN_PREVIEWS` is set, save light
+     and large text there and fail if
+     the app doesn't show the language
+     asked for.
+  Without step 3 the workflow fails with
+  "No … screens were drawn", not with a
+  green run and no pictures.
+- **With a workflow of its own** (One
+  Hundo, Hold the EXIF: the same steps,
+  written out before `app-screens.yml`):
+  it keeps working. Swapping it for the
+  thin caller is a cleanup, and drops the
+  app's own `runs-on` and
+  `.github/actionlint.yaml` entry.
 
 ## Steps
 

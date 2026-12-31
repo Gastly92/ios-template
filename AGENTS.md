@@ -500,9 +500,13 @@ Silence and green CI are not consent.
     screen in each one to look over
     before a release (`Looks.check`
     saves them when `run-tests.sh test
-    screens` asks). Step by step, with
-    what the catalog doesn't cover:
-    `docs/LANGUAGES.md`.
+    screens` asks, and fails if the app
+    doesn't show the language asked
+    for). An app made before
+    `app-screens.yml` has neither file
+    yet. Step by step, with that one-time
+    setup and what the catalog doesn't
+    cover: `docs/LANGUAGES.md`.
 - SwiftLint runs in CI with `--strict`
   (warnings fail). Config:
   `.swiftlint.yml`. Every opt-in rule is

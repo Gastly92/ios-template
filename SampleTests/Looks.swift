@@ -81,13 +81,17 @@ enum Looks {
     }
   }
 
-  /// The app's language in this run:
-  /// English, or a translation when
+  /// The language the app shows in this
+  /// run: English, or a translation when
   /// `run-tests.sh test screens` draws the
   /// screens with the app launched in it
   /// (docs/LANGUAGES.md).
-  private static let language = Bundle.main
+  private static let shown = Bundle.main
     .preferredLocalizations.first ?? "en"
+
+  /// The language the run asked for.
+  private static let asked = Locale
+    .preferredLanguages.first ?? "en"
 
   /// The looks drawn in another language,
   /// to see its text fit; dark only
@@ -97,19 +101,45 @@ enum Looks {
   ]
 
   /// Where another language's pictures
-  /// are saved (run-tests.sh sets it).
+  /// are saved: set by run-tests.sh, and
+  /// what makes a run draw to look at
+  /// rather than compare.
   private static let previews = ProcessInfo
     .processInfo
     .environment["SCREEN_PREVIEWS"]
+
+  /// What's wrong with a run that draws a
+  /// translation (`folder` set), if
+  /// anything: the app, launched in a
+  /// language it lacks, shows another
+  /// (English), and comparing that with
+  /// the English images would pass having
+  /// drawn nothing.
+  static func fault(
+    folder: String?,
+    asked: String,
+    shown: String
+  ) -> String? {
+    guard folder != nil,
+      !asked.hasPrefix(shown)
+    else {
+      return nil
+    }
+    return """
+      Asked to draw the screens in \
+      \(asked), but the app shows \(shown): \
+      it has no \(asked) strings
+      """
+  }
 
   /// Compares `view` in every look with its
   /// images, named `<name>-<look>` (e.g.
   /// `counter-dark`). The source location
   /// arguments place the images next to the
-  /// calling test. In another language,
-  /// light and large text are saved to
-  /// `previews` to look at, with the
-  /// language in the name
+  /// calling test. When run-tests.sh draws
+  /// a translation, light and large text
+  /// are saved to `previews` to look at,
+  /// with the language in the name
   /// (`counter-ko-large`), and nothing is
   /// compared.
   static func check<Page: View>(
@@ -121,6 +151,15 @@ enum Looks {
     line: UInt = #line,
     column: UInt = #column
   ) {
+    let wrong = fault(
+      folder: previews,
+      asked: asked,
+      shown: shown
+    )
+    if let wrong {
+      XCTFail(wrong, file: file, line: line)
+      return
+    }
     for (look, traits, layout) in all {
       // Nearly every pixel must match:
       // 0.01% (~130 on a phone) may differ,
@@ -135,7 +174,7 @@ enum Looks {
           layout: layout,
           traits: traits
         )
-      guard language != "en" else {
+      guard let folder = previews else {
         assertSnapshot(
           of: view,
           as: image,
@@ -151,43 +190,16 @@ enum Looks {
       guard translated.contains(look) else {
         continue
       }
-      preview(
-        view,
+      // Always saved; its "recorded" note
+      // isn't a failure.
+      _ = verifySnapshot(
+        of: view,
         as: image,
-        named: "\(name)-\(language)-\(look)",
+        named: "\(name)-\(shown)-\(look)",
+        record: .all,
+        snapshotDirectory: folder,
         testName: testName
       )
     }
-  }
-
-  /// Saves one look in another language.
-  private static func preview<Page: View>(
-    _ view: Page,
-    as image: Snapshotting<Page, UIImage>,
-    named name: String,
-    testName: String
-  ) {
-    // Launched in a language the app
-    // lacks, it falls back to another.
-    let asked = Locale.preferredLanguages
-      .first ?? "en"
-    XCTAssert(
-      asked.hasPrefix(language),
-      "The app has no \(asked) strings"
-    )
-    guard let folder = previews else {
-      XCTFail("No SCREEN_PREVIEWS folder")
-      return
-    }
-    // Always saved; its "recorded" note
-    // isn't a failure.
-    _ = verifySnapshot(
-      of: view,
-      as: image,
-      named: name,
-      record: .all,
-      snapshotDirectory: folder,
-      testName: testName
-    )
   }
 }

@@ -487,8 +487,11 @@ if [ "$shard" = screens ]; then
   fi
   cp "$plan" build/english.xctestrun
   for lang in $list; do
-    export TEST_RUNNER_SCREEN_PREVIEWS=\
-"$PWD/build/screens/$lang"
+    # Emptied, so only this run's
+    # pictures count below.
+    out="$PWD/build/screens/$lang"
+    rm -rf "$out"
+    export TEST_RUNNER_SCREEN_PREVIEWS="$out"
     cp build/english.xctestrun "$plan"
     sed -i '' -e "s/(en)/($lang)/" \
       -e "s/en_US/$lang/" "$plan"
@@ -521,6 +524,22 @@ if [ "$shard" = screens ]; then
     if [ "$drawn" -ne 0 ]; then
       failures "$log"
       status=$drawn
+    # Tests that passed without a picture
+    # drew nothing in this language (an
+    # app whose snapshot tests don't save
+    # them, or that fell back to English
+    # and compared): another language's
+    # pictures would still fill the
+    # artifact.
+    elif [ -z "$(find "$out" \
+      -name '*.png' 2> /dev/null)" ]; then
+      echo "::error::No $lang screens were" \
+        "drawn: the snapshot tests passed" \
+        "but saved no picture in $out" \
+        "(docs/LANGUAGES.md)."
+      echo "No screens in $lang" \
+        >> "$summary"
+      status=1
     fi
   done
   cp build/english.xctestrun "$plan"

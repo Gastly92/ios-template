@@ -2648,7 +2648,25 @@ below); nothing runs again for it.
   own `actionlint.yaml`) until they pin
   a release with `app-screens.yml`; the
   thin caller can replace both then, a
-  cleanup and not a need. The sample has
+  cleanup and not a need. The other apps
+  (made before this) have neither the
+  caller nor a `Looks` that saves the
+  pictures, and a release can't give
+  them an app's own files: adding both is
+  a one-time step for an app that wants
+  the pictures, never needed to take a
+  release (`docs/LANGUAGES.md`, "Does
+  this app have it?"). An app launched in
+  a language it lacks shows English, and
+  comparing that with the English images
+  passed having drawn nothing (Dot's
+  review of #104): so a run draws when
+  `SCREEN_PREVIEWS` is set, `Looks.fault`
+  fails it if the app shows another
+  language (`LooksTests`), and
+  `run-tests.sh` fails a language whose
+  tests passed without a picture
+  (`test_screens.py`). The sample has
   English alone, so this repo's CI can't
   run the workflow: the proof is an
   app's run. A second language in the

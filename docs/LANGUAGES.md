@@ -34,81 +34,40 @@ number of languages:
 - `LocalizationTests` fails on text that
   can't be translated at all.
 
-Before a release, by hand, as its time
-grows with each language:
+When the words change, and by hand
+before a release:
 
-- The `Translated screens` workflow
-  (`translations.yml`, calling the
-  shared `app-screens.yml`) draws every
-  `ScreenID` in each language, in light
-  and at the largest text the snapshots
-  use, and uploads them as the `screens`
-  artifact, a folder per language. They
-  are looked at, not compared or
-  committed. `run-tests.sh test screens`
-  launches the snapshot tests in the
-  language, and `Looks.check` saves the
-  pictures where `SCREEN_PREVIEWS` says.
-  About 6 minutes a language, plus the
-  build. A run draws when that folder is
-  set, whatever the app shows: an app
-  launched in a language it lacks falls
-  back to English, so `Looks.check`
-  fails there instead of comparing the
-  English images, and `run-tests.sh`
-  fails a language whose tests passed
-  without saving a picture.
-
-## Does this app have it?
-
-A release brings the shared half
-(`app-screens.yml`, `run-tests.sh`). The
-other half is the app's own files, which
-no release reaches, so which apps have
-it depends on when they were made:
-
-- **Made from a release with
-  `app-screens.yml`**: both are there.
-  Nothing to set up.
-- **Made earlier**, or set up while the
-  latest release lacked `app-screens.yml`
-  (`setup-app.sh` then leaves the caller
-  out and says so): neither is. The
-  catalog checks work all the same, so a
-  language can be added and shipped; only
-  the pictures are missing. To get them,
-  once, when the app first wants them
-  (never needed to take a release):
-  1. Pin a release that has
-     `app-screens.yml` (the usual
-     Dependabot bump).
-  2. Copy `translations.yml` from the
-     template at that release, with its
-     `uses:` pinned like the app's other
-     callers (`@v…`).
-  3. Copy the translated half of
-     `Looks.swift` from the same release
-     (`shown`, `asked`, `translated`,
-     `previews`, `fault` and `check`),
-     and `LooksTests.swift`, with the
-     app's test target's name. An app
-     whose snapshot tests don't go
-     through `Looks.check` saves the
-     pictures its own way: when
-     `SCREEN_PREVIEWS` is set, save light
-     and large text there and fail if
-     the app doesn't show the language
-     asked for.
-  Without step 3 the workflow fails with
-  "No … screens were drawn", not with a
-  green run and no pictures.
-- **With a workflow of its own** (One
-  Hundo, Hold the EXIF: the same steps,
-  written out before `app-screens.yml`):
-  it keeps working. Swapping it for the
-  thin caller is a cleanup, and drops the
-  app's own `runs-on` and
-  `.github/actionlint.yaml` entry.
+- `Build & Test`'s `Translated screens`
+  step (`screens.sh`) draws every
+  `ScreenID` in each language, in every
+  look the snapshots have, and uploads
+  them as the run's `screens` artifact, a
+  folder per language. They are looked
+  at, not compared or committed. It runs
+  in a PR that changes the String
+  Catalog, and in any run of the `iOS`
+  workflow started by hand (Actions,
+  `iOS`, Run workflow, on `main` or a
+  branch); other runs skip it, so
+  ordinary pushes pay nothing. About 6
+  minutes a language on the Mac the
+  tests already have.
+- It needs nothing in the app:
+  `run-tests.sh test screens` launches
+  the app's own snapshot tests in the
+  language with recording on, moves the
+  images they write to `build/screens`
+  and puts the English ones back. So
+  every app has it from the release
+  that brings it, whenever it was made.
+- It fails a language the built app has
+  no folder for (the app would show
+  English under that name), and one
+  whose tests saved no picture.
+- An app with `parallel` on draws them
+  in its `main` shard, within that
+  job's time limit (untried: no app has
+  both yet).
 
 ## Steps
 
@@ -150,23 +109,25 @@ it depends on when they were made:
    feature: minor), and say which
    languages the app has in its product
    doc and support page.
-5. After the merge, run `Translated
-   screens` on `main` and look at every
-   picture for text cut off, overlapping
-   or wrapped inside a word, English
-   left on screen, and a translation
-   that reads oddly where it stands (a
-   button, a title, a number's place).
-   Fix the wording in the catalog or the
-   layout in the view, and run it again.
-   The workflow can only be started once
-   its file is on `main`.
+5. Look at every picture in the PR
+   run's `screens` artifact for text cut
+   off, overlapping or wrapped inside a
+   word, English left on screen, and a
+   translation that reads oddly where it
+   stands (a button, a title, a number's
+   place). Fix the wording in the
+   catalog or the layout in the view;
+   the push that changes the catalog
+   draws them again. A layout fix alone
+   doesn't: run `iOS` by hand on the
+   branch to see it.
 6. Translations by an agent are a best
    effort: say so in the PR, and send
    anything uncertain to a native
    speaker.
 
-Each later release repeats step 5; each
+Before each later release, run `iOS` by
+hand on `main` and repeat step 5; each
 later string needs only step 2, which CI
 insists on.
 

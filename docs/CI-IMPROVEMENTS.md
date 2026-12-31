@@ -401,8 +401,7 @@ The working rules for agents are in
 - **Shared already:** the reusable
   workflows (`app-ci.yml`, `app-upload.yml`,
   `app-pages.yml`, `app-schema.yml`,
-  `app-status.yml`, `app-screens.yml`),
-  the scripts and the
+  `app-status.yml`), the scripts and the
   checkers (`.ci`, fetched at the pinned
   release), and the `Screens` package.
   Change these and a release delivers it.
@@ -2633,43 +2632,48 @@ below); nothing runs again for it.
 - Translated screens (Dec 31): one-hundo's
   Korean work (its PR #117) left
   `run-tests.sh test screens` here, but
-  nothing of the template's used it:
-  `Looks.check` drew English only and no
-  workflow called it, so only one-hundo
-  could add a language with words alone.
-  Now `Looks` saves the translated
-  pictures, `app-screens.yml` is the
-  shared workflow, the sample has its
-  `translations.yml` caller and
-  `docs/LANGUAGES.md` has the steps.
-  one-hundo and hold-the-exif keep a
-  `translations.yml` with the steps
-  themselves (and so `xcode-27` in their
-  own `actionlint.yaml`) until they pin
-  a release with `app-screens.yml`; the
-  thin caller can replace both then, a
-  cleanup and not a need. The other apps
-  (made before this) have neither the
-  caller nor a `Looks` that saves the
-  pictures, and a release can't give
-  them an app's own files: adding both is
-  a one-time step for an app that wants
-  the pictures, never needed to take a
-  release (`docs/LANGUAGES.md`, "Does
-  this app have it?"). An app launched in
-  a language it lacks shows English, and
-  comparing that with the English images
-  passed having drawn nothing (Dot's
-  review of #104): so a run draws when
-  `SCREEN_PREVIEWS` is set, `Looks.fault`
-  fails it if the app shows another
-  language (`LooksTests`), and
-  `run-tests.sh` fails a language whose
-  tests passed without a picture
-  (`test_screens.py`). The sample has
-  English alone, so this repo's CI can't
-  run the workflow: the proof is an
-  app's run. A second language in the
-  sample would fix that but hand every
-  new app a language to keep translated,
-  so it stays out.
+  it drew only for an app whose snapshot
+  tests save the pictures themselves and
+  that has a workflow to call it: app
+  files, which a release can't reach.
+  #104 copied both into the sample, so
+  every other app would have needed a
+  one-time setup. The maintainer asked
+  for no follow-up in apps, so both
+  moved behind what apps already have:
+  the script launches the app's own
+  snapshot tests in the language with
+  recording on, moves the images they
+  write to `build/screens` and puts the
+  English ones back, and `Build & Test`
+  runs it as its last step
+  (`screens.sh`) in a PR that changes
+  the catalog and in a run started by
+  hand, on the Mac the tests have. The
+  sample's `Looks` is as before #104,
+  and `app-screens.yml` and
+  `translations.yml`, never released,
+  are gone. A language the built app
+  has no folder for fails (it would
+  show English: Dot's review of #104),
+  as does one that saved no picture
+  (`test_screens.py`). one-hundo's own
+  workflow and `SCREEN_PREVIEWS` tests
+  keep working (the script leaves
+  pictures the tests saved themselves);
+  dropping them is its planned cleanup,
+  after it pins this, and
+  hold-the-exif adds only its words.
+  Once no app saves its own, the
+  `SCREEN_PREVIEWS` path can go (a
+  major). Cost: a run started by hand
+  in a translated app draws them even
+  when only the tests were wanted
+  (CI's own push of images without the
+  snapshot app included). The sample has
+  English alone, so this repo's CI
+  never draws: the proof is an app's
+  run. A second language in the sample
+  would fix that but hand every new app
+  a language to keep translated, so it
+  stays out.

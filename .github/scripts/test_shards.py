@@ -1432,6 +1432,31 @@ class Steps(unittest.TestCase):
                     "steps.tests.outputs.ui"
                     " == 'true'", step["if"])
 
+    def test_screens_after_saved_images(
+            self):
+        """Drawing a translation writes
+        over the English images, so in
+        both modes it comes after they
+        are saved, in the shard that has
+        them, and never in a recording."""
+        for steps in (SERIAL, MATRIX):
+            names = [step.get("name")
+                     for step in steps]
+            at = names.index(
+                "Translated screens")
+            saved = names.index(
+                "Save snapshot images")
+            self.assertGreater(at, saved)
+            self.assertEqual(
+                names[at + 1],
+                "Upload translated screens")
+            when = steps[at]["if"]
+            for part in (
+                    "success()",
+                    "env.MAIN_SHARD",
+                    "!inputs.record"):
+                self.assertIn(part, when)
+
     def test_stalls_are_uploaded(self):
         """In both modes, whatever the
         job's result, under a name of

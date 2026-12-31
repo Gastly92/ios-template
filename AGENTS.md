@@ -631,9 +631,18 @@ Silence and green CI are not consent.
   ("Timed out while evaluating UI
   query") or a screen jump failed never
   runs again: its results are kept in
-  the same artifact. One UI test taps
-  first on purpose, so the stall path
-  runs every time.
+  the same artifact. A session its step's
+  time limit cuts short is told by
+  `cut-short.sh` (the step `What was cut
+  short`, or the next session): each
+  test's result, the one that was running
+  and its steps, a summary line, and the
+  log and results in that artifact. It
+  also ends the `run-tests.sh` and
+  `xcodebuild` left running, which held
+  the simulator. One UI test taps first on
+  purpose, so the stall path runs every
+  time.
   Before that, `app.launch()` itself is
   patient: `ScreenJumping` (the `Screens`
   package) replaces XCTest's `launch()`

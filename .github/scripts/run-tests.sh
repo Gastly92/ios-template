@@ -359,11 +359,36 @@ seen() {
     }' <<< "$busy" || true
   echo "::endgroup::"
 }
+# xcodebuild, with its process ID in a file
+# while it runs: when the step's time limit
+# ends this script, xcodebuild goes on, and
+# cut-short.sh must end that one.
+xcode() {
+  local result=0
+  # shellcheck disable=SC2016
+  sh -c 'echo $$ > build/xcodebuild.pid
+    exec xcodebuild "$@"' sh "$@" \
+    || result=$?
+  rm -f build/xcodebuild.pid
+  return "$result"
+}
+# For cut-short.sh: the session, this
+# script's process ID, and which log and
+# results ($1: build/$1.log and .xcresult)
+# are being written. An older log of that
+# name goes, or a session cut before its
+# tests began would be told with it.
+mark() {
+  rm -rf "build/$1.log" "build/$1.xcresult"
+  printf '%s\n' "$shard" "$$" "$1" \
+    > build/running
+}
 run() {
+  mark test
+  rm -f build/before.txt
   seen || true
-  rm -rf build/test.xcresult
   status=0
-  xcodebuild test-without-building \
+  xcode test-without-building \
     -xctestrun "$plan" \
     -destination "id=$device" \
     -enableCodeCoverage YES \
@@ -499,8 +524,6 @@ if [ "$shard" = screens ]; then
   exit "$status"
 fi
 
-run
-
 # On CI's simulators the UI test runner
 # sometimes fails to start ("Timed out while
 # loading Accessibility", or it crashes
@@ -563,6 +586,16 @@ quit() {
     xcrun simctl terminate "$device" "$id" \
     || true
 }
+# A session before this one that hit its
+# step's time limit is told now, and its
+# run-tests.sh, xcodebuild and app ended,
+# as they would share the simulator with
+# this one.
+if [ -f build/running ]; then
+  "$(dirname "$0")/cut-short.sh"
+  quit
+fi
+run
 # Runs the tests named again and, if they
 # pass, joins their results to the first
 # try's, as coverage needs both. Fails
@@ -783,10 +816,10 @@ again() {
   if [ "${#tests[@]}" -eq 0 ]; then
     return 1
   fi
-  rm -rf build/again.xcresult
+  mark again
   echo "Running again, against the new" \
     "images: ${tests[*]}"
-  if ! xcodebuild test-without-building \
+  if ! xcode test-without-building \
     -xctestrun "$plan" \
     -destination "id=$device" \
     "${tests[@]}" \
@@ -916,4 +949,5 @@ if [ "$shard" = unit ] \
       "tests failed" >> "$summary"
   fi
 fi
+rm -f build/running
 exit "$status"

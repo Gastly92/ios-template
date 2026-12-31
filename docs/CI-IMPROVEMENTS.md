@@ -2251,6 +2251,56 @@ the step's 35 minutes.
 - **To measure:** red runs on `main` and
   refreshes per merge, once apps have it.
 
+### 12. Say what a time-out cut short
+
+- **Status:** built, not released. The
+  maintainer asked for it on Dec 30.
+- **Evidence:** novarena run 52831851352,
+  attempt 4 (Dec 30, on v2.16.0): `Test
+  (rest)` hit its 25 minutes, and after 45
+  minutes on a Mac the log said only
+  "timed out". `run-tests.sh` prints a
+  session's log at its end, which the
+  limit comes before. No `stalls` artifact
+  either. The one such step in the six
+  apps' failed jobs from Dec 29 to 30.
+- **Also found:** the limit ends the
+  step's own shell, not `run-tests.sh` or
+  `xcodebuild`, which that job's cleanup
+  found still running. A localization
+  check cut short would have shared the
+  simulator with the session after it.
+- **Tried on a Mac** (run 52890395241,
+  with limits of 1 and 2 minutes): the
+  first version named the running test,
+  but left `run-tests.sh` going, which
+  started another `xcodebuild`; told a
+  session cut before its tests with the
+  log of the one before; and printed
+  hundreds of lines `xcodebuild` adds as
+  it's ended.
+- **Then fixed and shown** (run
+  52896451226, with two tests made to
+  sleep): each session told with its own
+  running test and the results before it,
+  its results closed within a minute or
+  so, and nothing left running.
+- **Change:** `cut-short.sh` ends that
+  `run-tests.sh` and its `xcodebuild` (as
+  Ctrl-C does, so it can close its
+  results; two minutes at most), prints
+  each test's result and the running
+  test's steps, and keeps the log and
+  results in the `stalls` artifact. The
+  step still fails. With `parallel`, `Run
+  tests` gets a 25-minute limit of its
+  own and the job 32, so there is time to
+  tell.
+- **Effort:** low. **Risk:** low: it does
+  nothing unless a session was cut.
+- **Left:** why that session took so long
+  isn't known; the next one will say.
+
 ### Alongside: push once per round
 
 - **Change:** a rule in `AGENTS.md`: each
@@ -2500,6 +2550,29 @@ behavior.
   a second one. What was on screen
   when the jump failed is still not
   logged.
+- **Seen in the log, twice:** here, in
+  `testFailedJumpFails`, on Dec 30 (run
+  52657529072, #98's branch) and Dec 31
+  (run 52894425646, #101's), by UTC. The
+  test launches the app and jumps at
+  once. The jump found its toggle and
+  stopped there, with no tap: `jump`
+  looks once whether the toggle can be
+  tapped (`isHittable`), and just after
+  the launch it couldn't yet. A tenth of
+  a second later the test tapped it. The
+  test then failed as no jump button was
+  open. The first case, above, was a
+  first jump right after a launch too,
+  so this may be its cause; its log
+  can't say.
+- **Proposed, not agreed:** `jump` waits
+  up to 5 s for the toggle to be ready,
+  as it does for the screen's button. It
+  waits for a condition and taps nothing
+  twice. Apps would get it in a release,
+  with no edits. A toggle under an open
+  menu would take 5 s to give up on.
 
 ## Smaller notes
 

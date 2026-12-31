@@ -13,6 +13,7 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import time
 import unittest
 
 import test_jobs
@@ -51,6 +52,37 @@ if [ ! -e "$CALLS/stalled" ]; then
       exit 65 ;;
   esac
 fi
+# In the session of suite CUT, one test
+# passes and the next never ends, and the
+# step's time limit ends the step's shell
+# (LIMIT) but neither run-tests.sh nor
+# this, which ends when interrupted.
+case " $* " in
+  *" -only-testing:${CUT:-none} "*)
+    end() {
+      echo "Test Case '$cut' failed" \
+        "(9.0 seconds)."
+      echo "  3  -[IDEScheme error:] noise"
+      echo "** TEST EXECUTE INTERRUPTED **"
+      echo end >> "$CALLS/cut"
+      exit 75
+    }
+    trap end INT
+    cut="-[SampleUITests.ListTests testCut]"
+    done="${cut/testCut/testDone}"
+    echo "Test Case '$done' started."
+    echo "    t = 0.1s Tap done"
+    echo "Test Case '$done' passed" \
+      "(1.0 seconds)."
+    echo "Test Case '$cut' started."
+    echo "    t = 0.2s Tap Save"
+    "$LIMIT"
+    for _ in $(seq 100); do
+      sleep 0.1
+    done
+    echo late >> "$CALLS/cut"
+    exit 1 ;;
+esac
 # Once: in the session of suite HUNG, one
 # test's launch stalls and the others pass
 # (HUNG_LOG adds a line, HUNG_END cuts the
@@ -239,13 +271,32 @@ INDEXER = "/System/Library/Frameworks" \
     "/mdworker_shared"
 HELPER = "/Applications/Xcode_27.1.app" \
     "/Contents/Some Helper"
+# With EARLY, the time limit comes here, in
+# the rest session, before its tests (with
+# `again`, before its second try's).
 PS = f"""#!/bin/sh
 [ -z "$NO_PS" ] || exit 1
+if [ -n "$EARLY" ] \\
+  && grep -qx rest build/running \\
+  && {{ [ "$EARLY" != again ] \\
+    || [ -f build/stalls/rest.log ]; }}
+then
+  "$LIMIT"
+  sleep 2
+fi
 echo ' %CPU ELAPSED COMM'
 echo ' 15.7   11:05 /var/T/provjobd27'
 echo '  6.4   00:21 {INDEXER}'
 echo '  3.0 1-02:03:04 {HELPER}'
 echo '  0.0   00:01 launchd'
+"""
+# What GitHub does at a step's time limit:
+# ends the step's shell, run-tests.sh's
+# parent, and nothing under it.
+LIMIT = """#!/usr/bin/env bash
+runner=$(sed -n 2p build/running)
+read -ra stat < "/proc/$runner/stat"
+kill -KILL "${stat[3]}"
 """
 PLUTIL = """#!/bin/sh
 [ -z "$NO_ID" ] || exit 1
@@ -356,6 +407,7 @@ class Run:
                 ("xcodebuild", XCODEBUILD),
                 ("xcrun", XCRUN),
                 ("ps", PS),
+                ("limit", LIMIT),
                 ("plutil", PLUTIL)):
             (tools / name).write_text(text)
             (tools / name).chmod(0o755)
@@ -372,6 +424,7 @@ class Run:
             NO_PS=no_ps, LATE=late,
             SKIP_TESTS=skip,
             CALLS=str(self.calls),
+            LIMIT=str(tools / "limit"),
             RECORD_ALL=str(record).lower(),
             GITHUB_STEP_SUMMARY=str(
                 self.summary),
@@ -419,14 +472,18 @@ class Run:
                 env[name] = test_jobs.text(
                     test_jobs.evaluate(
                         value, self.context))
-            done = subprocess.run(
-                ["bash", "-e", "-c",
-                 step["run"]],
-                cwd=self.work, env=env,
-                capture_output=True,
-                text=True)
+            # To a file: what outlives the
+            # step would hold a pipe open.
+            log = self.calls / "log"
+            with log.open("w") as out:
+                done = subprocess.run(
+                    ["bash", "-e", "-c",
+                     step["run"]],
+                    cwd=self.work, env=env,
+                    stdout=out, stderr=
+                    subprocess.DEVNULL)
             self.logs[step["name"]] = \
-                done.stdout
+                log.read_text()
             lines = self.written \
                 .read_text().split()
             outputs = dict(
@@ -498,6 +555,8 @@ SAVE = "Save snapshot images"
 
 
 class Order(unittest.TestCase):
+    CUT = "What was cut short"
+
     def run_job(self, **options):
         run = Run(**options)
         self.addCleanup(run.close)
@@ -640,6 +699,7 @@ class Order(unittest.TestCase):
             fail="SampleTests", ui_tests="A")
         self.assertEqual(run.ran, [
             "Test (unit)",
+            self.CUT,
             "Shut down the simulator"])
         self.assertEqual(
             run.sessions(), [UNIT])
@@ -812,6 +872,7 @@ class Order(unittest.TestCase):
             "Test (unit)",
             "Test (localization)",
             "Test (rest)",
+            self.CUT,
             "Shut down the simulator"])
         self.assertTrue(run.failed)
         self.assertEqual(run.merged(), [])
@@ -826,6 +887,7 @@ class Order(unittest.TestCase):
             "Test (unit)",
             "Test (localization)",
             "Test (rest)",
+            self.CUT,
             "Shut down the simulator"])
         self.assertEqual(run.sessions(), [
             UNIT,
@@ -1120,6 +1182,184 @@ class Order(unittest.TestCase):
         self.assertIn(
             "App com.x.sample running: no",
             self.before(job))
+
+    def cut(self, job, shard):
+        """What was kept of a session its
+        step's time limit cut short, whose
+        xcodebuild was ended."""
+        self.assertTrue(job.failed)
+        self.assertEqual(
+            (job.calls / "cut")
+            .read_text(), "end\n")
+        build = job.work / "build"
+        self.assertEqual(
+            [path.name for path
+             in build.iterdir()
+             if path.name in (
+                 "running",
+                 "xcodebuild.pid")], [])
+        kept = build / "stalls"
+        self.assertEqual(
+            sorted(path.name for path
+                   in kept.iterdir()),
+            [f"{shard}-cut.before.txt",
+             f"{shard}-cut.log",
+             f"{shard}-cut.xcresult"])
+        self.assertIn(
+            f"Cut short ({shard}):"
+            " -[SampleUITests.ListTests"
+            " testCut] was running;"
+            " 1 passed, 0 failed",
+            job.summary.read_text())
+
+    def told(self, log):
+        """The running test's steps, and
+        the results before it."""
+        self.assertIn("testDone]' passed",
+                      log)
+        self.assertIn("::error::The", log)
+        steps = log.split(
+            "::group::What ")[1]
+        self.assertIn("Tap Save", steps)
+        self.assertNotIn("noise", log)
+        self.assertNotIn("Tap done", steps)
+
+    def test_time_limit_is_told(self):
+        """The last session: by the step
+        after it."""
+        job = self.run_job(CUT=self.HUNG)
+        self.cut(job, "rest")
+        self.told(job.logs[self.CUT])
+
+    def test_next_session_tells(self):
+        """An earlier one: before the next
+        begins, on a simulator it has to
+        itself."""
+        job = self.run_job(CUT=CHECK)
+        self.cut(job, "localization")
+        self.told(job.logs["Test (rest)"])
+        self.assertEqual(
+            job.logs[self.CUT], "")
+        self.assertEqual(
+            job.sessions()[2:], [REST])
+        self.assertIn(
+            "** TEST EXECUTE SUCCEEDED **",
+            job.logs["Test (rest)"])
+        self.assertEqual(job.quits(), [
+            "simctl terminate A1"
+            " com.x.sample"])
+
+    def test_cut_checking_new_images(self):
+        """The limit comes as the tests
+        that drew new images run again:
+        told with that run's log, and the
+        first try's apart."""
+        job = self.run_job(
+            new="a.png", CUT=AGAIN[0]
+            .removeprefix("-only-testing:"))
+        self.assertTrue(job.failed)
+        self.assertEqual(
+            job.sessions(), [UNIT, AGAIN])
+        log = job.logs[self.CUT]
+        self.told(log)
+        first, cut = log.split(
+            "::endgroup::", 1)
+        said = "No reference was found"
+        self.assertIn(said, first)
+        self.assertNotIn(said, cut)
+        kept = job.work / "build" / "stalls"
+        self.assertEqual(
+            sorted(path.name for path
+                   in kept.iterdir()),
+            ["unit-cut.before.txt",
+             "unit-cut.first.log",
+             "unit-cut.log",
+             "unit-cut.xcresult"])
+        self.assertIn(
+            "testCut",
+            (kept / "unit-cut.log")
+            .read_text())
+
+    def test_cut_starting_a_second_try(self):
+        """The limit comes after a stall,
+        before the second try's tests: the
+        first isn't told as the one cut."""
+        job = self.run_job(
+            stall="SampleUITests",
+            EARLY="again")
+        self.assertTrue(job.failed)
+        time.sleep(2)
+        self.assertEqual(
+            job.sessions()[2:], [REST])
+        first, cut = job.logs[self.CUT] \
+            .split("::endgroup::", 1)
+        self.assertIn(
+            "failed to initialize", first)
+        self.assertIn(
+            "before they began", cut)
+
+    def test_cut_before_its_tests(self):
+        """The limit comes as the last
+        session is starting: it isn't told
+        with the log of the one before,
+        and its tests never start."""
+        job = self.run_job(EARLY="1")
+        self.assertTrue(job.failed)
+        time.sleep(2)
+        self.assertEqual(
+            job.sessions(),
+            [UNIT, ["-only-testing:"
+                    + CHECK]])
+        self.assertIn(
+            "before they began",
+            job.logs[self.CUT])
+        self.assertNotIn(
+            "passed", job.logs[self.CUT])
+
+    def test_unit_cut_short(self):
+        job = self.run_job(
+            CUT="SampleTests")
+        self.cut(job, "unit")
+        self.assertEqual(
+            job.sessions(), [UNIT])
+        self.told(job.logs[self.CUT])
+
+    def test_cut_before_any_test(self):
+        """No log yet, or one with no test
+        in it."""
+        script = HERE / "cut-short.sh"
+        for text, said in (
+                (None, "before they began"),
+                ("Testing started\n",
+                 "with no test running")):
+            with self.subTest(text):
+                root = \
+                    tempfile.TemporaryDirectory()
+                self.addCleanup(root.cleanup)
+                build = pathlib.Path(
+                    root.name) / "build"
+                build.mkdir()
+                (build / "running") \
+                    .write_text("rest\n\ntest\n")
+                if text:
+                    (build / "test.log") \
+                        .write_text(text)
+                done = subprocess.run(
+                    [script], cwd=root.name,
+                    capture_output=True,
+                    text=True, check=True)
+                self.assertIn(
+                    said, done.stdout)
+
+    def test_ended_is_not_cut(self):
+        """A session that ran to its end,
+        passed or failed, says nothing."""
+        for fail in ("", CHECK):
+            with self.subTest(fail):
+                job = self.run_job(fail=fail)
+                self.assertEqual(
+                    job.logs.get(
+                        self.CUT, ""), "")
 
     def test_no_stall_keeps_nothing(self):
         job = self.run_job(fail=CHECK)

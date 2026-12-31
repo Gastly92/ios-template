@@ -693,7 +693,9 @@ jobs:
     if: >-
       needs.changes.outputs.tested != 'true'
     runs-on: xcode-27
-    timeout-minutes: 25
+    # Over the test step's own limit, so
+    # what it was doing can still be told.
+    timeout-minutes: 32
     strategy:
       fail-fast: false
       matrix:
@@ -747,6 +749,7 @@ jobs:
 
     - name: Run tests
       id: tests
+      timeout-minutes: 25
       # Only a recording (record-snapshots
       # .yml) records everything; any other
       # run records only what's missing.
@@ -756,6 +759,16 @@ jobs:
       run: >-
         .ci/.github/scripts/run-tests.sh test
         ${{ matrix.shard }}
+
+    # A session that hit its time limit:
+    # what it was doing, which its step had
+    # no time to print (cut-short.sh; does
+    # nothing otherwise).
+    - &cut-short
+      name: What was cut short
+      if: failure()
+      timeout-minutes: 5
+      run: .ci/.github/scripts/cut-short.sh
 
     # A short-lived token from the snapshot
     # app: its push starts CI like any push.
@@ -1093,6 +1106,8 @@ jobs:
           test rest
         mv build/test.xcresult \
           build/rest.xcresult
+
+    - *cut-short
 
     # The booted simulator keeps the
     # runner busy: the gates below (no

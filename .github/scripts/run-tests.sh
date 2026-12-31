@@ -372,9 +372,21 @@ xcode() {
   rm -f build/xcodebuild.pid
   return "$result"
 }
+# For cut-short.sh: the session, this
+# script's process ID, and which log and
+# results ($1: build/$1.log and .xcresult)
+# are being written. An older log of that
+# name goes, or a session cut before its
+# tests began would be told with it.
+mark() {
+  rm -rf "build/$1.log" "build/$1.xcresult"
+  printf '%s\n' "$shard" "$$" "$1" \
+    > build/running
+}
 run() {
+  mark test
+  rm -f build/before.txt
   seen || true
-  rm -rf build/test.xcresult
   status=0
   xcode test-without-building \
     -xctestrun "$plan" \
@@ -578,15 +590,11 @@ quit() {
 # step's time limit is told now, and its
 # run-tests.sh, xcodebuild and app ended,
 # as they would share the simulator with
-# this one. The last session's log goes, so
-# one cut before its tests began isn't told
-# with another's.
+# this one.
 if [ -f build/running ]; then
   "$(dirname "$0")/cut-short.sh"
   quit
 fi
-rm -f build/test.log build/before.txt
-printf '%s\n' "$shard" "$$" > build/running
 run
 # Runs the tests named again and, if they
 # pass, joins their results to the first
@@ -808,7 +816,7 @@ again() {
   if [ "${#tests[@]}" -eq 0 ]; then
     return 1
   fi
-  rm -rf build/again.xcresult
+  mark again
   echo "Running again, against the new" \
     "images: ${tests[*]}"
   if ! xcode test-without-building \

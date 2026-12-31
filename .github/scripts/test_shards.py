@@ -272,11 +272,15 @@ INDEXER = "/System/Library/Frameworks" \
 HELPER = "/Applications/Xcode_27.1.app" \
     "/Contents/Some Helper"
 # With EARLY, the time limit comes here, in
-# the rest session, before its tests.
+# the rest session, before its tests (with
+# `again`, before its second try's).
 PS = f"""#!/bin/sh
 [ -z "$NO_PS" ] || exit 1
 if [ -n "$EARLY" ] \\
-  && grep -qx rest build/running; then
+  && grep -qx rest build/running \\
+  && {{ [ "$EARLY" != again ] \\
+    || [ -f build/stalls/rest.log ]; }}
+then
   "$LIMIT"
   sleep 2
 fi
@@ -290,7 +294,7 @@ echo '  0.0   00:01 launchd'
 # ends the step's shell, run-tests.sh's
 # parent, and nothing under it.
 LIMIT = """#!/usr/bin/env bash
-runner=$(tail -n 1 build/running)
+runner=$(sed -n 2p build/running)
 read -ra stat < "/proc/$runner/stat"
 kill -KILL "${stat[3]}"
 """
@@ -1245,6 +1249,55 @@ class Order(unittest.TestCase):
             "simctl terminate A1"
             " com.x.sample"])
 
+    def test_cut_checking_new_images(self):
+        """The limit comes as the tests
+        that drew new images run again:
+        told with that run's log, and the
+        first try's apart."""
+        job = self.run_job(
+            new="a.png", CUT=AGAIN[0]
+            .removeprefix("-only-testing:"))
+        self.assertTrue(job.failed)
+        self.assertEqual(
+            job.sessions(), [UNIT, AGAIN])
+        log = job.logs[self.CUT]
+        self.told(log)
+        first, cut = log.split(
+            "::endgroup::", 1)
+        said = "No reference was found"
+        self.assertIn(said, first)
+        self.assertNotIn(said, cut)
+        kept = job.work / "build" / "stalls"
+        self.assertEqual(
+            sorted(path.name for path
+                   in kept.iterdir()),
+            ["unit-cut.before.txt",
+             "unit-cut.first.log",
+             "unit-cut.log",
+             "unit-cut.xcresult"])
+        self.assertIn(
+            "testCut",
+            (kept / "unit-cut.log")
+            .read_text())
+
+    def test_cut_starting_a_second_try(self):
+        """The limit comes after a stall,
+        before the second try's tests: the
+        first isn't told as the one cut."""
+        job = self.run_job(
+            stall="SampleUITests",
+            EARLY="again")
+        self.assertTrue(job.failed)
+        time.sleep(2)
+        self.assertEqual(
+            job.sessions()[2:], [REST])
+        first, cut = job.logs[self.CUT] \
+            .split("::endgroup::", 1)
+        self.assertIn(
+            "failed to initialize", first)
+        self.assertIn(
+            "before they began", cut)
+
     def test_cut_before_its_tests(self):
         """The limit comes as the last
         session is starting: it isn't told
@@ -1287,7 +1340,7 @@ class Order(unittest.TestCase):
                     root.name) / "build"
                 build.mkdir()
                 (build / "running") \
-                    .write_text("rest\n\n")
+                    .write_text("rest\n\ntest\n")
                 if text:
                     (build / "test.log") \
                         .write_text(text)

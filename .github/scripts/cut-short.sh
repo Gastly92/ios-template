@@ -14,16 +14,21 @@
 # build/stalls, for the `stalls` artifact.
 #
 # run-tests.sh writes build/running (the
-# session's name and its own process ID)
-# as it starts and removes it at its end;
-# none means nothing was cut short, and
-# this does nothing. It never fails: the
-# step that was cut has.
+# session's name, its own process ID and
+# the name of the log and results it is
+# writing: test, or again for the check of
+# new images) as it starts and removes it
+# at its end; none means nothing was cut
+# short, and this does nothing. It never
+# fails: the step that was cut has.
 set -uo pipefail
 
 [ -f build/running ] || exit 0
-{ read -r shard; read -r runner; } \
-  < build/running
+{
+  read -r shard
+  read -r runner
+  read -r name
+} < build/running
 rm -f build/running
 # The limit ends only the step's own shell.
 # run-tests.sh goes on unseen: it could run
@@ -34,7 +39,8 @@ rm -f build/running
 if kill -KILL "$runner" 2> /dev/null; then
   sleep 1
 fi
-log=build/test.log
+log="build/$name.log"
+results="build/$name.xcresult"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 # What the log said when it was cut: being
 # ended, xcodebuild adds hundreds of lines
@@ -73,8 +79,31 @@ rm -rf "$kept.xcresult"
 if [ -f build/before.txt ]; then
   cp build/before.txt "$kept.before.txt"
 fi
-if [ -d build/test.xcresult ]; then
-  mv build/test.xcresult "$kept.xcresult"
+if [ -d "$results" ]; then
+  mv "$results" "$kept.xcresult"
+fi
+
+shown='Test Case .*(passed|failed)'
+shown+='|error:|\*\* TEST'
+shown+='|App launch reported late'
+shown+='|failed to initialize for UI'
+shown+='|never finished bootstrapping'
+shown+='|Unable to find a device matching'
+# The try before the one cut short, if this
+# was a second: after a stall its log is in
+# build/stalls already; the check of new
+# images follows the session that drew
+# them, whose log is kept here.
+first="build/stalls/$shard.log"
+if [ "$name" = again ]; then
+  first="$kept.first.log"
+  cp build/test.log "$first"
+fi
+if [ -f "$first" ]; then
+  echo "::group::The first try, before" \
+    "the one cut short"
+  grep -E "($shown)" "$first" || true
+  echo "::endgroup::"
 fi
 if [ ! -f "$log" ]; then
   echo "::error::The $shard tests were cut" \
@@ -88,23 +117,11 @@ said() {
   head -n "$lines" "$kept.log"
 }
 
-# The first try's, if this was a second
-# (its log is kept there after a stall).
-shown='Test Case .*(passed|failed)'
-shown+='|error:|\*\* TEST'
-shown+='|App launch reported late'
-first="build/stalls/$shard.log"
-if [ -f "$first" ]; then
-  echo "::group::The first try, before" \
-    "the one cut short"
-  grep -E "($shown)" "$first" || true
-  echo "::endgroup::"
-fi
 said | grep -E "($shown)" || true
 
 # The last test that started and hadn't
 # ended, and how many had.
-read -r passed failed name <<< "$(said \
+read -r passed failed test <<< "$(said \
   | awk '
   match($0, /-\[[^]]*\]/) {
     test = substr($0, RSTART, RLENGTH)
@@ -113,7 +130,7 @@ read -r passed failed name <<< "$(said \
   /^Test Case .* passed/ { p++; now = "" }
   /^Test Case .* failed/ { f++; now = "" }
   END { print p + 0, f + 0, now }')"
-what="${name:-no test}"
+what="${test:-no test}"
 echo "::error::The $shard tests were cut" \
   "short with $what running ($passed" \
   "passed, $failed failed). Their log and" \
@@ -122,9 +139,9 @@ echo "::error::The $shard tests were cut" \
 echo "Cut short ($shard): $what was" \
   "running; $passed passed, $failed" \
   "failed" >> "$summary"
-if [ -n "$name" ]; then
-  echo "::group::What $name was doing"
-  said | awk -v name="$name" '
+if [ -n "$test" ]; then
+  echo "::group::What $test was doing"
+  said | awk -v name="$test" '
     index($0, "Test Case") == 1 \
       && index($0, name) \
       && / started/ { buf = "" }

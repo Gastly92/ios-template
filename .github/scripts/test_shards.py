@@ -209,7 +209,11 @@ done
 case " $* " in
   *" -only-testing:${LATE:-none} "*)
     echo "App launch reported late:" \
-      "after 150 s" ;;
+      "after 150 s"
+    echo "Jump to items waited for its" \
+      "button: ready"
+    echo "Jump to items failed;" \
+      "launching it" ;;
 esac
 echo "Test Case '-[Sample.T testIt]'" \
   "passed (0.1 seconds)."
@@ -1071,6 +1075,12 @@ class Order(unittest.TestCase):
             "Test (localization)"]
         self.assertIn(
             f"{said}: after 150 s", log)
+        # So are jumps that waited, or gave
+        # way to a launch.
+        self.assertIn(
+            "Jump to items waited", log)
+        self.assertIn(
+            "Jump to items failed", log)
         self.assertIn(
             "::warning::1 app", log)
         self.assertIn(

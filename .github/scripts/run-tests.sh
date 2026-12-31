@@ -412,13 +412,16 @@ started="Test Case '-["
 # or `focus` helper), or App Store poster
 # drawn again (an app whose
 # `AppStoreShots` still draws with SwiftUI,
-# not the `Posters` package).
+# not the `Posters` package), or screen
+# jump that waited for its button or gave
+# way to a launch (`ScreenJumping`).
 shown='Test Case .*(passed|failed)'
 shown+='|error:|\*\* TEST'
 shown+='|Long-press read as a tap'
 shown+='|Tap on a field lost'
 shown+='|Poster came out black'
 shown+='|App launch reported late'
+shown+='|^Jump to .* (waited|failed)'
 
 # Each failed test's log, folded.
 failures() {

@@ -2456,9 +2456,9 @@ for it), each in another test:
 ## A failed screen jump
 
 A UI-test flake seen once, tracked here
-apart from item 7. Nothing was changed
-for it: no retry, no classifier, no CI
-behavior.
+apart from item 7. Since Dec 30 a jump
+waits for its button (the last points,
+below); nothing runs again for it.
 
 - **What happened:** hold-the-exif PR
   #31, commit `50bb508`, run
@@ -2566,13 +2566,21 @@ behavior.
   first jump right after a launch too,
   so this may be its cause; its log
   can't say.
-- **Proposed, not agreed:** `jump` waits
-  up to 5 s for the toggle to be ready,
-  as it does for the screen's button. It
-  waits for a condition and taps nothing
-  twice. Apps would get it in a release,
-  with no edits. A toggle under an open
-  menu would take 5 s to give up on.
+- **Fixed, not released:** the
+  maintainer agreed on Dec 30. `jump`
+  waits up to 5 s for the toggle to be
+  ready, as it does for the screen's
+  button. It waits for a condition and
+  taps nothing twice. Apps get it in a
+  release, with no edits. The cost: a
+  toggle under an open menu takes 5 s to
+  give up on.
+- **To count, once apps have it:** the
+  job log says "Jump to ... waited for its
+  button: ready" (a run this saved), "never
+  ready", and "Jump to ... failed;
+  launching it", which no log showed for a
+  test that passed.
 
 ## Smaller notes
 

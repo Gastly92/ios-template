@@ -9,11 +9,11 @@ public struct PosterPhone: Sendable {
   /// saved at `PosterSize.all`.
   public static let iPhone = Self(
     screen: CGSize(width: 440, height: 956),
+    sizes: PosterSize.all,
     top: 62,
     bottom: 34,
     corner: 56,
-    island: true,
-    sizes: PosterSize.all
+    island: true
   )
 
   /// The iPhone Duo open: its inner
@@ -25,17 +25,17 @@ public struct PosterPhone: Sendable {
   /// drawn.
   public static let duo = Self(
     screen: CGSize(width: 669, height: 951),
-    top: 62,
-    bottom: 34,
-    corner: 55,
-    island: false,
     sizes: [
       PosterSize(
         suffix: "-duo",
         width: 2007,
         height: 2853
       ),
-    ]
+    ],
+    top: 62,
+    bottom: 34,
+    corner: 55,
+    island: false
   )
 
   /// Every phone an app's screenshots are

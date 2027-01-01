@@ -2313,27 +2313,36 @@ the step's 35 minutes.
   merged (often the template's bump) it
   saw other files and ran the suite, on
   files the PR's run had just tested.
-  Five merges from Dec 31 to Jan 1, each
-  merge commit tested the same as main's:
+  Eight merges on Dec 31 and Jan 1, each
+  on the very files its PR's run tested:
   less-money #67, #69 and #71,
-  one-very-last-story #88 and
-  program-flies #58. Two of them got no
-  Mac, which turned `main` red.
-- **Change:** when the two differ, `main`
-  looks for the run whose evidence has
-  its base, template, settings and files,
-  as it did for a run that reused
-  another. Apps get it with the bump
-  alone.
+  one-very-last-story #84 and #88,
+  novarena #156, one-hundo #167 and
+  program-flies #58. Three of them got no
+  Mac.
+- **Change:** `main` no longer reads the
+  branch's files. It looks for the run
+  whose evidence has its base, template,
+  settings and files, as it did for a run
+  that reused another. Apps get it with
+  the bump alone.
+- **Also closed** (Dot's review of #107):
+  a change merged and undone on `main`
+  while the PR was open left main's files
+  equal to the branch's, and `main`
+  skipped though the PR's run had tested
+  them with that change. The evidence
+  tells the two apart.
 - **Checked:** the new rule, read-only on
-  GitHub's real runs, finds the PR's own
-  run for all five, and the same answer
-  as before for novarena #160 and
-  hold-the-exif #46.
+  the last five runs of `main` in each of
+  the six apps: all eight skip, and every
+  run that skipped before still does.
 - **Still runs the suite:** a PR whose
   last run started before the other
   merge, as nothing tested the two
-  together.
+  together, or whose evidence is over 14
+  days old (new: the branch's files were
+  enough before).
 - **Effort:** low. **Risk:** low.
 - **To measure:** full suites on `main`
   after a merge, once apps have it.

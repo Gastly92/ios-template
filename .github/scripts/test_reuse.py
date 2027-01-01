@@ -876,18 +876,35 @@ class Main(Case):
 
     def test_merged_tested_commit(self):
         for hub in self.modes():
-            hub.calls.clear()
             self.reuses(hub.merge(), 1)
-            self.assertFalse([
-                c for c in hub.calls
-                if "artifacts" in c])
 
-    def test_no_evidence_needed(self):
-        """A PR tested before runs saved
-        evidence."""
+    def test_evidence_needed(self):
+        """Gone after 14 days, say."""
         for hub in self.modes():
             hub.saved.clear()
-            self.reuses(hub.merge(), 1)
+            self.runs(hub.merge(), """\
+no evidence saved""")
+
+    def test_other_change_reverted(self):
+        """The run tested this PR with
+        another's change, undone on main
+        before the merge: the files are the
+        branch's, but nothing tested them
+        alone."""
+        for change in (BUMP, {PACKAGE: "2"}):
+            for hub in self.modes():
+                hub.other(change)
+                hub.push({SWIFT: "3"})
+                hub.behind.clear()
+                hub.other({})
+                found = hub.merge()
+                head, main = (
+                    hub.commits[c]["commit"]
+                    ["tree"] for c in
+                    (hub.head, hub.last))
+                self.assertEqual(head, main)
+                self.runs(found, """\
+different base commit""")
 
     def test_unrelated_push(self):
         for hub in self.modes():
@@ -1125,21 +1142,30 @@ class MainDocs(Case):
             _, found = hub.land()
             self.runs(found, "Too many")
 
+    def unproven(self, hub, why):
+        """The merge runs the suite, as its
+        PR's run doesn't prove it. So does a
+        docs-only push after it, even when
+        main's run skipped on that run's
+        strength (an older script did)."""
+        run = hub.runs[-1]
+        commit, found = hub.land()
+        self.runs(found, why)
+        hub.main_run(commit,
+                     reuse.result(run))
+        hub.docs_pr(DOC, commit)
+        _, found = hub.land()
+        self.runs(found, why)
+
     def test_proof_on_other_template(self):
-        """A skipped parent whose PR run used
-        another template proves nothing."""
         for parallel in (False, True):
             with self.subTest(hub=parallel):
                 hub = Hub(parallel)
                 hub.ci = "c2"
                 self.runs(hub.push(CODE))
                 hub.ci = "c1"
-                commit, found = hub.land()
-                hub.main_run(commit, found)
-                hub.docs_pr(DOC, commit)
-                _, found = hub.land()
-                self.runs(found,
-                          "another template")
+                self.unproven(hub, """\
+different template""")
 
     def test_proof_missing_a_shard(self):
         """A PR run without every parallel
@@ -1150,12 +1176,8 @@ class MainDocs(Case):
         jobs[:] = [
             j for j in jobs
             if "local" not in j["name"]]
-        commit, found = hub.land()
-        hub.main_run(commit, found)
-        hub.docs_pr(DOC, commit)
-        _, found = hub.land()
-        self.runs(found,
-                  "Test (localization) didn")
+        self.unproven(hub, """\
+Test (localization) didn""")
 
     def test_proof_without_evidence(self):
         """A PR run's merge tree is known
@@ -1166,13 +1188,8 @@ class MainDocs(Case):
                 self.runs(hub.push(CODE))
                 del hub.saved[
                     hub.runs[-1]["id"]]
-                commit, found = hub.land()
-                self.reuses(found, 1)
-                hub.main_run(commit, found)
-                hub.docs_pr(DOC, commit)
-                _, found = hub.land()
-                self.runs(
-                    found, "no evidence")
+                self.unproven(
+                    hub, "no evidence")
 
     def test_proof_of_another_merge(self):
         """The PR run tested a merge tree
@@ -1189,12 +1206,8 @@ class MainDocs(Case):
                 saved["inputs"] = "other"
                 hub.saved[run] = zipped(
                     json.dumps(saved))
-                commit, found = hub.land()
-                hub.main_run(commit, found)
-                hub.docs_pr(DOC, commit)
-                _, found = hub.land()
-                self.runs(found,
-                          "different build")
+                self.unproven(
+                    hub, "different build")
 
     def test_proof_of_a_tested_merge(self):
         """Back through a tested merge to the

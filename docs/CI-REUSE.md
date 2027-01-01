@@ -163,26 +163,31 @@ cheaper): all as before.
 
 ## After the merge
 
-`main` skips the suite when its files are
-those of a merged PR's last commit and
-that commit's run passed it. In two cases
-`main` looks the tested run up itself and
-checks its evidence against main's base
-commit, template, settings and files:
+`main` skips the suite when the merged
+PR's last run passed it, or reused a run
+that did. `main` looks the tested run up
+itself and checks its evidence against
+main's base commit, template, settings and
+files.
 
-- that run reused another;
-- main had files the PR's branch lacked,
-  as another PR merged first. GitHub runs
-  a PR's checks on its branch merged into
-  `main`, so its run tested both, which
-  only its evidence records. No need to
-  update the branch first, when its last
-  run started after the other merge. When
+GitHub runs a PR's checks on its branch
+merged into `main`, which only the
+evidence records, so the branch's own
+files decide nothing:
+
+- Another PR merged first and the branch
+  lacks it: if the PR's last run started
+  after that, it tested both, and `main`
+  skips. No need to update the branch. If
   it started before, nothing tested the
   two together, and the suite runs.
-
-The PR's last run must have passed in
-each.
+- Another PR merged, this one's run
+  tested both, and the other was undone
+  on `main`: the files are the branch's
+  again, but no run tested them alone.
+  The suite runs.
+- The evidence is gone (14 days): the
+  suite runs.
 
 It then builds only to refresh the saved
 build PRs start from (`Build for testing`),
@@ -293,8 +298,10 @@ each case in the one-Mac flow and with
   run of a PR whose branch lacked what
   merged before it; it runs the suite for
   an unrelated push, other files, a base
-  moved since that run, a failed last run
-  or lost evidence;
+  moved since that run (also when another
+  PR's change was undone, so the files are
+  the branch's), a failed last run or lost
+  evidence;
 - after a docs-only merge or push, `main`
   reuses its previous commit's tested run,
   also through docs-only commits in a row (up

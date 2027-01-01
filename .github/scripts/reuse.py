@@ -21,11 +21,9 @@ that skipped them proves nothing: the
 search goes on to the run that tested.
 
 On main, a merged PR's files skip the
-suite when the PR's last run passed it on
-them. If that run reused another, or the
-PR's branch lacked files main had, the
-evidence of the run that tested must match
-main's. A
+suite when the PR's last run passed it, or
+reused a run that did, and the evidence of
+the run that tested matches main's. A
 push that changes only docs since main's
 previous commit skips it too, when that
 commit's run on main passed the suite on
@@ -437,22 +435,6 @@ again; the quick checks do. Re-run all \
 jobs to run them anyway.""")
 
 
-def ran(api, repo, run):
-    """Whether the run's own tests and
-    Release build passed (a docs-only PR
-    skips them, yet passes)."""
-    data = api.get(
-        f"repos/{repo}/actions/runs/{run}/jobs",
-        per_page=100)
-    names = {
-        j["name"].split("/ ")[-1]
-        for j in data["jobs"]
-        if j["conclusion"] == "success"}
-    return "Build & Test" in names or {
-        "Test (main)", "Release build",
-        "Coverage"} <= names
-
-
 def push(api, env):
     """A push to main: the run that passed
     the suite on these files."""
@@ -493,10 +475,7 @@ def merged(api, env, sha):
     head = pull["head"]["sha"]
     commit = api.get(
         f"repos/{repo}/commits/{sha}")
-    theirs = api.get(
-        f"repos/{repo}/commits/{head}")
     tree = commit["commit"]["tree"]["sha"]
-    theirs = theirs["commit"]["tree"]["sha"]
     # This workflow's newest PR run on the
     # PR's last commit.
     path = workflow(env)
@@ -514,18 +493,13 @@ def merged(api, env, sha):
         return result(why="""\
 The PR's last run didn't pass.""")
     number = pull["number"]
-    if tree == theirs and ran(
-            api, repo, last["id"]):
-        return result(last, why=f"""\
-The same files passed the tests and the \
-Release build in that run of PR #{number}: \
-none here.""")
-    # That run reused another, or main had
-    # files the PR's branch lacked (another
-    # PR merged first). A PR's run tests its
-    # branch merged into main, which only
-    # its evidence records: find the run
-    # that tested main's files on its base.
+    # A PR's run tests its branch merged
+    # into main, which only its evidence
+    # records. The branch's own files prove
+    # nothing, same as main's or not: main
+    # may have had others when it ran. Find
+    # the run that tested main's files on
+    # its base: that one, or one it reused.
     parents = commit["parents"]
     if not parents:
         return result(why="No base commit.")

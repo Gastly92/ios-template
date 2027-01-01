@@ -8,7 +8,7 @@ public struct PosterPhone: Sendable {
   /// A 6.9-inch iPhone (e.g. 17 Pro Max),
   /// saved at `PosterSize.all`.
   public static let iPhone = Self(
-    screen: CGSize(width: 440, height: 956),
+    screen: Poster.screenSize,
     sizes: PosterSize.all,
     top: 62,
     bottom: 34,

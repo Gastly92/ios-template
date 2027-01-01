@@ -10,9 +10,11 @@ import UIKit
 @MainActor
 public struct Poster {
   /// The size, in points, of the screen to
-  /// picture on `PosterPhone.iPhone`.
-  public static let screenSize =
-    PosterPhone.iPhone.screen
+  /// picture on `PosterPhone.iPhone`. Apps'
+  /// `AppStoreShots` from before
+  /// `PosterPhone` read it, so it stays.
+  nonisolated public static let screenSize =
+    CGSize(width: 440, height: 956)
 
   private let caption: String
   private let screen: UIImage

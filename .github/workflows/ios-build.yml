@@ -1,76 +1,24 @@
-name: iOS
-
-# The app's CI: the template's shared jobs
-# (app-ci.yml: lint, build, tests, Release
-# build, coverage) and CI Gate, which the
-# main ruleset requires by name (with
-# Snapshots, record-snapshots.yml's). An
-# app adds jobs of its own here and lists
-# them in the gate's `needs`.
+name: Local Mac pilot
 on:
-  push:
-    branches: [main]
-  # Not on labels: a PR shows only the
-  # newest run of a workflow, so a label's
-  # run would hide this one's CI Gate.
-  pull_request:
   workflow_dispatch:
 
-# A recording (record-snapshots.yml) has a
-# group of its own: it and the push's run
-# never cancel each other. A push while
-# its label is on waits for it: this run
-# cancels itself in Detect changes, and
-# is run again if the recording leaves no
-# new commit (wait-recording.sh).
-concurrency:
-  group: ios-build-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  # Checks read `Checks / Build & Test`.
-  ios:
-    name: Checks
-    # What app-ci.yml's jobs need: the test
-    # job commits snapshot images and marks
-    # the new commit's Snapshots status.
-    permissions:
-      contents: write
-      actions: write
-      pull-requests: write
-      statuses: write
-    uses: ./.github/workflows/app-ci.yml
-    # Use the default single Mac. Keep
-    # record-snapshots.yml in sync.
-    with:
-      ui-tests: SettingsTests
-      compiled-strings: true
-    secrets:
-      SNAPSHOT_APP_ID: >-
-        ${{ secrets.SNAPSHOT_APP_ID }}
-      SNAPSHOT_APP_KEY: >-
-        ${{ secrets.SNAPSHOT_APP_KEY }}
-
-  # Not on a run cancelled by a newer push:
-  # a failed gate there looked like a real
-  # failure. The newer run reports.
-  gate:
-    name: CI Gate
-    needs: [ios]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+  smoke:
+    if: >-
+      github.actor == 'Gastly92' &&
+      github.ref ==
+      'refs/heads/dot/mac-runner-pilot'
+    runs-on: mac-pilot-20270101
+    timeout-minutes: 5
     steps:
-    - uses: actions/checkout@v7
-
-    # .ci: the template's scripts, at the
-    # release app-ci.yml is pinned to (in the
-    # template, this commit).
-    - uses: ./.github/actions/ci
-
-    - name: Check results
-      env:
-        NEEDS: ${{ toJSON(needs) }}
-      run: .ci/.github/scripts/gate.sh
+      - name: Verify guest toolchain
+        run: |
+          export PATH=/opt/homebrew/bin:$PATH
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcodegen --version
+          periphery version

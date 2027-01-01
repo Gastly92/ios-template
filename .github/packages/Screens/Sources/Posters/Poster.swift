@@ -10,24 +10,25 @@ import UIKit
 @MainActor
 public struct Poster {
   /// The size, in points, of the screen to
-  /// picture: an iPhone Pro Max.
-  public static let screenSize = CGSize(
-    width: 440,
-    height: 956
-  )
+  /// picture on `PosterPhone.iPhone`. Apps'
+  /// `AppStoreShots` from before
+  /// `PosterPhone` read it, so it stays.
+  nonisolated public static let screenSize =
+    CGSize(width: 440, height: 956)
 
   private let caption: String
   private let screen: UIImage
   private let dark: Bool
   private let colors: [UIColor]
+  private let layout: Layout
 
   /// The status and home bars' color.
   private var ink: UIColor {
     dark ? .white : .black
   }
 
-  /// `screen`, as drawn on a phone of
-  /// `screenSize`, under `caption` (a short
+  /// `screen`, as drawn on `phone`'s
+  /// screen, under `caption` (a short
   /// phrase that adds to the picture; its
   /// lines come out even, unless it has
   /// line breaks of its own), on
@@ -39,15 +40,18 @@ public struct Poster {
     caption: String,
     screen: UIImage,
     dark: Bool,
-    colors: [UIColor]
+    colors: [UIColor],
+    phone: PosterPhone = .iPhone
   ) {
     self.caption = caption
     self.screen = screen
     self.dark = dark
     self.colors = colors
+    layout = Layout(phone: phone)
   }
 
-  /// The poster at `size`, with no alpha
+  /// The poster at `size` (one of its
+  /// phone's `sizes`), with no alpha
   /// channel (App Store Connect turns those
   /// down); nil only if no bitmap could be
   /// made.
@@ -71,9 +75,9 @@ public struct Poster {
     else { return nil }
     // UIKit's coordinates: points from the
     // top left, whatever the size in
-    // pixels (the two sizes' shapes differ
-    // by 0.07%).
-    let page = Layout.page
+    // pixels (the two iPhone sizes' shapes
+    // differ by 0.07%).
+    let page = layout.page
     context.translateBy(
       x: 0,
       y: CGFloat(size.height)
@@ -98,7 +102,7 @@ public struct Poster {
   private func draw(in context: CGContext) {
     drawBackground(in: context)
     drawCaption()
-    let frame = Layout.frame
+    let frame = layout.frame
     context.saveGState()
     context.translateBy(
       x: frame.minX,
@@ -115,7 +119,7 @@ public struct Poster {
   private func drawBackground(
     in context: CGContext
   ) {
-    let page = Layout.page
+    let page = layout.page
     context.setFillColor(
       (colors.first ?? .black).cgColor
     )
@@ -142,14 +146,14 @@ public struct Poster {
   private func drawCaption() {
     let text = Caption(caption)
     let width = text.evenWidth(
-      within: Layout.page.width
+      within: layout.page.width
         - 2 * Layout.margin
     )
     let height = text.height(width)
-    let above = Layout.frame.minY
+    let above = layout.frame.minY
     text.draw(
       in: CGRect(
-        x: (Layout.page.width - width) / 2,
+        x: (layout.page.width - width) / 2,
         y: (above - height) / 2,
         width: width,
         height: height
@@ -165,16 +169,21 @@ public struct Poster {
   private func drawPhone(
     in context: CGContext
   ) {
-    let body = Layout.body
+    let body = layout.body
+    let corner = layout.phone.corner
     context.setFillColor(
       UIColor.black.cgColor
     )
-    context.addPath(Layout.round(body, 70))
+    context.addPath(
+      Layout.round(body, corner + 14)
+    )
     context.fillPath()
 
-    let glass = Layout.glass
+    let glass = layout.glass
     context.saveGState()
-    context.addPath(Layout.round(glass, 56))
+    context.addPath(
+      Layout.round(glass, corner)
+    )
     context.clip()
     screen.draw(in: glass)
     drawStatusBar(in: context)
@@ -194,31 +203,36 @@ public struct Poster {
       UIColor.gray.cgColor
     )
     context.setLineWidth(4)
-    context.addPath(Layout.round(rim, 68))
+    context.addPath(
+      Layout.round(rim, corner + 12)
+    )
     context.strokePath()
   }
 
   /// A tidy status bar, as in Apple's own
   /// pictures: 9:41, full signal and
   /// battery, either side of the Dynamic
-  /// Island.
+  /// Island (or of its place, on a phone
+  /// drawn without one).
   private func drawStatusBar(
     in context: CGContext
   ) {
-    let glass = Layout.glass
+    let glass = layout.glass
     let island = CGRect(
       x: glass.midX - 63,
       y: glass.minY + 11,
       width: 126,
       height: 37
     )
-    context.setFillColor(
-      UIColor.black.cgColor
-    )
-    context.addPath(
-      Layout.round(island, 18.5)
-    )
-    context.fillPath()
+    if layout.phone.island {
+      context.setFillColor(
+        UIColor.black.cgColor
+      )
+      context.addPath(
+        Layout.round(island, 18.5)
+      )
+      context.fillPath()
+    }
 
     let font = UIFont.systemFont(
       ofSize: 17,
@@ -249,7 +263,7 @@ public struct Poster {
     font: UIFont,
     around island: CGRect
   ) {
-    let glass = Layout.glass
+    let glass = layout.glass
     let icons = Layout.icons.compactMap {
       UIImage(
         systemName: $0,
@@ -284,49 +298,15 @@ public struct Poster {
   }
 }
 
-/// Where a poster's parts go, in points.
+/// Where a poster's parts go, in points,
+/// for its phone.
 @MainActor
-private enum Layout {
-  /// The whole poster.
-  static let page = CGRect(
-    origin: .zero,
-    size: Poster.screenSize
-  )
-
+private struct Layout {
   /// The caption's space either side.
   static let margin: CGFloat = 32
 
   /// The phone's size on the poster.
   static let scale: CGFloat = 0.76
-
-  /// The phone at full size: its screen
-  /// and a bezel of 14.
-  static let body = CGRect(
-    x: 0,
-    y: 0,
-    width: 468,
-    height: 984
-  )
-
-  /// The screen within `body`.
-  static let glass = body.insetBy(
-    dx: 14,
-    dy: 14
-  )
-
-  /// The phone on the poster: centered, 40
-  /// from the bottom.
-  static let frame = CGRect(
-    x: (page.width - wide) / 2,
-    y: page.height - 40 - tall,
-    width: wide,
-    height: tall
-  )
-
-  private static let wide =
-    body.width * scale
-  private static let tall =
-    body.height * scale
 
   /// The status bar's symbols.
   static let icons = [
@@ -337,6 +317,43 @@ private enum Layout {
 
   /// The space between two symbols.
   static let gap: CGFloat = 6
+
+  let phone: PosterPhone
+
+  /// The whole poster: the size of the
+  /// phone's screen.
+  var page: CGRect {
+    CGRect(origin: .zero, size: phone.screen)
+  }
+
+  /// The phone at full size: its screen
+  /// and a bezel of 14.
+  var body: CGRect {
+    CGRect(
+      x: 0,
+      y: 0,
+      width: phone.screen.width + 28,
+      height: phone.screen.height + 28
+    )
+  }
+
+  /// The screen within `body`.
+  var glass: CGRect {
+    body.insetBy(dx: 14, dy: 14)
+  }
+
+  /// The phone on the poster: centered, 40
+  /// from the bottom.
+  var frame: CGRect {
+    let wide = body.width * Self.scale
+    let tall = body.height * Self.scale
+    return CGRect(
+      x: (page.width - wide) / 2,
+      y: page.height - 40 - tall,
+      width: wide,
+      height: tall
+    )
+  }
 
   /// `rect` with corners of `radius`.
   static func round(

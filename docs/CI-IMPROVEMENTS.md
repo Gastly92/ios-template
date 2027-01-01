@@ -1035,12 +1035,12 @@ count by their steps.
   - one-hundo has its own drawing in
     `AppStoreTests.swift`, with a third
     output, the iPhone Duo's inner
-    screen. `Poster` draws one screen
-    size at the two iPhone sizes only,
-    so one-hundo stays as it is until
-    the package draws its sizes too, or
-    an adoption written for it keeps all
-    three.
+    screen, which `Poster` didn't draw.
+    It still used `ImageRenderer`, and a
+    poster came out black on Jan 1
+    (run 53088754903, attempt 1). The
+    package draws the Duo now (next
+    point), so one-hundo can adopt it.
   - In one-very-last-story and
     less-money the run that drew the
     images passed the whole suite, with
@@ -1054,6 +1054,39 @@ count by their steps.
 
   Later poster fixes come with a
   release.
+- **The iPhone Duo (not yet released):**
+  `Poster` takes a `phone`
+  (`PosterPhone`: the screen in points,
+  its safe area, its corners, whether an
+  island is drawn, and the sizes saved).
+  `.iPhone` is the default and draws as
+  before, pixel for pixel, so an app's
+  calls and images don't change. `.duo`
+  is the Duo open (669 x 951 points,
+  saved at 2007 x 2853 as `-duo`, the
+  one size App Store Connect's Duo slot
+  takes; no island, as where it sits
+  isn't known). `Sample`'s
+  `AppStoreShots` draws every shot on
+  `PosterPhone.all`.
+  - An app gets Duo posters by taking
+    the template's `AppStoreShots.swift`
+    (one file, one PR an app; it can't
+    come with a release, as the app's
+    own file draws the screen): CI
+    records the new `-duo` images as
+    missing ones, and the iPhone images
+    stay. The maintainer wants every app
+    to have them (Jan 1).
+  - one-hundo also deletes its own
+    `Poster.swift` and lists the
+    `Posters` product; its images are
+    recorded again.
+  - Not done: a Duo look in `Looks`
+    (one-hundo's snapshots have one).
+    It is the app's own file too, and
+    adds an image a screen; the
+    maintainer hasn't asked for it.
 - **What changed in the pictures:** the
   gradient's middle is a little bluer
   (Core Graphics blends the two colors

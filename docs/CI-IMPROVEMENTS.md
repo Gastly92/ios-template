@@ -2301,6 +2301,43 @@ the step's 35 minutes.
 - **Left:** why that session took so long
   isn't known; the next one will say.
 
+### 13. `main` trusts a PR behind it
+
+- **Status:** built, not released. The
+  maintainer asked on Jan 1 why `main`
+  ran the suite after a green PR.
+- **Evidence:** GitHub runs a PR's checks
+  on its branch merged into `main`.
+  `reuse.py` compared main's files with
+  the branch's alone, so after another PR
+  merged (often the template's bump) it
+  saw other files and ran the suite, on
+  files the PR's run had just tested.
+  Five merges from Dec 31 to Jan 1, each
+  merge commit tested the same as main's:
+  less-money #67, #69 and #71,
+  one-very-last-story #88 and
+  program-flies #58. Two of them got no
+  Mac, which turned `main` red.
+- **Change:** when the two differ, `main`
+  looks for the run whose evidence has
+  its base, template, settings and files,
+  as it did for a run that reused
+  another. Apps get it with the bump
+  alone.
+- **Checked:** the new rule, read-only on
+  GitHub's real runs, finds the PR's own
+  run for all five, and the same answer
+  as before for novarena #160 and
+  hold-the-exif #46.
+- **Still runs the suite:** a PR whose
+  last run started before the other
+  merge, as nothing tested the two
+  together.
+- **Effort:** low. **Risk:** low.
+- **To measure:** full suites on `main`
+  after a merge, once apps have it.
+
 ### Alongside: push once per round
 
 - **Change:** a rule in `AGENTS.md`: each

@@ -163,13 +163,26 @@ cheaper): all as before.
 
 ## After the merge
 
-`main` skips the suite, as before, when
-its files are those of a merged PR's last
-commit and that commit's run passed it.
-When that run reused another, `main`
-looks the tested run up itself and
+`main` skips the suite when its files are
+those of a merged PR's last commit and
+that commit's run passed it. In two cases
+`main` looks the tested run up itself and
 checks its evidence against main's base
-commit, template, settings and files.
+commit, template, settings and files:
+
+- that run reused another;
+- main had files the PR's branch lacked,
+  as another PR merged first. GitHub runs
+  a PR's checks on its branch merged into
+  `main`, so its run tested both, which
+  only its evidence records. No need to
+  update the branch first, when its last
+  run started after the other merge. When
+  it started before, nothing tested the
+  two together, and the suite runs.
+
+The PR's last run must have passed in
+each.
 
 It then builds only to refresh the saved
 build PRs start from (`Build for testing`),
@@ -276,9 +289,12 @@ each case in the one-Mac flow and with
 - a recording and a manual run always
   run;
 - after a merge, `main` reuses the tested
-  run behind a docs follow-up, and runs
-  the suite for an unrelated push, other
-  files, a moved base or lost evidence;
+  run behind a docs follow-up, and the
+  run of a PR whose branch lacked what
+  merged before it; it runs the suite for
+  an unrelated push, other files, a base
+  moved since that run, a failed last run
+  or lost evidence;
 - after a docs-only merge or push, `main`
   reuses its previous commit's tested run,
   also through docs-only commits in a row (up

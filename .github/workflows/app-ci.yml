@@ -328,10 +328,10 @@ jobs:
         .ci/.github/scripts/wait-recording.sh
         resume
 
-    # The merged PR's last commit has these
-    # files, and its run passed the suite,
-    # or reused a run that did, on main's
-    # base and build inputs. Or only docs
+    # The merged PR's last run passed the
+    # suite on these files, or reused a run
+    # that did, on main's base and build
+    # inputs. Or only docs
     # changed since main's previous commit,
     # whose run passed it, or reused a run
     # that did, on the same template.

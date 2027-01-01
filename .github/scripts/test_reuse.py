@@ -42,6 +42,8 @@ PNG = "png:b"
 DOC = {"README.md": "2"}
 MORE = {"README.md": "3"}
 CODE = {SWIFT: "2"}
+# Another PR, as a template bump.
+BUMP = {FILE: "2"}
 AGAIN = {"GITHUB_RUN_ATTEMPT": "2"}
 SERIAL = ["Build & Test"]
 PARALLEL = [
@@ -86,6 +88,8 @@ class Hub:
         self.ci = "c1"
         self.github = dict(c1="t1", c2="t2")
         self.files = dict(FILES)
+        # Main's files the branch lacks.
+        self.behind = {}
         self.base = self.commit(FILES, [])
         self.head = self.base
         self.pr = 7
@@ -134,12 +138,20 @@ class Hub:
         self.head = self.commit(
             self.files, [self.head])
         merge = self.commit(
-            self.files,
+            {**self.files, **self.behind},
             [self.base, self.head])
         env = self.env(merge, **more)
         found = reuse.decide("pr", self, env)
         self.add(found, ends)
         return found
+
+    def other(self, change):
+        """Another PR lands on main; this
+        one's branch doesn't take it in."""
+        self.behind.update(change)
+        self.base = self.commit(
+            {**FILES, **self.behind},
+            [self.base])
 
     def add(self, found, ends):
         number = len(self.runs) + 1
@@ -233,7 +245,8 @@ class Hub:
         its files there); main's run
         decides."""
         commit = self.commit(
-            self.files, [base or self.base])
+            {**self.files, **self.behind},
+            [base or self.base])
         self.last = commit
         self.pulls[commit] = [{
             "number": self.pr,
@@ -884,8 +897,68 @@ class Main(Case):
     def test_other_files(self):
         for hub in self.modes():
             hub.push(DOC)
-            hub.files["README.md"] = "3"
+            hub.files[SWIFT] = "3"
             self.runs(hub.merge())
+
+    def test_behind_main(self):
+        """Another PR merged first, then
+        this one's run tested both."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            found = hub.merge()
+            self.reuses(found, 2)
+            self.assertIn(
+                "tested it merged into main",
+                found["why"])
+
+    def test_docs_behind_main(self):
+        """Its last run reused that one."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            hub.push(DOC)
+            self.reuses(hub.merge(), 2)
+
+    def test_untested_with_main(self):
+        """The other PR merged after this
+        one's last run: nothing tested the
+        two together."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            self.runs(hub.merge(), """\
+different base commit""")
+
+    def test_main_moved_again(self):
+        """Tested with one, not the next."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            hub.other({"project.yml": "4"})
+            self.runs(hub.merge(), """\
+different base commit""")
+
+    def test_behind_main_failed(self):
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"}, "failure")
+            self.runs(hub.merge(), """\
+The PR's last run didn't pass.""")
+
+    def test_behind_main_lost_evidence(self):
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            del hub.saved[101]
+            self.runs(hub.merge())
+
+    def test_behind_main_template(self):
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            hub.ci = "c2"
+            self.runs(hub.merge(), """\
+different template revision""")
 
     def test_changed_base(self):
         """Main moved, to the same files."""

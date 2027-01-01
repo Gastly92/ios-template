@@ -21,9 +21,11 @@ that skipped them proves nothing: the
 search goes on to the run that tested.
 
 On main, a merged PR's files skip the
-suite when the PR's last run passed it,
-or, if that run reused another, when that
-other run's evidence matches main's. A
+suite when the PR's last run passed it on
+them. If that run reused another, or the
+PR's branch lacked files main had, the
+evidence of the run that tested must match
+main's. A
 push that changes only docs since main's
 previous commit skips it too, when that
 commit's run on main passed the suite on
@@ -495,9 +497,6 @@ def merged(api, env, sha):
         f"repos/{repo}/commits/{head}")
     tree = commit["commit"]["tree"]["sha"]
     theirs = theirs["commit"]["tree"]["sha"]
-    if tree != theirs:
-        return result(why="""\
-Not the files of the PR's last commit.""")
     # This workflow's newest PR run on the
     # PR's last commit.
     path = workflow(env)
@@ -515,13 +514,18 @@ Not the files of the PR's last commit.""")
         return result(why="""\
 The PR's last run didn't pass.""")
     number = pull["number"]
-    if ran(api, repo, last["id"]):
+    if tree == theirs and ran(
+            api, repo, last["id"]):
         return result(last, why=f"""\
 The same files passed the tests and the \
 Release build in that run of PR #{number}: \
 none here.""")
-    # That run reused another: the same
-    # proof, checked against main's files.
+    # That run reused another, or main had
+    # files the PR's branch lacked (another
+    # PR merged first). A PR's run tests its
+    # branch merged into main, which only
+    # its evidence records: find the run
+    # that tested main's files on its base.
     parents = commit["parents"]
     if not parents:
         return result(why="No base commit.")
@@ -535,6 +539,11 @@ none here.""")
         return result(notes=notes, why=f"""\
 No run of PR #{number} passed the suite on \
 main's base, template and build inputs.""")
+    if run["id"] == last["id"]:
+        return result(run, why=f"""\
+That run of PR #{number} tested it merged \
+into main's previous commit, and passed \
+on these files: none here.""")
     return result(run, notes=notes, why=f"""\
 In PR #{number}: {since(run).lower()} \
 passed the build, tests, \

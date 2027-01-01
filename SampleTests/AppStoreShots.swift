@@ -30,19 +30,22 @@ struct Shot {
 }
 
 /// The App Store screenshots: each `Shot`'s
-/// screen drawn on a 6.9-inch iPhone, framed
-/// and captioned (`Poster`, from the
-/// template's `Screens` package), and saved
-/// at the sizes App Store Connect takes.
+/// screen drawn on each phone (a 6.9-inch
+/// iPhone and the iPhone Duo open:
+/// `PosterPhone`), framed and captioned
+/// (`Poster`, from the template's `Screens`
+/// package), and saved at the sizes App
+/// Store Connect takes for that phone.
 /// Recorded and compared like the other
 /// snapshots; the images in
 /// `__Snapshots__/` are the ones to upload.
 @MainActor
 enum AppStoreShots {
-  /// A shot, framed in `colors`.
+  /// A shot on `phone`, framed in `colors`.
   private struct Page {
     let shot: Shot
     let colors: [Color]
+    let phone: PosterPhone
   }
 
   /// Records or compares every shot, on a
@@ -59,27 +62,33 @@ enum AppStoreShots {
     column: UInt = #column
   ) throws {
     for shot in shots {
-      for size in PosterSize.all {
-        let name = shot.name + size.suffix
-        assertSnapshot(
-          of: Page(
-            shot: shot,
-            colors: colors
-          ),
-          as: poster(size),
-          named: name,
-          fileID: fileID,
-          file: file,
-          testName: testName,
-          line: line,
-          column: column
+      for phone in PosterPhone.all {
+        let page = Page(
+          shot: shot,
+          colors: colors,
+          phone: phone
         )
-        let png = PosterFile.url(
-          named: name,
-          file: file,
-          caller: testName
-        )
-        try verify(name, at: png, size: size)
+        for size in phone.sizes {
+          let name = shot.name + size.suffix
+          assertSnapshot(
+            of: page,
+            as: poster(size),
+            named: name,
+            fileID: fileID,
+            file: file,
+            testName: testName,
+            line: line,
+            column: column
+          )
+          let png = PosterFile.url(
+            named: name,
+            file: file,
+            caller: testName
+          )
+          try verify(
+            name, at: png, size: size
+          )
+        }
       }
     }
   }
@@ -137,25 +146,22 @@ enum AppStoreShots {
     }
   }
 
-  /// The screen: an iPhone Pro Max with its
-  /// safe area, drawn in the app's window
-  /// like the snapshots, compared as
-  /// strictly.
+  /// `phone`'s screen with its safe area,
+  /// drawn in the app's window like the
+  /// snapshots, compared as strictly.
   private static func screen(
-    dark: Bool
+    dark: Bool,
+    on phone: PosterPhone = .iPhone
   ) -> Snapshotting<AnyView, UIImage> {
     let look = traits(dark: dark)
-    let insets = UIEdgeInsets(
-      top: 62, left: 0, bottom: 34, right: 0
-    )
     return .image(
       drawHierarchyInKeyWindow: true,
       precision: 0.9999,
       perceptualPrecision: 0.98,
       layout: .device(
         config: ViewImageConfig(
-          safeArea: insets,
-          size: Poster.screenSize,
+          safeArea: phone.safeArea,
+          size: phone.screen,
           traits: look
         )
       ),
@@ -173,8 +179,11 @@ enum AppStoreShots {
       diffing: screen(dark: false).diffing
     ) { page in
       let shot = page.shot
-      return screen(dark: shot.dark)
-        .snapshot(shot.view)
+      let draw = screen(
+        dark: shot.dark,
+        on: page.phone
+      )
+      return draw.snapshot(shot.view)
         .map { framed($0, page, size) }
     }
   }
@@ -191,7 +200,8 @@ enum AppStoreShots {
       dark: page.shot.dark,
       colors: page.colors.map {
         UIColor($0)
-      }
+      },
+      phone: page.phone
     )
     return drawn(poster.image(size))
   }

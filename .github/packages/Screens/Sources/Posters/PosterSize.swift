@@ -1,8 +1,8 @@
 import Foundation
 
-/// An iPhone size App Store Connect takes,
-/// in pixels, and what it adds to the
-/// image's name.
+/// A size App Store Connect takes, in
+/// pixels, and what it adds to the image's
+/// name. A `PosterPhone` lists its own.
 public struct PosterSize: Sendable {
   /// Large (6.9-inch, e.g. 17 Pro Max) and
   /// medium (6.3-inch, e.g. 17 Pro, the one

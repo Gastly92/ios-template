@@ -151,8 +151,8 @@ differently, with the reason.
     #77). Their own helpers are gone.
   - Shared posters (item 4):
     program-flies, hold-the-exif,
-    one-very-last-story and less-money.
-    one-hundo keeps its own on purpose;
+    one-very-last-story, less-money and,
+    since Jan 2, one-hundo (#172).
     novarena has none.
 - [x] **Decided, `ux-prototyper`** (the
   maintainer, Dec 30): dropped. The chat
@@ -1019,8 +1019,8 @@ count by their steps.
   `BlackImage.swift` are gone from its
   tests.
 - **Adopting it, app by app:** not a
-  blind copy. As of Dec 28, every app
-  that can has:
+  blind copy. As of Jan 2, every app
+  with posters has:
   - program-flies (#27), hold-the-exif
     (#23), one-very-last-story (#75) and
     less-money (#60) adopted it, one PR
@@ -1032,15 +1032,25 @@ count by their steps.
     `BlackImage.swift` deleted, and the
     App Store images recorded again
     (deleted in the PR).
-  - one-hundo has its own drawing in
-    `AppStoreTests.swift`, with a third
-    output, the iPhone Duo's inner
-    screen, which `Poster` didn't draw.
-    It still used `ImageRenderer`, and a
-    poster came out black on Jan 1
-    (run 53088754903, attempt 1). The
-    package draws the Duo now (next
-    point), so one-hundo can adopt it.
+  - one-hundo came last (#172, Jan 2,
+    on v2.20.0). It had its own drawing,
+    as it saves a third output, the
+    iPhone Duo's inner screen, which
+    `Poster` didn't draw until then
+    (next point). It still used
+    `ImageRenderer`, and a poster came
+    out black on Jan 1 (run 53088754903,
+    attempt 1). Now it takes the
+    template's `AppStoreShots.swift`
+    unchanged; its own `Poster.swift`
+    and device list are deleted. Its 21
+    images were deleted in the PR and
+    drawn again in one Mac run
+    (53265260218, reused by the images'
+    commit): same names and sizes, and
+    only the gradient's middle changed.
+    No app draws a poster with
+    `ImageRenderer` any more.
   - In one-very-last-story and
     less-money the run that drew the
     images passed the whole suite, with
@@ -1054,7 +1064,7 @@ count by their steps.
 
   Later poster fixes come with a
   release.
-- **The iPhone Duo (not yet released):**
+- **The iPhone Duo (#106, v2.20.0):**
   `Poster` takes a `phone`
   (`PosterPhone`: the screen in points,
   its safe area, its corners, whether an
@@ -1077,11 +1087,14 @@ count by their steps.
     records the new `-duo` images as
     missing ones, and the iPhone images
     stay. The maintainer wants every app
-    to have them (Jan 1).
-  - one-hundo also deletes its own
-    `Poster.swift` and lists the
-    `Posters` product; its images are
-    recorded again.
+    to have them (Jan 1). one-hundo has
+    them (#172). Still to do, when asked:
+    hold-the-exif, program-flies,
+    less-money and one-very-last-story.
+  - The Duo's safe area is an iPhone's,
+    as Apple publishes none. Nothing has
+    been seen on a real Duo or uploaded
+    to App Store Connect's Duo slot.
   - Not done: a Duo look in `Looks`
     (one-hundo's snapshots have one).
     It is the app's own file too, and

@@ -42,6 +42,8 @@ PNG = "png:b"
 DOC = {"README.md": "2"}
 MORE = {"README.md": "3"}
 CODE = {SWIFT: "2"}
+# Another PR, as a template bump.
+BUMP = {FILE: "2"}
 AGAIN = {"GITHUB_RUN_ATTEMPT": "2"}
 SERIAL = ["Build & Test"]
 PARALLEL = [
@@ -86,6 +88,8 @@ class Hub:
         self.ci = "c1"
         self.github = dict(c1="t1", c2="t2")
         self.files = dict(FILES)
+        # Main's files the branch lacks.
+        self.behind = {}
         self.base = self.commit(FILES, [])
         self.head = self.base
         self.pr = 7
@@ -134,12 +138,20 @@ class Hub:
         self.head = self.commit(
             self.files, [self.head])
         merge = self.commit(
-            self.files,
+            {**self.files, **self.behind},
             [self.base, self.head])
         env = self.env(merge, **more)
         found = reuse.decide("pr", self, env)
         self.add(found, ends)
         return found
+
+    def other(self, change):
+        """Another PR lands on main; this
+        one's branch doesn't take it in."""
+        self.behind.update(change)
+        self.base = self.commit(
+            {**FILES, **self.behind},
+            [self.base])
 
     def add(self, found, ends):
         number = len(self.runs) + 1
@@ -233,7 +245,8 @@ class Hub:
         its files there); main's run
         decides."""
         commit = self.commit(
-            self.files, [base or self.base])
+            {**self.files, **self.behind},
+            [base or self.base])
         self.last = commit
         self.pulls[commit] = [{
             "number": self.pr,
@@ -863,18 +876,35 @@ class Main(Case):
 
     def test_merged_tested_commit(self):
         for hub in self.modes():
-            hub.calls.clear()
             self.reuses(hub.merge(), 1)
-            self.assertFalse([
-                c for c in hub.calls
-                if "artifacts" in c])
 
-    def test_no_evidence_needed(self):
-        """A PR tested before runs saved
-        evidence."""
+    def test_evidence_needed(self):
+        """Gone after 14 days, say."""
         for hub in self.modes():
             hub.saved.clear()
-            self.reuses(hub.merge(), 1)
+            self.runs(hub.merge(), """\
+no evidence saved""")
+
+    def test_other_change_reverted(self):
+        """The run tested this PR with
+        another's change, undone on main
+        before the merge: the files are the
+        branch's, but nothing tested them
+        alone."""
+        for change in (BUMP, {PACKAGE: "2"}):
+            for hub in self.modes():
+                hub.other(change)
+                hub.push({SWIFT: "3"})
+                hub.behind.clear()
+                hub.other({})
+                found = hub.merge()
+                head, main = (
+                    hub.commits[c]["commit"]
+                    ["tree"] for c in
+                    (hub.head, hub.last))
+                self.assertEqual(head, main)
+                self.runs(found, """\
+different base commit""")
 
     def test_unrelated_push(self):
         for hub in self.modes():
@@ -884,8 +914,68 @@ class Main(Case):
     def test_other_files(self):
         for hub in self.modes():
             hub.push(DOC)
-            hub.files["README.md"] = "3"
+            hub.files[SWIFT] = "3"
             self.runs(hub.merge())
+
+    def test_behind_main(self):
+        """Another PR merged first, then
+        this one's run tested both."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            found = hub.merge()
+            self.reuses(found, 2)
+            self.assertIn(
+                "tested it merged into main",
+                found["why"])
+
+    def test_docs_behind_main(self):
+        """Its last run reused that one."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            hub.push(DOC)
+            self.reuses(hub.merge(), 2)
+
+    def test_untested_with_main(self):
+        """The other PR merged after this
+        one's last run: nothing tested the
+        two together."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            self.runs(hub.merge(), """\
+different base commit""")
+
+    def test_main_moved_again(self):
+        """Tested with one, not the next."""
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            hub.other({"project.yml": "4"})
+            self.runs(hub.merge(), """\
+different base commit""")
+
+    def test_behind_main_failed(self):
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"}, "failure")
+            self.runs(hub.merge(), """\
+The PR's last run didn't pass.""")
+
+    def test_behind_main_lost_evidence(self):
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            del hub.saved[101]
+            self.runs(hub.merge())
+
+    def test_behind_main_template(self):
+        for hub in self.modes():
+            hub.other(BUMP)
+            hub.push({SWIFT: "3"})
+            hub.ci = "c2"
+            self.runs(hub.merge(), """\
+different template revision""")
 
     def test_changed_base(self):
         """Main moved, to the same files."""
@@ -1052,21 +1142,30 @@ class MainDocs(Case):
             _, found = hub.land()
             self.runs(found, "Too many")
 
+    def unproven(self, hub, why):
+        """The merge runs the suite, as its
+        PR's run doesn't prove it. So does a
+        docs-only push after it, even when
+        main's run skipped on that run's
+        strength (an older script did)."""
+        run = hub.runs[-1]
+        commit, found = hub.land()
+        self.runs(found, why)
+        hub.main_run(commit,
+                     reuse.result(run))
+        hub.docs_pr(DOC, commit)
+        _, found = hub.land()
+        self.runs(found, why)
+
     def test_proof_on_other_template(self):
-        """A skipped parent whose PR run used
-        another template proves nothing."""
         for parallel in (False, True):
             with self.subTest(hub=parallel):
                 hub = Hub(parallel)
                 hub.ci = "c2"
                 self.runs(hub.push(CODE))
                 hub.ci = "c1"
-                commit, found = hub.land()
-                hub.main_run(commit, found)
-                hub.docs_pr(DOC, commit)
-                _, found = hub.land()
-                self.runs(found,
-                          "another template")
+                self.unproven(hub, """\
+different template""")
 
     def test_proof_missing_a_shard(self):
         """A PR run without every parallel
@@ -1077,12 +1176,8 @@ class MainDocs(Case):
         jobs[:] = [
             j for j in jobs
             if "local" not in j["name"]]
-        commit, found = hub.land()
-        hub.main_run(commit, found)
-        hub.docs_pr(DOC, commit)
-        _, found = hub.land()
-        self.runs(found,
-                  "Test (localization) didn")
+        self.unproven(hub, """\
+Test (localization) didn""")
 
     def test_proof_without_evidence(self):
         """A PR run's merge tree is known
@@ -1093,13 +1188,8 @@ class MainDocs(Case):
                 self.runs(hub.push(CODE))
                 del hub.saved[
                     hub.runs[-1]["id"]]
-                commit, found = hub.land()
-                self.reuses(found, 1)
-                hub.main_run(commit, found)
-                hub.docs_pr(DOC, commit)
-                _, found = hub.land()
-                self.runs(
-                    found, "no evidence")
+                self.unproven(
+                    hub, "no evidence")
 
     def test_proof_of_another_merge(self):
         """The PR run tested a merge tree
@@ -1116,12 +1206,8 @@ class MainDocs(Case):
                 saved["inputs"] = "other"
                 hub.saved[run] = zipped(
                     json.dumps(saved))
-                commit, found = hub.land()
-                hub.main_run(commit, found)
-                hub.docs_pr(DOC, commit)
-                _, found = hub.land()
-                self.runs(found,
-                          "different build")
+                self.unproven(
+                    hub, "different build")
 
     def test_proof_of_a_tested_merge(self):
         """Back through a tested merge to the

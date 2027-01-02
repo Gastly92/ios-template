@@ -2334,6 +2334,52 @@ the step's 35 minutes.
 - **Left:** why that session took so long
   isn't known; the next one will say.
 
+### 13. `main` trusts a PR behind it
+
+- **Status:** built, not released. The
+  maintainer asked on Jan 1 why `main`
+  ran the suite after a green PR.
+- **Evidence:** GitHub runs a PR's checks
+  on its branch merged into `main`.
+  `reuse.py` compared main's files with
+  the branch's alone, so after another PR
+  merged (often the template's bump) it
+  saw other files and ran the suite, on
+  files the PR's run had just tested.
+  Eight merges on Dec 31 and Jan 1, each
+  on the very files its PR's run tested:
+  less-money #67, #69 and #71,
+  one-very-last-story #84 and #88,
+  novarena #156, one-hundo #167 and
+  program-flies #58. Three of them got no
+  Mac.
+- **Change:** `main` no longer reads the
+  branch's files. It looks for the run
+  whose evidence has its base, template,
+  settings and files, as it did for a run
+  that reused another. Apps get it with
+  the bump alone.
+- **Also closed** (Dot's review of #107):
+  a change merged and undone on `main`
+  while the PR was open left main's files
+  equal to the branch's, and `main`
+  skipped though the PR's run had tested
+  them with that change. The evidence
+  tells the two apart.
+- **Checked:** the new rule, read-only on
+  the last five runs of `main` in each of
+  the six apps: all eight skip, and every
+  run that skipped before still does.
+- **Still runs the suite:** a PR whose
+  last run started before the other
+  merge, as nothing tested the two
+  together, or whose evidence is over 14
+  days old (new: the branch's files were
+  enough before).
+- **Effort:** low. **Risk:** low.
+- **To measure:** full suites on `main`
+  after a merge, once apps have it.
+
 ### Alongside: push once per round
 
 - **Change:** a rule in `AGENTS.md`: each

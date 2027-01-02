@@ -334,7 +334,10 @@ Silence and green CI are not consent.
   result comes with the next push.
   A push to `main` with the same files as
   a passing PR skips tests, Release and
-  coverage if those checks ran in the PR.
+  coverage if those checks ran in the PR,
+  also when the PR's branch lacks what
+  merged just before it, if its last run
+  started after that (it tested both).
   It takes a Mac only to refresh its
   saved build, which PRs start from, and
   to check for a newer iOS: when none is
